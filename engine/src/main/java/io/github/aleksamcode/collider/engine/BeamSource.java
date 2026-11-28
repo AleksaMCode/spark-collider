@@ -29,7 +29,10 @@ public sealed interface BeamSource extends Serializable {
     }
   }
 
-  /** Energy drawn from [minEnergy, maxEnergy) and charge from [minCharge, maxCharge). */
+  /**
+   * Energy drawn from [minEnergy, maxEnergy) and charge from [minCharge, maxCharge). When the two
+   * bounds of a range are equal, every particle gets exactly that value.
+   */
   record Ranged(double minEnergy, double maxEnergy, double minCharge, double maxCharge)
       implements BeamSource {
 
@@ -45,11 +48,18 @@ public sealed interface BeamSource extends Serializable {
       List<Particle> particles = new ArrayList<>(count);
       for (int i = 0; i < count; i++) {
         particles.add(
-            new Particle(
-                minEnergy + rng.nextDouble() * (maxEnergy - minEnergy),
-                minCharge + rng.nextDouble() * (maxCharge - minCharge)));
+            new Particle(draw(minEnergy, maxEnergy, rng), draw(minCharge, maxCharge, rng)));
       }
       return particles;
+    }
+
+    /**
+     * Draws a value from [min, max). Rounding can push the result up to {@code max} itself, in
+     * which case the largest value below {@code max} is returned. Equal bounds give that value.
+     */
+    private static double draw(double min, double max, RandomGenerator rng) {
+      double value = min + rng.nextDouble() * (max - min);
+      return value >= max && max > min ? Math.nextDown(max) : value;
     }
   }
 }

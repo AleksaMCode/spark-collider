@@ -105,6 +105,26 @@ class ModelTest {
   }
 
   @Test
+  void rangedSourceNeverReachesItsUpperBounds() {
+    // A generator stuck on the largest value nextDouble() can return, 1 - 2^-53. With these
+    // bounds, min + that * (max - min) rounds up to exactly max.
+    RandomGenerator largest = () -> -1L;
+    assertThat(largest.nextDouble()).isEqualTo(Math.nextDown(1.0));
+    assertThat(0.5 + largest.nextDouble() * 0.5).isEqualTo(1.0);
+
+    List<Particle> beam = new BeamSource.Ranged(0.5, 1.0, 0.5, 1.0).create(3, largest);
+
+    assertThat(beam).containsOnly(Particle.of(Math.nextDown(1.0), Math.nextDown(1.0)));
+  }
+
+  @Test
+  void rangedSourceWithEqualBoundsGivesExactlyThatValue() {
+    List<Particle> beam = new BeamSource.Ranged(2.0, 2.0, 0.3, 0.3).create(50, Rng.create(3));
+
+    assertThat(beam).containsOnly(Particle.of(2.0, 0.3));
+  }
+
+  @Test
   void statisticsSummariseTheBeam() {
     RunStatistics statistics = new RunStatistics(4);
     statistics.add(Particle.of(1.0, 0.0));
