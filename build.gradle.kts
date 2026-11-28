@@ -141,4 +141,37 @@ subprojects {
             }
         tasks.named("check") { dependsOn(architectureTest) }
     }
+
+    // The exact version of every dependency, including transitive ones, is pinned in each
+    // module's gradle.lockfile. That keeps builds reproducible and is what the dependency
+    // vulnerability scan reads. After changing a dependency, run "make lock" to update the files.
+    plugins.withId("java") {
+        val lockedConfigurations =
+            listOf(
+                "compileClasspath",
+                "runtimeClasspath",
+                "testCompileClasspath",
+                "testRuntimeClasspath",
+                "annotationProcessor",
+                "testAnnotationProcessor",
+            )
+        configurations
+            .matching { it.name in lockedConfigurations }
+            .configureEach { resolutionStrategy.activateDependencyLocking() }
+        dependencyLocking { lockMode = LockMode.STRICT }
+
+        tasks.register("lockDependencies") {
+            description = "Resolves the locked configurations; run with --write-locks."
+            group = "build setup"
+            notCompatibleWithConfigurationCache("Resolves configurations at execution time")
+            doFirst {
+                require(gradle.startParameter.isWriteDependencyLocks) {
+                    "Run this task with --write-locks (or use \"make lock\")."
+                }
+            }
+            doLast {
+                lockedConfigurations.forEach { configurations.getByName(it).resolve() }
+            }
+        }
+    }
 }
