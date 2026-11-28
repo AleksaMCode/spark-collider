@@ -1,0 +1,87 @@
+package io.github.aleksamcode.collider.engine;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.random.RandomGenerator;
+
+/**
+ * Fixes the order of the steps in a run, so that every runner executes the same algorithm:
+ *
+ * <ol>
+ *   <li>bunch crossings
+ *   <li>measuring the beam
+ *   <li>selecting the seeds
+ *   <li>decay of the seeds into the next beam
+ * </ol>
+ *
+ * Subclasses decide how each step is carried out for the way they store the beam.
+ */
+public abstract class AbstractBeamRunner implements BeamRunner {
+
+  /** Keys of the independent random streams within a run. */
+  protected static final long STREAM_SOURCE = 0;
+
+  protected static final long STREAM_CROSSINGS = 1;
+  protected static final long STREAM_SAMPLING = 2;
+  protected static final long STREAM_SELECTION = 3;
+  protected static final long STREAM_DECAY = 4;
+  protected static final long STREAM_DECAY_MODE = 5;
+  protected static final long STREAM_INJECTION = 6;
+
+  protected final SimulationConfig config;
+  protected final SummaryOptions options;
+  private final List<RunListener> listeners = new CopyOnWriteArrayList<>();
+  private int completedRuns;
+
+  protected AbstractBeamRunner(SimulationConfig config, SummaryOptions options, int completedRuns) {
+    this.config = Objects.requireNonNull(config, "config");
+    this.options = Objects.requireNonNull(options, "options");
+    this.completedRuns = Checks.atLeast("completedRuns", completedRuns, 0);
+  }
+
+  @Override
+  public final RunSummary runOnce() {
+    int run = completedRuns + 1;
+    Decay decay = config.decay().resolve(rng(run, STREAM_DECAY_MODE));
+
+    runCrossings(run);
+    BeamReport report = measure(run);
+    List<Particle> seeds = selectSeeds(run);
+    replaceBeam(run, seeds, decay);
+
+    RunSummary summary = report.toSummary(run, decay.mode());
+    completedRuns = run;
+    for (RunListener listener : listeners) {
+      listener.onRunCompleted(summary);
+    }
+    return summary;
+  }
+
+  /** Runs all bunch crossings of this run. */
+  protected abstract void runCrossings(int run);
+
+  /** Measures the beam as it is after the bunch crossings. */
+  protected abstract BeamReport measure(int run);
+
+  /** Selects the seed particles of the next run. */
+  protected abstract List<Particle> selectSeeds(int run);
+
+  /** Replaces the beam with the particles the seeds decay into. */
+  protected abstract void replaceBeam(int run, List<Particle> seeds, Decay decay);
+
+  /** The random generator of one step of one run, derived from the simulation seed. */
+  protected final RandomGenerator rng(int run, long stream) {
+    return Rng.forStream(config.seed(), run, stream);
+  }
+
+  @Override
+  public final int completedRuns() {
+    return completedRuns;
+  }
+
+  @Override
+  public final void addListener(RunListener listener) {
+    listeners.add(Objects.requireNonNull(listener, "listener"));
+  }
+}
