@@ -69,6 +69,14 @@ public final class Reservoir<T> implements Serializable {
     return merged;
   }
 
+  /** An independent copy of this reservoir. */
+  public Reservoir<T> copy() {
+    Reservoir<T> copy = new Reservoir<>(capacity);
+    copy.items.addAll(items);
+    copy.seen = seen;
+    return copy;
+  }
+
   /** The current sample, as an unmodifiable copy. */
   public List<T> items() {
     return List.copyOf(items);

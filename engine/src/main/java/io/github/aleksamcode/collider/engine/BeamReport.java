@@ -12,6 +12,11 @@ import java.util.List;
 public record BeamReport(
     RunStatistics statistics, List<Particle> sample, List<CollisionEvent> exampleCollisions) {
 
+  public BeamReport {
+    sample = List.copyOf(sample);
+    exampleCollisions = List.copyOf(exampleCollisions);
+  }
+
   public RunSummary toSummary(int run, DecayMode decayMode) {
     return new RunSummary(
         run,

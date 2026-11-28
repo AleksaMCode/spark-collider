@@ -19,7 +19,8 @@ public final class CollisionSampler implements CollisionListener {
     reservoir.add(new CollisionEvent(crossing, outcome), rng);
   }
 
+  /** A copy of the sample taken so far, which can be merged with other samples. */
   public Reservoir<CollisionEvent> reservoir() {
-    return reservoir;
+    return reservoir.copy();
   }
 }
