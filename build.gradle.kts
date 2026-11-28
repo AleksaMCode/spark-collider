@@ -7,6 +7,7 @@ import com.github.spotbugs.snom.SpotBugsTask
 plugins {
     alias(libs.plugins.spotless) apply false
     alias(libs.plugins.spotbugs) apply false
+    alias(libs.plugins.errorprone) apply false
 }
 
 allprojects {
@@ -86,6 +87,18 @@ subprojects {
         tasks.withType<SpotBugsTask>().configureEach {
             reports.create("html") { required = true }
             reports.create("xml") { required = true }
+        }
+    }
+
+    // Every Java module is compiled with Error Prone, which adds bug checks to the compiler
+    // itself. Compiler and Error Prone warnings are treated as errors.
+    plugins.withId("java") {
+        apply(plugin = "net.ltgt.errorprone")
+        dependencies {
+            add("errorprone", libs.errorprone.core)
+        }
+        tasks.withType<JavaCompile>().configureEach {
+            options.compilerArgs.add("-Werror")
         }
     }
 }

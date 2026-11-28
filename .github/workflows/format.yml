@@ -45,7 +45,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
 
       # Each linter fails on any finding. Run them all locally with "make lint".
+      # Error Prone runs inside the compiler, so compiling is the check.
+      - name: Run Error Prone
+        run: ./gradlew compileJava compileTestJava
+
       - name: Run Checkstyle
+        if: success() || failure()
         run: ./gradlew checkstyleMain checkstyleTest
 
       - name: Run PMD
