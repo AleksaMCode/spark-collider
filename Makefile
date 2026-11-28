@@ -10,7 +10,7 @@ endif
 # Version of the OSV-Scanner Docker image, shared with the Security workflow.
 OSV_SCANNER_VERSION := $(strip $(file < .osv-scanner-version))
 
-.PHONY: build test coverage format format-check lint analyze architecture lock audit clean engine-test
+.PHONY: build test coverage format format-check lint analyze architecture fmt lock audit clean engine-test
 
 # Compiles everything and runs every check: format, lint, bug analysis, architecture and tests.
 build:
@@ -44,6 +44,9 @@ analyze:
 # Checks the architecture rules (ArchUnit tests tagged "architecture").
 architecture:
 	$(GRADLE) architectureTest
+
+# Formats the code, then runs every code check: lint, bug analysis and architecture rules.
+fmt: format lint analyze architecture
 
 # Rewrites the gradle.lockfile of every module. Run after changing a dependency.
 lock:
