@@ -1,4 +1,4 @@
-name: Format and lint
+name: Code quality
 
 on:
   push:
@@ -9,12 +9,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: format-${{ github.ref }}
+  group: code-quality-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   format:
-    name: Check formatting
+    name: Format
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -44,19 +44,32 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
-      # Each linter fails on any finding. Run them all locally with "make lint".
-      # Error Prone runs inside the compiler, so compiling is the check.
-      - name: Run Error Prone
-        run: ./gradlew compileJava compileTestJava
-
+      # Each linter fails on any finding. Run both locally with "make lint".
       - name: Run Checkstyle
-        if: success() || failure()
         run: ./gradlew checkstyleMain checkstyleTest
 
       - name: Run PMD
         if: success() || failure()
         run: ./gradlew pmdMain pmdTest
 
+  analyze:
+    name: Bug analysis
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version-file: .java-version
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # Each tool fails on any finding. Run both locally with "make analyze".
+      # Error Prone runs inside the compiler, so compiling is the check.
+      - name: Run Error Prone
+        run: ./gradlew compileJava compileTestJava
+
+      # SpotBugs inspects the compiled classes, so it needs the compile step to pass.
       - name: Run SpotBugs
-        if: success() || failure()
         run: ./gradlew spotbugsMain spotbugsTest

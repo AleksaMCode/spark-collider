@@ -7,9 +7,9 @@ else
 GRADLE := ./gradlew
 endif
 
-.PHONY: build test format format-check lint clean engine-test
+.PHONY: build test format format-check lint analyze clean engine-test
 
-# Compiles everything, checks formatting and runs all tests.
+# Compiles everything and runs every check: format, lint, bug analysis and tests.
 build:
 	$(GRADLE) build
 
@@ -25,9 +25,13 @@ format:
 format-check:
 	$(GRADLE) spotlessCheck
 
-# Lints all Java code: Error Prone (while compiling), Checkstyle, PMD and SpotBugs.
+# Lints all Java code with Checkstyle (Google style rules) and PMD.
 lint:
-	$(GRADLE) compileJava compileTestJava checkstyleMain checkstyleTest pmdMain pmdTest spotbugsMain spotbugsTest
+	$(GRADLE) checkstyleMain checkstyleTest pmdMain pmdTest
+
+# Looks for bug patterns: Error Prone (which runs while compiling) and SpotBugs.
+analyze:
+	$(GRADLE) compileJava compileTestJava spotbugsMain spotbugsTest
 
 clean:
 	$(GRADLE) clean
