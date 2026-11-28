@@ -2,6 +2,7 @@ package io.github.aleksamcode.collider.engine;
 
 import java.io.Serializable;
 import java.util.Objects;
+import java.util.OptionalLong;
 import java.util.random.RandomGenerator;
 
 /**
@@ -70,7 +71,7 @@ public record SimulationConfig(
     private Decay decay = new MixedDecay(0.1);
     private ScalingParameters scaling = ScalingParameters.defaults();
     private BeamSource source = BeamSource.random();
-    private Long seed;
+    private OptionalLong seed = OptionalLong.empty();
 
     private Builder() {}
 
@@ -110,13 +111,13 @@ public record SimulationConfig(
     }
 
     public Builder seed(long value) {
-      this.seed = value;
+      this.seed = OptionalLong.of(value);
       return this;
     }
 
     /** Builds the configuration. Without an explicit seed, a random one is chosen. */
     public SimulationConfig build() {
-      long actualSeed = seed != null ? seed : RandomGenerator.getDefault().nextLong();
+      long actualSeed = seed.orElseGet(() -> RandomGenerator.getDefault().nextLong());
       return new SimulationConfig(
           beamSize, numberOfSeeds, runs, crossingsPerRun, decay, scaling, source, actualSeed);
     }
