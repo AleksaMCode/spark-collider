@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 class BunchCrossingTest {
@@ -93,11 +95,24 @@ class BunchCrossingTest {
 
     BunchCrossing.run(beamOf(50), 2, DEFAULTS, Rng.create(5), recorder);
 
-    List<Double> firstCrossingPartners =
-        recorder.outcomes.subList(0, 25).stream().map(o -> o.first().charge()).toList();
-    List<Double> secondCrossingPartners =
-        recorder.outcomes.subList(25, 50).stream().map(o -> o.first().charge()).toList();
-    assertThat(firstCrossingPartners).isNotEqualTo(secondCrossingPartners);
+    Set<List<Double>> firstCrossingPairs = pairsOf(recorder.outcomes.subList(0, 25));
+    Set<List<Double>> secondCrossingPairs = pairsOf(recorder.outcomes.subList(25, 50));
+    assertThat(firstCrossingPairs).hasSize(25);
+    assertThat(secondCrossingPairs).hasSize(25).isNotEqualTo(firstCrossingPairs);
+  }
+
+  /**
+   * The pairs that collided, each as its two charges in ascending order. Which particle came first
+   * in a collision, and the order of the collisions, make no difference to the result.
+   */
+  private static Set<List<Double>> pairsOf(List<CollisionOutcome> outcomes) {
+    return outcomes.stream()
+        .map(outcome -> {
+          double first = outcome.first().charge();
+          double second = outcome.second().charge();
+          return List.of(Math.min(first, second), Math.max(first, second));
+        })
+        .collect(Collectors.toSet());
   }
 
   @Test
