@@ -7,13 +7,14 @@ else
 GRADLE := ./gradlew
 endif
 
-.PHONY: build test format format-check lint analyze clean engine-test
+.PHONY: build test format format-check lint analyze architecture clean engine-test
 
-# Compiles everything and runs every check: format, lint, bug analysis and tests.
+# Compiles everything and runs every check: format, lint, bug analysis, architecture and tests.
 build:
 	$(GRADLE) build
 
-# Runs the tests of every module. New modules are picked up automatically.
+# Runs the tests of every module, except the architecture rules.
+# New modules are picked up automatically.
 test:
 	$(GRADLE) test
 
@@ -32,6 +33,10 @@ lint:
 # Looks for bug patterns: Error Prone and NullAway (both run while compiling), then SpotBugs.
 analyze:
 	$(GRADLE) compileJava compileTestJava spotbugsMain spotbugsTest
+
+# Checks the architecture rules (ArchUnit tests tagged "architecture").
+architecture:
+	$(GRADLE) architectureTest
 
 clean:
 	$(GRADLE) clean

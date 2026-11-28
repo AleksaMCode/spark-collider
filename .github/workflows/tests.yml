@@ -27,6 +27,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
 
       # Runs the tests of every module; new modules are picked up automatically.
+      # Architecture rules run in the Code quality workflow instead.
       - name: Run tests
         run: ./gradlew test
 
