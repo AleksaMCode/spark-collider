@@ -6,7 +6,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.random.RandomGenerator;
 
 /**
- * Fixes the order of the steps in a run, so that every runner executes the same algorithm:
+ * Fixes the order of the steps in a run, so that every runner executes the same algorithm.
+ *
+ * <p>The steps are:
  *
  * <ol>
  *   <li>bunch crossings
@@ -15,7 +17,7 @@ import java.util.random.RandomGenerator;
  *   <li>decay of the seeds into the next beam
  * </ol>
  *
- * Subclasses decide how each step is carried out for the way they store the beam.
+ * <p>Subclasses decide how each step is carried out for the way they store the beam.
  */
 public abstract class AbstractBeamRunner implements BeamRunner {
 

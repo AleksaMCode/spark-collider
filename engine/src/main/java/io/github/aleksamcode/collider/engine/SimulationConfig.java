@@ -60,6 +60,7 @@ public record SimulationConfig(
         .seed(seed);
   }
 
+  /** Builds a {@link SimulationConfig}, starting from the default simulation. */
   public static final class Builder {
 
     private int beamSize = 50;

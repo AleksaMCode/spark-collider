@@ -7,7 +7,7 @@ package io.github.aleksamcode.collider.engine;
  * scale_i = 1 - [ k1 * σ(c1 * (q_i - k2)) + (1 - k1) * σ(c2 * (q_1 + q_2 - k3)) ]
  * </pre>
  *
- * The bracket is a weighted average of two sigmoids, so the result is always in [0, 1].
+ * <p>The bracket is a weighted average of two sigmoids, so the result is always in [0, 1].
  */
 public final class ScalingEquation {
 

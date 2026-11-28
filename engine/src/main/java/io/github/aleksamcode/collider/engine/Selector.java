@@ -8,6 +8,8 @@ import java.util.random.RandomGenerator;
 public interface Selector {
 
   /**
+   * Selects seeds from the beam.
+   *
    * @param beam the particles to choose from; must not be empty
    * @param count number of seeds to select
    * @return {@code count} selected particles; a particle may appear more than once

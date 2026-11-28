@@ -20,6 +20,8 @@ public final class CumulativeDistribution {
   }
 
   /**
+   * Builds the distribution of the given weights.
+   *
    * @param weights non-negative weights; at least one is required
    */
   public static CumulativeDistribution of(double[] weights) {

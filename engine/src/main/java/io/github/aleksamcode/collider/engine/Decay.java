@@ -16,6 +16,8 @@ public sealed interface Decay extends Serializable
   DecayMode mode();
 
   /**
+   * Creates a new beam from the seeds.
+   *
    * @param seeds the selected seed particles; must not be empty
    * @param beamSize number of particles to create
    * @return the new beam, {@code beamSize} particles long
