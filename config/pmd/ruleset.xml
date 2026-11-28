@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<ruleset name="Spark Collider"
+    xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+
+  <description>
+    PMD rules for Spark Collider. PMD looks for likely bugs and bad practice; naming and layout
+    are left to Checkstyle and google-java-format.
+  </description>
+
+  <rule ref="category/java/bestpractices.xml">
+    <!-- Tests here often check several properties of one result. -->
+    <exclude name="UnitTestContainsTooManyAsserts"/>
+    <!-- Statistical tests loop over many trials by design. -->
+    <exclude name="ControlFlowInTest"/>
+  </rule>
+
+  <rule ref="category/java/errorprone.xml">
+    <!-- Accessors are named after their fields, as in records: count(), not getCount(). -->
+    <exclude name="AvoidFieldNameMatchingMethodName"/>
+    <!-- Comparisons with 0, 1 and 2 are clearer written out than as named constants. -->
+    <exclude name="AvoidLiteralsInIfCondition"/>
+  </rule>
+
+  <rule ref="category/java/multithreading.xml">
+    <!-- Flags every HashMap, including ones used by a single thread. -->
+    <exclude name="UseConcurrentHashMap"/>
+  </rule>
+
+  <rule ref="category/java/performance.xml">
+    <!-- Creating particles in a loop is what the simulation does. -->
+    <exclude name="AvoidInstantiatingObjectsInLoops"/>
+  </rule>
+
+  <rule ref="category/java/design.xml">
+    <!-- Flags ordinary method chains such as stream pipelines. -->
+    <exclude name="LawOfDemeter"/>
+    <!-- Flags test classes with more than ten tests. -->
+    <exclude name="TooManyMethods"/>
+    <!-- Needs a per-project package list to do anything. -->
+    <exclude name="LoosePackageCoupling"/>
+  </rule>
+</ruleset>

@@ -54,4 +54,16 @@ subprojects {
             maxWarnings = 0
         }
     }
+
+    // Every Java module is also checked with PMD, which looks for likely bugs and bad practice.
+    // The rules are in config/pmd/ruleset.xml. Any violation fails the build.
+    plugins.withId("java") {
+        apply(plugin = "pmd")
+        configure<PmdExtension> {
+            toolVersion = libs.versions.pmd.get()
+            ruleSets = emptyList()
+            ruleSetFiles = files(rootProject.file("config/pmd/ruleset.xml"))
+            isConsoleOutput = true
+        }
+    }
 }
