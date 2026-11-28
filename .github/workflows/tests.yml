@@ -28,8 +28,22 @@ jobs:
 
       # Runs the tests of every module; new modules are picked up automatically.
       # Architecture rules run in the Code quality workflow instead.
-      - name: Run tests
-        run: ./gradlew test
+      # Coverage is recorded during the same run and written as a JaCoCo XML report.
+      - name: Run tests with coverage
+        run: ./gradlew test jacocoTestReport
+
+      # Fails if a module is below 90% line or 85% branch coverage. Uncomment to enforce.
+      # - name: Check coverage threshold
+      #   run: ./gradlew jacocoTestCoverageVerification
+
+      # Needs the CODECOV_TOKEN repository secret.
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: "**/build/reports/jacoco/test/jacocoTestReport.xml"
+          disable_search: true
+          fail_ci_if_error: true
 
       - name: Upload test reports
         if: failure()

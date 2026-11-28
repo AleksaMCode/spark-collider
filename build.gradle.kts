@@ -174,4 +174,37 @@ subprojects {
             }
         }
     }
+
+    // Test coverage is measured with JaCoCo while "test" runs. "jacocoTestReport" then writes an
+    // HTML report to read locally and an XML report for Codecov, in build/reports/jacoco/test.
+    plugins.withId("java") {
+        apply(plugin = "jacoco")
+        configure<JacocoPluginExtension> { toolVersion = libs.versions.jacoco.get() }
+        tasks.named<JacocoReport>("jacocoTestReport") {
+            dependsOn(tasks.named("test"))
+            reports {
+                xml.required = true
+                html.required = true
+            }
+        }
+        // Minimum coverage per module: 90% of lines and 85% of branches. The task is not part
+        // of "check" yet, so nothing enforces it until it is run explicitly.
+        tasks.named<JacocoCoverageVerification>("jacocoTestCoverageVerification") {
+            dependsOn(tasks.named("test"))
+            violationRules {
+                rule {
+                    limit {
+                        counter = "LINE"
+                        value = "COVEREDRATIO"
+                        minimum = "0.90".toBigDecimal()
+                    }
+                    limit {
+                        counter = "BRANCH"
+                        value = "COVEREDRATIO"
+                        minimum = "0.85".toBigDecimal()
+                    }
+                }
+            }
+        }
+    }
 }

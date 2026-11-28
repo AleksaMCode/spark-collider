@@ -10,7 +10,7 @@ endif
 # Version of the OSV-Scanner Docker image, shared with the Security workflow.
 OSV_SCANNER_VERSION := $(strip $(file < .osv-scanner-version))
 
-.PHONY: build test format format-check lint analyze architecture lock audit clean engine-test
+.PHONY: build test coverage format format-check lint analyze architecture lock audit clean engine-test
 
 # Compiles everything and runs every check: format, lint, bug analysis, architecture and tests.
 build:
@@ -20,6 +20,10 @@ build:
 # New modules are picked up automatically.
 test:
 	$(GRADLE) test
+
+# Runs the tests and writes a coverage report to build/reports/jacoco/test/html in each module.
+coverage:
+	$(GRADLE) test jacocoTestReport
 
 # Formats all Java code with google-java-format.
 format:
