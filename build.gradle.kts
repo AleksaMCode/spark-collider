@@ -1,7 +1,12 @@
 import com.diffplug.gradle.spotless.SpotlessExtension
+import com.github.spotbugs.snom.Confidence
+import com.github.spotbugs.snom.Effort
+import com.github.spotbugs.snom.SpotBugsExtension
+import com.github.spotbugs.snom.SpotBugsTask
 
 plugins {
     alias(libs.plugins.spotless) apply false
+    alias(libs.plugins.spotbugs) apply false
 }
 
 allprojects {
@@ -64,6 +69,23 @@ subprojects {
             ruleSets = emptyList()
             ruleSetFiles = files(rootProject.file("config/pmd/ruleset.xml"))
             isConsoleOutput = true
+        }
+    }
+
+    // Every Java module is also analysed with SpotBugs, which inspects the compiled classes for
+    // bug patterns. Any finding fails the build, apart from the exceptions in
+    // config/spotbugs/exclude.xml. Reports are in build/reports/spotbugs.
+    plugins.withId("java") {
+        apply(plugin = "com.github.spotbugs")
+        configure<SpotBugsExtension> {
+            toolVersion = libs.versions.spotbugs.get()
+            effort = Effort.MAX
+            reportLevel = Confidence.MEDIUM
+            excludeFilter = rootProject.file("config/spotbugs/exclude.xml")
+        }
+        tasks.withType<SpotBugsTask>().configureEach {
+            reports.create("html") { required = true }
+            reports.create("xml") { required = true }
         }
     }
 }
