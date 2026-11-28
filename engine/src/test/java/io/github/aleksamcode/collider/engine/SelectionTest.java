@@ -59,7 +59,7 @@ class SelectionTest {
   }
 
   @Test
-  void aParticleWithoutEnergyIsNeverSelected() {
+  void particleWithoutEnergyIsNeverSelected() {
     CumulativeDistribution distribution =
         CumulativeDistribution.of(new double[] {0.0, 1.0, 0.0, 2.0, 0.0});
     RandomGenerator rng = Rng.create(5);
@@ -71,7 +71,7 @@ class SelectionTest {
   }
 
   @Test
-  void allZeroEnergiesFallBackToAUniformChoice() {
+  void allZeroEnergiesFallBackToUniformChoice() {
     CumulativeDistribution distribution = CumulativeDistribution.of(new double[4]);
     RandomGenerator rng = Rng.create(6);
     int[] hits = new int[4];

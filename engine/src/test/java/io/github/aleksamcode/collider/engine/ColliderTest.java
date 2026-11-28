@@ -47,7 +47,7 @@ class ColliderTest {
   }
 
   @Test
-  void anUnchargedParticleGetsNothingFromAChargedOne() {
+  void unchargedParticleGetsNothingFromChargedOne() {
     CollisionOutcome outcome =
         Collider.collide(Particle.of(1.0, 0.0), Particle.of(1.0, 0.6), DEFAULTS);
 

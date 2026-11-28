@@ -96,7 +96,7 @@ class DecayTest {
   }
 
   @Test
-  void pairProductionWorksWithASingleSeed() {
+  void pairProductionWorksWithOneSeed() {
     List<Particle> one = List.of(Particle.of(5.0, 0.3));
 
     List<Particle> beam = new PairProduction().decay(one, 11, Rng.create(7));
@@ -147,7 +147,7 @@ class DecayTest {
   }
 
   @Test
-  void fluctuationRateMustBeAProbability() {
+  void fluctuationRateMustBeBetweenZeroAndOne() {
     assertThatIllegalArgumentException().isThrownBy(() -> new FluctuationDecay(-0.1));
     assertThatIllegalArgumentException().isThrownBy(() -> new FluctuationDecay(1.1));
     assertThatIllegalArgumentException().isThrownBy(() -> new MixedDecay(Double.NaN));

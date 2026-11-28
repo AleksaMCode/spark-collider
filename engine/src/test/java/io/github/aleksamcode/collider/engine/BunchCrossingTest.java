@@ -67,7 +67,7 @@ class BunchCrossingTest {
   }
 
   @Test
-  void aParticleNeverCollidesWithItself() {
+  void particlesNeverCollideWithThemselves() {
     Recorder recorder = new Recorder();
 
     BunchCrossing.run(beamOf(3), 200, DEFAULTS, Rng.create(3), recorder);

@@ -105,7 +105,7 @@ class ModelTest {
   }
 
   @Test
-  void statisticsSummariseABeam() {
+  void statisticsSummariseTheBeam() {
     RunStatistics statistics = new RunStatistics(4);
     statistics.add(Particle.of(1.0, 0.0));
     statistics.add(Particle.of(2.0, 0.3));

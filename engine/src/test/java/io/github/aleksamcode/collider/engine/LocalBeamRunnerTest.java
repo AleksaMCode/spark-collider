@@ -31,7 +31,7 @@ class LocalBeamRunnerTest {
   }
 
   @Test
-  void aDifferentSeedGivesADifferentSimulation() {
+  void differentSeedsGiveDifferentSimulations() {
     LocalBeamRunner first = new LocalBeamRunner(config().build());
     LocalBeamRunner second = new LocalBeamRunner(config().seed(2027).build());
 
@@ -93,7 +93,7 @@ class LocalBeamRunnerTest {
   }
 
   @Test
-  void aSmallBeamIsSampledCompletely() {
+  void smallBeamIsSampledCompletely() {
     LocalBeamRunner runner = new LocalBeamRunner(config().beamSize(20).numberOfSeeds(5).build());
 
     assertThat(runner.runOnce().sample()).hasSize(20);
@@ -165,7 +165,7 @@ class LocalBeamRunnerTest {
   }
 
   @Test
-  void aSimulationCanContinueFromASavedBeam() {
+  void simulationCanContinueFromSavedBeam() {
     LocalBeamRunner uninterrupted = new LocalBeamRunner(config().build());
     List<RunSummary> expected = uninterrupted.run(4).subList(2, 4);
 
