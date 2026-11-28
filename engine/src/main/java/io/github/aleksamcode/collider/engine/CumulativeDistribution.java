@@ -76,24 +76,31 @@ public final class CumulativeDistribution {
   }
 
   /**
-   * Returns the index whose cumulative range contains {@code u}.
+   * Returns the index whose cumulative range contains {@code u}. An index with zero weight is never
+   * returned unless every weight is zero.
    *
    * @param u a uniform random number in [0, 1)
+   * @throws IllegalArgumentException if {@code u} is outside [0, 1)
    */
   public int pick(double u) {
-    Checks.inRange("u", u, 0.0, 1.0);
+    // Written so that NaN fails the check.
+    if (!(u >= 0.0 && u < 1.0)) {
+      throw new IllegalArgumentException("u must be in [0, 1) but was " + u);
+    }
     int n = cumulative.length;
     if (!usable()) {
       // No weight to go by, because all are zero: every index is equally likely.
       return Math.min((int) (u * n), n - 1);
     }
-    double target = u * normaliser;
     int low = 0;
     int high = n - 1;
-    // Find the first index whose cumulative weight is greater than the target.
+    // Find the first index whose cumulative probability is greater than u. The comparison is
+    // made on probabilities, not on u scaled up to the weights: with very small weights, scaling
+    // u can round it up to a running sum and skip past the index that owns the range. The last
+    // index with any weight has probability exactly 1, which is always greater than u.
     while (low < high) {
       int middle = (low + high) >>> 1;
-      if (cumulative[middle] > target) {
+      if (cumulative[middle] / normaliser > u) {
         high = middle;
       } else {
         low = middle + 1;

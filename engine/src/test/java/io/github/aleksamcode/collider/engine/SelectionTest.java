@@ -117,6 +117,47 @@ class SelectionTest {
   }
 
   @Test
+  void tinyWeightsDoNotLoseTheirRangeToRounding() {
+    // 0.75 * Double.MIN_VALUE rounds up to Double.MIN_VALUE, the whole running sum.
+    CumulativeDistribution distribution = CumulativeDistribution.of(Double.MIN_VALUE, 0.0);
+
+    assertThat(distribution.pick(0.0)).isEqualTo(0);
+    assertThat(distribution.pick(0.75)).isEqualTo(0);
+    assertThat(distribution.pick(Math.nextDown(1.0))).isEqualTo(0);
+  }
+
+  @Test
+  void zeroWeightEntriesAreNeverPickedAtAnyScale() {
+    RandomGenerator rng = Rng.create(11);
+    double[] scales = {Double.MIN_VALUE, 1e-300, 1.0, 1e300, Double.MAX_VALUE};
+
+    for (int trial = 0; trial < 20_000; trial++) {
+      double scale = scales[rng.nextInt(scales.length)];
+      double[] weights = new double[1 + rng.nextInt(8)];
+      for (int i = 0; i < weights.length; i++) {
+        // A fraction of the scale, so the largest scale cannot overflow.
+        weights[i] = rng.nextBoolean() ? 0.0 : scale * ((1 + rng.nextInt(4)) / 4.0);
+      }
+      weights[rng.nextInt(weights.length)] = scale;
+      CumulativeDistribution distribution = CumulativeDistribution.of(weights);
+
+      double[] probes = {0.0, rng.nextDouble(), 0.5, 0.75, Math.nextDown(1.0)};
+      for (double u : probes) {
+        assertThat(weights[distribution.pick(u)]).isPositive();
+      }
+    }
+  }
+
+  @Test
+  void pickRejectsValuesOutsideZeroToOne() {
+    CumulativeDistribution distribution = CumulativeDistribution.of(1.0, 0.0);
+
+    assertThatIllegalArgumentException().isThrownBy(() -> distribution.pick(1.0));
+    assertThatIllegalArgumentException().isThrownBy(() -> distribution.pick(-0.1));
+    assertThatIllegalArgumentException().isThrownBy(() -> distribution.pick(Double.NaN));
+  }
+
+  @Test
   void rejectsEmptyAndNegativeWeights() {
     assertThatIllegalArgumentException().isThrownBy(() -> CumulativeDistribution.of(new double[0]));
     assertThatIllegalArgumentException().isThrownBy(() -> CumulativeDistribution.of(1.0, -0.5));
