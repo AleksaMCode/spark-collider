@@ -44,7 +44,7 @@ class BunchCrossingTest {
     BunchCrossing.run(beam, 7, DEFAULTS, Rng.create(1), recorder);
 
     assertThat(recorder.outcomes).hasSize(7 * 5);
-    assertThat(recorder.collisionsByCrossing).hasSize(7);
+    assertThat(recorder.collisionsByCrossing).containsOnlyKeys(1, 2, 3, 4, 5, 6, 7);
     for (Map<Double, Integer> counts : recorder.collisionsByCrossing.values()) {
       assertThat(counts).hasSize(10);
       assertThat(counts.values()).containsOnly(1);

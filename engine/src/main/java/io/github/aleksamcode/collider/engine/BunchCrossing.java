@@ -33,13 +33,15 @@ public final class BunchCrossing {
     if (n < 2) {
       return;
     }
-    for (int crossing = 1; crossing <= crossings; crossing++) {
+    // Counting from zero keeps the counter from overflowing when crossings is Integer.MAX_VALUE;
+    // listeners still see crossing numbers that start at 1.
+    for (int crossing = 0; crossing < crossings; crossing++) {
       shuffle(particles, rng);
       for (int i = 0; i + 1 < n; i += 2) {
-        collide(particles, i, i + 1, crossing, params, listener);
+        collide(particles, i, i + 1, crossing + 1, params, listener);
       }
       if (n % 2 == 1) {
-        collide(particles, n - 1, rng.nextInt(n - 1), crossing, params, listener);
+        collide(particles, n - 1, rng.nextInt(n - 1), crossing + 1, params, listener);
       }
     }
   }
