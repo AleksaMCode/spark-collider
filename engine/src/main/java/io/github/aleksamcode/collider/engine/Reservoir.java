@@ -14,8 +14,10 @@ import java.util.random.RandomGenerator;
  */
 public final class Reservoir<T> implements Serializable {
 
+  private static final long serialVersionUID = 1L;
+
   private final int capacity;
-  private final ArrayList<T> items;
+  private final List<T> items;
   private long seen;
 
   public Reservoir(int capacity) {

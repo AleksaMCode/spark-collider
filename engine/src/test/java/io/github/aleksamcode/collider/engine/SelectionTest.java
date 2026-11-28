@@ -60,8 +60,7 @@ class SelectionTest {
 
   @Test
   void particleWithoutEnergyIsNeverSelected() {
-    CumulativeDistribution distribution =
-        CumulativeDistribution.of(new double[] {0.0, 1.0, 0.0, 2.0, 0.0});
+    CumulativeDistribution distribution = CumulativeDistribution.of(0.0, 1.0, 0.0, 2.0, 0.0);
     RandomGenerator rng = Rng.create(5);
 
     for (int i = 0; i < 10_000; i++) {
@@ -88,8 +87,7 @@ class SelectionTest {
   @Test
   void rejectsEmptyAndNegativeWeights() {
     assertThatIllegalArgumentException().isThrownBy(() -> CumulativeDistribution.of(new double[0]));
-    assertThatIllegalArgumentException()
-        .isThrownBy(() -> CumulativeDistribution.of(new double[] {1.0, -0.5}));
+    assertThatIllegalArgumentException().isThrownBy(() -> CumulativeDistribution.of(1.0, -0.5));
   }
 
   @Test

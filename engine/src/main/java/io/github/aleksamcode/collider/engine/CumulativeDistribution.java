@@ -14,7 +14,7 @@ public final class CumulativeDistribution {
   private final double[] cumulative;
   private final double total;
 
-  private CumulativeDistribution(double[] cumulative) {
+  private CumulativeDistribution(double... cumulative) {
     this.cumulative = cumulative;
     this.total = cumulative[cumulative.length - 1];
   }
@@ -24,7 +24,7 @@ public final class CumulativeDistribution {
    *
    * @param weights non-negative weights; at least one is required
    */
-  public static CumulativeDistribution of(double[] weights) {
+  public static CumulativeDistribution of(double... weights) {
     if (weights.length == 0) {
       throw new IllegalArgumentException("At least one weight is required");
     }

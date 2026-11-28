@@ -15,7 +15,7 @@ final class Checks {
   }
 
   static double atLeast(String name, double value, double min) {
-    if (!(value >= min) || Double.isInfinite(value)) {
+    if (!Double.isFinite(value) || value < min) {
       throw new IllegalArgumentException(
           name + " must be a finite value >= " + min + " but was " + value);
     }
