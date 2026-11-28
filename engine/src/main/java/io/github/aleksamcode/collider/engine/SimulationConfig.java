@@ -3,7 +3,6 @@ package io.github.aleksamcode.collider.engine;
 import java.io.Serializable;
 import java.util.Objects;
 import java.util.OptionalLong;
-import java.util.random.RandomGenerator;
 
 /**
  * Everything that defines a simulation. Two simulations with equal configurations produce exactly
@@ -117,7 +116,7 @@ public record SimulationConfig(
 
     /** Builds the configuration. Without an explicit seed, a random one is chosen. */
     public SimulationConfig build() {
-      long actualSeed = seed.orElseGet(() -> RandomGenerator.getDefault().nextLong());
+      long actualSeed = seed.orElseGet(Rng::randomSeed);
       return new SimulationConfig(
           beamSize, numberOfSeeds, runs, crossingsPerRun, decay, scaling, source, actualSeed);
     }

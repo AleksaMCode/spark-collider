@@ -1,5 +1,6 @@
 package io.github.aleksamcode.collider.engine;
 
+import java.io.Serializable;
 import java.util.List;
 
 /**
@@ -10,7 +11,8 @@ import java.util.List;
  * @param exampleCollisions a uniform random sample of the run's collisions
  */
 public record BeamReport(
-    RunStatistics statistics, List<Particle> sample, List<CollisionEvent> exampleCollisions) {
+    RunStatistics statistics, List<Particle> sample, List<CollisionEvent> exampleCollisions)
+    implements Serializable {
 
   public BeamReport {
     sample = List.copyOf(sample);

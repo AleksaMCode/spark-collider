@@ -17,6 +17,11 @@ public final class Rng {
 
   private Rng() {}
 
+  /** A fresh seed for a simulation that was not given one. */
+  public static long randomSeed() {
+    return RandomGenerator.getDefault().nextLong();
+  }
+
   public static RandomGenerator create(long seed) {
     return RandomGeneratorFactory.of(ALGORITHM).create(seed);
   }
