@@ -29,7 +29,7 @@ format-check:
 lint:
 	$(GRADLE) checkstyleMain checkstyleTest pmdMain pmdTest
 
-# Looks for bug patterns: Error Prone (which runs while compiling) and SpotBugs.
+# Looks for bug patterns: Error Prone and NullAway (both run while compiling), then SpotBugs.
 analyze:
 	$(GRADLE) compileJava compileTestJava spotbugsMain spotbugsTest
 

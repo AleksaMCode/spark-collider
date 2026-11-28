@@ -65,9 +65,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
-      # Each tool fails on any finding. Run both locally with "make analyze".
-      # Error Prone runs inside the compiler, so compiling is the check.
-      - name: Run Error Prone
+      # Each tool fails on any finding. Run them locally with "make analyze".
+      # Error Prone and NullAway run inside the compiler, so compiling is the check.
+      - name: Run Error Prone and NullAway
         run: ./gradlew compileJava compileTestJava
 
       # SpotBugs inspects the compiled classes, so it needs the compile step to pass.
