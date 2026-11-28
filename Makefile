@@ -25,9 +25,9 @@ format:
 format-check:
 	$(GRADLE) spotlessCheck
 
-# Lints all Java code with Checkstyle (Google style rules).
+# Lints all Java code with Checkstyle (Google style rules) and PMD.
 lint:
-	$(GRADLE) checkstyleMain checkstyleTest
+	$(GRADLE) checkstyleMain checkstyleTest pmdMain pmdTest
 
 clean:
 	$(GRADLE) clean
