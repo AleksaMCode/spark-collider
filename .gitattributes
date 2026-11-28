@@ -2,3 +2,5 @@
 gradlew text eol=lf
 *.bat text eol=crlf
 *.jar binary
+.osv-scanner-version text eol=lf
+.java-version text eol=lf

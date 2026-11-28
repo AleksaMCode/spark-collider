@@ -7,7 +7,10 @@ else
 GRADLE := ./gradlew
 endif
 
-.PHONY: build test format format-check lint analyze architecture clean engine-test
+# Version of the OSV-Scanner Docker image, shared with the Security workflow.
+OSV_SCANNER_VERSION := $(strip $(file < .osv-scanner-version))
+
+.PHONY: build test format format-check lint analyze architecture lock audit clean engine-test
 
 # Compiles everything and runs every check: format, lint, bug analysis, architecture and tests.
 build:
@@ -37,6 +40,14 @@ analyze:
 # Checks the architecture rules (ArchUnit tests tagged "architecture").
 architecture:
 	$(GRADLE) architectureTest
+
+# Rewrites the gradle.lockfile of every module. Run after changing a dependency.
+lock:
+	$(GRADLE) lockDependencies --write-locks
+
+# Scans the locked dependencies for known vulnerabilities with OSV-Scanner. Needs Docker.
+audit:
+	docker run --rm -v "$(CURDIR):/src" ghcr.io/google/osv-scanner:$(OSV_SCANNER_VERSION) scan source --recursive /src
 
 clean:
 	$(GRADLE) clean
