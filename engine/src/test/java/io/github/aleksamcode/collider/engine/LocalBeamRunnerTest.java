@@ -1,6 +1,7 @@
 package io.github.aleksamcode.collider.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.within;
 
 import java.util.ArrayList;
@@ -150,6 +151,64 @@ class LocalBeamRunnerTest {
     List<RunSummary> returned = runner.run(3);
 
     assertThat(received).isEqualTo(returned);
+  }
+
+  @Test
+  void failingListenerDoesNotStopLaterListeners() {
+    LocalBeamRunner runner = new LocalBeamRunner(config().build());
+    List<RunSummary> received = new ArrayList<>();
+    IllegalStateException failure = new IllegalStateException("first listener failed");
+    runner.addListener(summary -> {
+      throw failure;
+    });
+    runner.addListener(received::add);
+
+    RunListenerException thrown = catchThrowableOfType(RunListenerException.class, runner::runOnce);
+
+    assertThat(thrown).hasCause(failure).hasNoSuppressedExceptions();
+    assertThat(received).containsExactly(thrown.summary());
+    assertThat(thrown.summary().run()).isEqualTo(1);
+  }
+
+  @Test
+  void everyListenerFailureIsReported() {
+    LocalBeamRunner runner = new LocalBeamRunner(config().build());
+    IllegalStateException first = new IllegalStateException("first");
+    IllegalArgumentException second = new IllegalArgumentException("second");
+    List<RunSummary> received = new ArrayList<>();
+    runner.addListener(summary -> {
+      throw first;
+    });
+    runner.addListener(received::add);
+    runner.addListener(summary -> {
+      throw second;
+    });
+
+    RunListenerException thrown = catchThrowableOfType(RunListenerException.class, runner::runOnce);
+
+    assertThat(thrown).hasCause(first).hasMessageContaining("2 listener(s) failed after run 1");
+    assertThat(thrown.getSuppressed()).containsExactly(second);
+    assertThat(received).hasSize(1);
+  }
+
+  @Test
+  void runStillCountsWhenListenerFails() {
+    LocalBeamRunner runner = new LocalBeamRunner(config().build());
+    List<RunSummary> received = new ArrayList<>();
+    runner.addListener(summary -> {
+      if (summary.run() == 1) {
+        throw new IllegalStateException("fails on the first run only");
+      }
+    });
+    runner.addListener(received::add);
+
+    RunListenerException thrown = catchThrowableOfType(RunListenerException.class, runner::runOnce);
+    RunSummary second = runner.runOnce();
+
+    List<RunSummary> expected = new LocalBeamRunner(config().build()).run(2);
+    assertThat(runner.completedRuns()).isEqualTo(2);
+    assertThat(List.of(thrown.summary(), second)).isEqualTo(expected);
+    assertThat(received).isEqualTo(expected);
   }
 
   @Test

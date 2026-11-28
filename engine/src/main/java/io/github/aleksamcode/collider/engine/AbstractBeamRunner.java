@@ -1,5 +1,6 @@
 package io.github.aleksamcode.collider.engine;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -54,10 +55,28 @@ public abstract class AbstractBeamRunner implements BeamRunner {
 
     RunSummary summary = report.toSummary(run, decay.mode());
     completedRuns = run;
-    for (RunListener listener : listeners) {
-      listener.onRunCompleted(summary);
-    }
+    notifyListeners(summary);
     return summary;
+  }
+
+  /**
+   * Tells every listener about the run. A listener that throws does not stop the others from being
+   * told; the failures are collected and reported together once all have been notified.
+   */
+  // Listeners are foreign code, so any runtime exception from one has to be contained here.
+  @SuppressWarnings("PMD.AvoidCatchingGenericException")
+  private void notifyListeners(RunSummary summary) {
+    List<RuntimeException> failures = new ArrayList<>();
+    for (RunListener listener : listeners) {
+      try {
+        listener.onRunCompleted(summary);
+      } catch (RuntimeException e) {
+        failures.add(e);
+      }
+    }
+    if (!failures.isEmpty()) {
+      throw new RunListenerException(summary, failures);
+    }
   }
 
   /** Runs all bunch crossings of this run. */

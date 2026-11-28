@@ -9,10 +9,20 @@ import java.util.List;
  */
 public interface BeamRunner {
 
-  /** Executes the next run: bunch crossings, then selection and decay. */
+  /**
+   * Executes the next run: bunch crossings, then selection and decay.
+   *
+   * @throws RunListenerException if a listener failed; the run has still completed, and the
+   *     exception carries its summary
+   */
   RunSummary runOnce();
 
-  /** Executes {@code runs} runs and returns their summaries in order. */
+  /**
+   * Executes {@code runs} runs and returns their summaries in order.
+   *
+   * @throws RunListenerException if a listener failed; the runs before it and the run it was told
+   *     about have completed, and no further runs are started
+   */
   default List<RunSummary> run(int runs) {
     List<RunSummary> summaries = new ArrayList<>(runs);
     for (int i = 0; i < runs; i++) {
