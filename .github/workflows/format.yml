@@ -44,10 +44,14 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
-      # Each linter fails on any finding. Run both locally with "make lint".
+      # Each linter fails on any finding. Run them all locally with "make lint".
       - name: Run Checkstyle
         run: ./gradlew checkstyleMain checkstyleTest
 
       - name: Run PMD
         if: success() || failure()
         run: ./gradlew pmdMain pmdTest
+
+      - name: Run SpotBugs
+        if: success() || failure()
+        run: ./gradlew spotbugsMain spotbugsTest
