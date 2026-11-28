@@ -115,4 +115,30 @@ subprojects {
             }
         }
     }
+
+    // Tests run on the JUnit Platform. Architecture rules (tests tagged "architecture") are kept
+    // out of "test" and run in their own task, "architectureTest", which is part of "check".
+    plugins.withId("java") {
+        tasks.withType<Test>().configureEach {
+            testLogging {
+                events("failed", "skipped")
+                showStandardStreams = false
+            }
+        }
+        tasks.named<Test>("test") {
+            useJUnitPlatform { excludeTags("architecture") }
+        }
+        val testSourceSet = extensions.getByType<SourceSetContainer>()["test"]
+        val architectureTest =
+            tasks.register<Test>("architectureTest") {
+                description = "Checks the architecture rules (tests tagged \"architecture\")."
+                group = "verification"
+                testClassesDirs = testSourceSet.output.classesDirs
+                classpath = testSourceSet.runtimeClasspath
+                useJUnitPlatform { includeTags("architecture") }
+                // A module without architecture rules is fine.
+                failOnNoDiscoveredTests = false
+            }
+        tasks.named("check") { dependsOn(architectureTest) }
+    }
 }
