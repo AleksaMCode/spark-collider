@@ -1,5 +1,4 @@
 [versions]
-java = "25"
 junit = "6.1.3"
 assertj = "3.27.7"
 spotless = "8.9.0"

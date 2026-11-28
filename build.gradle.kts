@@ -9,7 +9,18 @@ allprojects {
     version = "0.1.0-SNAPSHOT"
 }
 
+// The Java version lives in .java-version, which CI and version managers read too.
+val javaVersion = file(".java-version").readText().trim()
+
 subprojects {
+    plugins.withId("java") {
+        configure<JavaPluginExtension> {
+            toolchain {
+                languageVersion = JavaLanguageVersion.of(javaVersion)
+            }
+        }
+    }
+
     // Every Java module is formatted with google-java-format. "spotlessCheck" runs as part of
     // "check", so a build fails on unformatted code; "spotlessApply" fixes it.
     plugins.withId("java") {

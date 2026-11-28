@@ -2,12 +2,6 @@ plugins {
     `java-library`
 }
 
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(libs.versions.java.get())
-    }
-}
-
 dependencies {
     // The engine deliberately has no runtime dependencies: plain Java only.
     testImplementation(platform(libs.junit.bom))
