@@ -85,6 +85,38 @@ class SelectionTest {
   }
 
   @Test
+  void weightsWhoseSumOverflowsKeepTheirProportions() {
+    CumulativeDistribution distribution =
+        CumulativeDistribution.of(Double.MAX_VALUE, Double.MAX_VALUE, 0.0);
+
+    assertThat(distribution.total()).isInfinite();
+    assertThat(distribution.cumulativeProbability(0)).isEqualTo(0.5);
+    assertThat(distribution.cumulativeProbability(1)).isEqualTo(1.0);
+    assertThat(distribution.cumulativeProbability(2)).isEqualTo(1.0);
+    assertThat(distribution.pick(0.1)).isEqualTo(0);
+    assertThat(distribution.pick(0.9)).isEqualTo(1);
+    assertThat(distribution.pick(Math.nextDown(1.0))).isEqualTo(1);
+  }
+
+  @Test
+  void overflowingWeightsAreSelectedInProportion() {
+    // Three parts to one, with a sum far beyond the largest double.
+    CumulativeDistribution distribution =
+        CumulativeDistribution.of(Double.MAX_VALUE, Double.MAX_VALUE / 3, 0.0);
+    RandomGenerator rng = Rng.create(7);
+    int draws = 200_000;
+    int[] hits = new int[3];
+
+    for (int i = 0; i < draws; i++) {
+      hits[distribution.pick(rng)]++;
+    }
+
+    assertThat((double) hits[0] / draws).isCloseTo(0.75, within(0.005));
+    assertThat((double) hits[1] / draws).isCloseTo(0.25, within(0.005));
+    assertThat(hits[2]).isZero();
+  }
+
+  @Test
   void rejectsEmptyAndNegativeWeights() {
     assertThatIllegalArgumentException().isThrownBy(() -> CumulativeDistribution.of(new double[0]));
     assertThatIllegalArgumentException().isThrownBy(() -> CumulativeDistribution.of(1.0, -0.5));
