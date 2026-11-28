@@ -7,7 +7,7 @@ else
 GRADLE := ./gradlew
 endif
 
-.PHONY: build test format format-check clean engine-test
+.PHONY: build test format format-check lint clean engine-test
 
 # Compiles everything, checks formatting and runs all tests.
 build:
@@ -24,6 +24,10 @@ format:
 # Checks formatting without changing files.
 format-check:
 	$(GRADLE) spotlessCheck
+
+# Lints all Java code with Checkstyle (Google style rules).
+lint:
+	$(GRADLE) checkstyleMain checkstyleTest
 
 clean:
 	$(GRADLE) clean

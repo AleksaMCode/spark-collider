@@ -31,4 +31,19 @@ jobs:
       - name: Check formatting
         run: ./gradlew spotlessCheck
 
-  # Linting jobs will be added here.
+  lint:
+    name: Lint
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version-file: .java-version
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # Fails on any Checkstyle warning. Run locally with "make lint".
+      - name: Run Checkstyle
+        run: ./gradlew checkstyleMain checkstyleTest
