@@ -3,6 +3,7 @@ import com.github.spotbugs.snom.Confidence
 import com.github.spotbugs.snom.Effort
 import com.github.spotbugs.snom.SpotBugsExtension
 import com.github.spotbugs.snom.SpotBugsTask
+import net.ltgt.gradle.errorprone.errorprone
 
 plugins {
     alias(libs.plugins.spotless) apply false
@@ -92,13 +93,26 @@ subprojects {
 
     // Every Java module is compiled with Error Prone, which adds bug checks to the compiler
     // itself. Compiler and Error Prone warnings are treated as errors.
+    //
+    // NullAway is an Error Prone check for null safety: in our packages nothing may be null
+    // unless it is marked @Nullable. Tests are exempt, because they pass null on purpose to
+    // check that it is rejected.
     plugins.withId("java") {
         apply(plugin = "net.ltgt.errorprone")
         dependencies {
             add("errorprone", libs.errorprone.core)
+            add("errorprone", libs.nullaway)
         }
         tasks.withType<JavaCompile>().configureEach {
             options.compilerArgs.add("-Werror")
+            options.errorprone {
+                option("NullAway:AnnotatedPackages", "io.github.aleksamcode.collider")
+                if (name.contains("Test")) {
+                    disable("NullAway")
+                } else {
+                    error("NullAway")
+                }
+            }
         }
     }
 }
