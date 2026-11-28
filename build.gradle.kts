@@ -33,4 +33,25 @@ subprojects {
             }
         }
     }
+
+    // Every Java module is linted with Checkstyle, using the Google style rules that ship inside
+    // the Checkstyle jar, minus the exceptions in config/checkstyle/suppressions.xml. Any warning
+    // fails the build.
+    plugins.withId("java") {
+        apply(plugin = "checkstyle")
+        configure<CheckstyleExtension> {
+            toolVersion = libs.versions.checkstyle.get()
+            val checkstyleJar =
+                configurations.named("checkstyle").map { files ->
+                    files.first { it.name.startsWith("checkstyle-") }
+                }
+            config = resources.text.fromArchiveEntry(checkstyleJar, "google_checks.xml")
+            configProperties =
+                mapOf(
+                    "org.checkstyle.google.suppressionfilter.config" to
+                        rootProject.file("config/checkstyle/suppressions.xml").path
+                )
+            maxWarnings = 0
+        }
+    }
 }
