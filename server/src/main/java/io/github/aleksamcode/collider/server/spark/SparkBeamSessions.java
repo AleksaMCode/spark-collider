@@ -76,9 +76,12 @@ public final class SparkBeamSessions implements BeamSessions, AutoCloseable {
             conf.set("spark.hadoop.fs.s3a.endpoint", endpoint)
                 // Storage other than Amazon S3 is addressed as host/bucket, not bucket.host.
                 .set("spark.hadoop.fs.s3a.path.style.access", "true")
+                // Encrypted unless the endpoint says http in so many words. One written
+                // without a scheme, such as storage.example:443, gets its scheme from this
+                // setting, and must not end up unencrypted by accident.
                 .set(
                     "spark.hadoop.fs.s3a.connection.ssl.enabled",
-                    String.valueOf(endpoint.toLowerCase(Locale.ROOT).startsWith("https:"))));
+                    String.valueOf(!endpoint.toLowerCase(Locale.ROOT).startsWith("http:"))));
     return conf;
   }
 

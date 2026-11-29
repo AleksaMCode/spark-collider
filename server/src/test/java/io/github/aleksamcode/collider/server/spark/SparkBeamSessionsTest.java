@@ -20,6 +20,8 @@ import org.apache.spark.sql.SparkSession;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Runs beams on a Spark session local to the test JVM. Saving and loading snapshots needs storage,
@@ -116,15 +118,28 @@ class SparkBeamSessionsTest {
 
   @Test
   void otherStorageIsAddressedByItsEndpoint() {
-    SparkConf plain =
+    SparkConf conf =
         SparkBeamSessions.configuration(LOCAL, storage(Optional.of("http://localhost:9000")));
-    SparkConf encrypted =
-        SparkBeamSessions.configuration(LOCAL, storage(Optional.of("HTTPS://storage.example")));
 
-    assertThat(plain.get("spark.hadoop.fs.s3a.endpoint")).isEqualTo("http://localhost:9000");
-    assertThat(plain.get("spark.hadoop.fs.s3a.path.style.access")).isEqualTo("true");
-    assertThat(plain.get("spark.hadoop.fs.s3a.connection.ssl.enabled")).isEqualTo("false");
-    assertThat(encrypted.get("spark.hadoop.fs.s3a.connection.ssl.enabled")).isEqualTo("true");
+    assertThat(conf.get("spark.hadoop.fs.s3a.endpoint")).isEqualTo("http://localhost:9000");
+    assertThat(conf.get("spark.hadoop.fs.s3a.path.style.access")).isEqualTo("true");
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "http://localhost:9000, false",
+    "HTTP://storage.example, false",
+    "https://storage.example, true",
+    "HTTPS://storage.example, true",
+    // Without a scheme the connection is encrypted, never plain by accident.
+    "storage.example:443, true",
+    "storage.example, true",
+    "httpstorage.example:9000, true"
+  })
+  void connectionIsEncryptedUnlessTheEndpointSaysHttp(String endpoint, String encrypted) {
+    SparkConf conf = SparkBeamSessions.configuration(LOCAL, storage(Optional.of(endpoint)));
+
+    assertThat(conf.get("spark.hadoop.fs.s3a.connection.ssl.enabled")).isEqualTo(encrypted);
   }
 
   @Test
