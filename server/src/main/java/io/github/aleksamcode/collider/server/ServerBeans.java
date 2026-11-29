@@ -1,7 +1,11 @@
 package io.github.aleksamcode.collider.server;
 
+import io.avaje.http.api.AvajeJavalinPlugin;
+import io.avaje.http.api.Validator;
 import io.avaje.inject.Bean;
 import io.avaje.inject.Factory;
+import io.github.aleksamcode.collider.server.api.RequestValidator;
+import io.github.aleksamcode.collider.server.api.WebServer;
 import io.github.aleksamcode.collider.server.config.ServerConfig;
 import io.github.aleksamcode.collider.server.persistence.Database;
 import io.github.aleksamcode.collider.server.simulation.BeamSessions;
@@ -14,6 +18,7 @@ import io.github.aleksamcode.collider.server.spark.SparkBeamSessions;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.InstantSource;
+import java.util.List;
 
 /**
  * Says how the objects the server is made of are created from each other. Avaje Inject reads this
@@ -21,11 +26,17 @@ import java.time.InstantSource;
  * themselves stay free of wiring.
  *
  * <p>When the server stops, the objects are closed in the order of their {@code destroyPriority},
- * lowest first: simulations are told to pause, the workers are given time to let them, and only
- * then are Spark and the database closed.
+ * lowest first: the web server stops taking requests, simulations are told to pause, the workers
+ * are given time to let them, and only then are Spark and the database closed.
+ *
+ * <p>The controllers are not listed here. They are marked as such where they are written, and the
+ * routes generated from them are found by their type.
  */
 @Factory
 final class ServerBeans {
+
+  /** The method that releases what an object holds, called when the server stops. */
+  private static final String CLOSE = "close";
 
   /** How long running simulations get to finish their current run when the server stops. */
   private static final Duration SHUTDOWN_PATIENCE = Duration.ofSeconds(30);
@@ -40,7 +51,7 @@ final class ServerBeans {
     return Clock.systemUTC();
   }
 
-  @Bean(destroyMethod = "close", destroyPriority = 400)
+  @Bean(destroyMethod = CLOSE, destroyPriority = 400)
   Database database(ServerConfig config) {
     return new Database(config.database());
   }
@@ -60,12 +71,12 @@ final class ServerBeans {
     return database.snapshots();
   }
 
-  @Bean(destroyMethod = "close", destroyPriority = 300)
+  @Bean(destroyMethod = CLOSE, destroyPriority = 300)
   SparkBeamSessions beamSessions(ServerConfig config) {
     return SparkBeamSessions.start(config.spark(), config.storage());
   }
 
-  @Bean(destroyMethod = "close", destroyPriority = 200)
+  @Bean(destroyMethod = CLOSE, destroyPriority = 200)
   SimulationWorkers workers(ServerConfig config) {
     return new SimulationWorkers(config.simulations().maxConcurrent(), SHUTDOWN_PATIENCE);
   }
@@ -88,5 +99,15 @@ final class ServerBeans {
         config.storage(),
         clock,
         workers);
+  }
+
+  @Bean
+  Validator requestValidator() {
+    return new RequestValidator();
+  }
+
+  @Bean(initMethod = "start", destroyMethod = CLOSE, destroyPriority = 50)
+  WebServer webServer(ServerConfig config, List<AvajeJavalinPlugin> routes) {
+    return new WebServer(config.http(), routes);
   }
 }

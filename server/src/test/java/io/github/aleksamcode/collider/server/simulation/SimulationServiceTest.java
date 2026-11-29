@@ -36,10 +36,10 @@ class SimulationServiceTest {
   private static final int RUNS = 5;
   private static final SimulationConfig CONFIG =
       SimulationConfig.builder().beamSize(200).numberOfSeeds(40).runs(RUNS).seed(7).build();
-  private static final SimulationSpec SPEC = SimulationSpec.from(CONFIG);
+  private static final SimulationSpec SPEC = SimulationSpec.from(CONFIG, 4);
 
-  /** One simulation at a time, a snapshot every 2 runs, 50 particles per sample, 4 partitions. */
-  private static final SimulationSettings SETTINGS = new SimulationSettings(1, 2, 50, 4);
+  /** One simulation at a time, a snapshot every 2 runs, 50 particles per sample. */
+  private static final SimulationSettings SETTINGS = new SimulationSettings(1, 2, 50);
 
   private static final StorageSettings STORAGE =
       new StorageSettings("beams", Optional.empty(), "us-east-1", "key", "secret");
@@ -154,7 +154,8 @@ class SimulationServiceTest {
             ScalingSpec.from(ScalingParameters.defaults()),
             new SourceSpec.Fixed(1.0, 0.5),
             SelectionKind.ENERGY,
-            1);
+            1,
+            4);
 
     assertThatIllegalArgumentException().isThrownBy(() -> service.create(moreSeedsThanParticles));
 
@@ -515,7 +516,7 @@ class SimulationServiceTest {
 
   private static SimulationSpec specWithRuns(int runs) {
     return SimulationSpec.from(
-        SimulationConfig.builder().beamSize(200).numberOfSeeds(40).runs(runs).seed(7).build());
+        SimulationConfig.builder().beamSize(200).numberOfSeeds(40).runs(runs).seed(7).build(), 4);
   }
 
   /** Makes the simulation be asked to stop just before the given run starts. */

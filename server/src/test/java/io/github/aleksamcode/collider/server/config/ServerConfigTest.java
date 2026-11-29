@@ -8,6 +8,8 @@ import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import io.github.aleksamcode.collider.engine.SummaryOptions;
 import io.smallrye.config.PropertiesConfigSource;
 import io.smallrye.config.SmallRyeConfigBuilder;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -24,6 +26,7 @@ class ServerConfigTest {
   private static final String ACCESS_KEY = "s3.access.key";
   private static final String SECRET_KEY = "s3.secret.key";
   private static final String BEAMS = "beams";
+  private static final String ANY_ADDRESS = "all.interfaces.example";
   private static final String KEY = "key";
   private static final String SECRET = "database-password";
   private static final String STORAGE_SECRET = "storage-password";
@@ -71,30 +74,35 @@ class ServerConfigTest {
   }
 
   @Test
-  void settingsThatSayHowTheServerBehavesHaveDefaults() {
+  void settingsThatSayHowTheServerBehavesHaveDefaults() throws UnknownHostException {
     ServerConfig config = ServerConfig.from(configOf(required()));
 
     assertThat(config.storage().endpoint()).isEmpty();
     assertThat(config.storage().region()).isEqualTo(StorageSettings.DEFAULT_REGION);
+    assertThat(config.http()).isEqualTo(HttpSettings.defaults());
+    assertThat(config.http().port()).isEqualTo(8080);
+    assertThat(InetAddress.getByName(config.http().host()).isLoopbackAddress()).isTrue();
     assertThat(config.spark()).isEqualTo(SparkSettings.defaults());
     assertThat(config.spark().master()).isEqualTo("local[*]");
     assertThat(config.simulations()).isEqualTo(SimulationSettings.defaults());
-    assertThat(config.simulations()).isEqualTo(new SimulationSettings(1, 10, 500, 8));
+    assertThat(config.simulations()).isEqualTo(new SimulationSettings(1, 10, 500));
   }
 
   @Test
   void defaultsCanBeReplaced() {
     Map<String, String> values = required();
+    values.put("server.host", ANY_ADDRESS);
+    values.put("server.port", "9090");
     values.put("spark.master", "spark://cluster:7077");
     values.put("simulation.max.concurrent", "3");
     values.put("simulation.snapshot.every.runs", "25");
     values.put("simulation.sample.size", "0");
-    values.put("simulation.partitions", "64");
 
     ServerConfig config = ServerConfig.from(configOf(values));
 
+    assertThat(config.http()).isEqualTo(new HttpSettings(ANY_ADDRESS, 9090));
     assertThat(config.spark().master()).isEqualTo("spark://cluster:7077");
-    assertThat(config.simulations()).isEqualTo(new SimulationSettings(3, 25, 0, 64));
+    assertThat(config.simulations()).isEqualTo(new SimulationSettings(3, 25, 0));
   }
 
   @Test
@@ -139,7 +147,11 @@ class ServerConfigTest {
         new StorageSettings(BEAMS, Optional.empty(), "us-east-1", KEY, STORAGE_SECRET);
     ServerConfig config =
         new ServerConfig(
-            database, storage, SparkSettings.defaults(), SimulationSettings.defaults());
+            HttpSettings.defaults(),
+            database,
+            storage,
+            SparkSettings.defaults(),
+            SimulationSettings.defaults());
 
     assertThat(database.toString()).contains("host/db", "user").doesNotContain(SECRET);
     assertThat(storage.toString())
@@ -161,7 +173,7 @@ class ServerConfigTest {
 
   @Test
   void runSummariesCarryTheConfiguredSample() {
-    SummaryOptions options = new SimulationSettings(1, 10, 123, 8).summaryOptions();
+    SummaryOptions options = new SimulationSettings(1, 10, 123).summaryOptions();
 
     assertThat(options.sampleSize()).isEqualTo(123);
     assertThat(options.exampleCollisions())
@@ -172,11 +184,14 @@ class ServerConfigTest {
   @Test
   void valuesThatAreNotAllowedAreRejected() {
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> new SimulationSettings(0, 10, 500, 8))
+        .isThrownBy(() -> new SimulationSettings(0, 10, 500))
         .withMessageContaining("maxConcurrent");
-    assertThatIllegalArgumentException().isThrownBy(() -> new SimulationSettings(1, 0, 500, 8));
-    assertThatIllegalArgumentException().isThrownBy(() -> new SimulationSettings(1, 10, -1, 8));
-    assertThatIllegalArgumentException().isThrownBy(() -> new SimulationSettings(1, 10, 500, 0));
+    assertThatIllegalArgumentException().isThrownBy(() -> new SimulationSettings(1, 0, 500));
+    assertThatIllegalArgumentException().isThrownBy(() -> new SimulationSettings(1, 10, -1));
+    assertThatIllegalArgumentException().isThrownBy(() -> new HttpSettings("localhost", -1));
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> new HttpSettings("localhost", 65_536))
+        .withMessageContaining("port");
   }
 
   @Test
@@ -185,6 +200,7 @@ class ServerConfigTest {
     StorageSettings storage = new StorageSettings("b", Optional.empty(), "r", "k", "s");
     SparkSettings spark = SparkSettings.defaults();
     SimulationSettings simulations = SimulationSettings.defaults();
+    HttpSettings http = HttpSettings.defaults();
 
     assertThatNullPointerException().isThrownBy(() -> new DatabaseSettings(null, "u", "p"));
     assertThatNullPointerException().isThrownBy(() -> new DatabaseSettings("url", null, "p"));
@@ -201,12 +217,15 @@ class ServerConfigTest {
         .isThrownBy(() -> new StorageSettings("b", Optional.empty(), "r", "k", null));
     assertThatNullPointerException().isThrownBy(() -> new SparkSettings(null));
     assertThatNullPointerException()
-        .isThrownBy(() -> new ServerConfig(null, storage, spark, simulations));
+        .isThrownBy(() -> new ServerConfig(null, database, storage, spark, simulations));
     assertThatNullPointerException()
-        .isThrownBy(() -> new ServerConfig(database, null, spark, simulations));
+        .isThrownBy(() -> new ServerConfig(http, null, storage, spark, simulations));
     assertThatNullPointerException()
-        .isThrownBy(() -> new ServerConfig(database, storage, null, simulations));
+        .isThrownBy(() -> new ServerConfig(http, database, null, spark, simulations));
     assertThatNullPointerException()
-        .isThrownBy(() -> new ServerConfig(database, storage, spark, null));
+        .isThrownBy(() -> new ServerConfig(http, database, storage, null, simulations));
+    assertThatNullPointerException()
+        .isThrownBy(() -> new ServerConfig(http, database, storage, spark, null));
+    assertThatNullPointerException().isThrownBy(() -> new HttpSettings(null, 8080));
   }
 }

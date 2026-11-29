@@ -11,7 +11,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** The three repositories kept in memory, behaving as the database ones do. */
-final class InMemoryStore
+public final class InMemoryStore
     implements SimulationRepository, RunSummaryRepository, SnapshotRepository {
 
   private final Map<UUID, Simulation> simulations = new ConcurrentHashMap<>();

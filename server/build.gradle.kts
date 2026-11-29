@@ -49,6 +49,29 @@ dependencies {
     implementation(libs.avaje.inject)
     annotationProcessor(libs.avaje.inject.generator)
 
+    // The web server, and the generators that turn annotated controllers into its routes and
+    // into the OpenAPI description of the API.
+    implementation(libs.javalin)
+    // Serves the Swagger page that shows the OpenAPI description and lets requests be tried.
+    implementation(libs.javalin.swagger.plugin)
+    implementation(libs.avaje.http.api)
+    implementation(libs.avaje.http.api.javalin)
+    annotationProcessor(libs.avaje.http.javalin.generator)
+    // Names the API in its OpenAPI description. Only read while compiling.
+    compileOnly(libs.swagger.annotations)
+
+    // Checks requests against the constraints written on the request types.
+    implementation(libs.avaje.validator)
+    implementation(libs.avaje.validator.constraints)
+    implementation(libs.avaje.validator.http.plugin)
+    annotationProcessor(libs.avaje.validator.generator)
+
+    // Marks the few values that may be absent, for NullAway.
+    implementation(libs.jspecify)
+
+    // Writes dates and times in JSON.
+    implementation(libs.jackson.datatype.jsr310)
+
     implementation(platform(libs.spark.patched.jackson.bom))
     implementation(libs.jackson.databind)
     implementation(libs.jooq)
@@ -138,6 +161,17 @@ tasks.register<JavaExec>("migrate") {
     mainClass = "io.github.aleksamcode.collider.server.persistence.MigrateDatabase"
     // The settings are read from the .env file in the directory the program runs in.
     workingDir = rootProject.projectDir
+}
+
+// Starts the server with the settings in .env. Run it through "make run".
+tasks.register<JavaExec>("run") {
+    description = "Starts the server."
+    group = "application"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass = "io.github.aleksamcode.collider.server.ColliderServer"
+    // The settings are read from the .env file in the directory the program runs in.
+    workingDir = rootProject.projectDir
+    jvmArgs(sparkJvmArgs)
 }
 
 // Creates the next migration file, numbered one above the highest there is, ready to be filled

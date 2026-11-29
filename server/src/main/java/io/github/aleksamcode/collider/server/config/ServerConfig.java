@@ -14,12 +14,14 @@ import org.eclipse.microprofile.config.Config;
  * a {@code .env} file in the working directory. Settings that say how the server behaves have a
  * default. Addresses and secrets have none, so they can only come from outside the code.
  *
+ * @param http where the server listens for requests
  * @param database how to reach the database
  * @param storage where beam snapshots are kept
  * @param spark where simulations run
  * @param simulations how simulations are run
  */
 public record ServerConfig(
+    HttpSettings http,
     DatabaseSettings database,
     StorageSettings storage,
     SparkSettings spark,
@@ -27,6 +29,7 @@ public record ServerConfig(
 
   /** Validates the settings. */
   public ServerConfig {
+    Objects.requireNonNull(http, "http");
     Objects.requireNonNull(database, "database");
     Objects.requireNonNull(storage, "storage");
     Objects.requireNonNull(spark, "spark");
@@ -51,7 +54,11 @@ public record ServerConfig(
    */
   public static ServerConfig from(Config config) {
     SimulationSettings defaults = SimulationSettings.defaults();
+    HttpSettings http = HttpSettings.defaults();
     return new ServerConfig(
+        new HttpSettings(
+            config.getOptionalValue("server.host", String.class).orElse(http.host()),
+            number(config, "server.port", http.port())),
         database(config),
         new StorageSettings(
             required(config, "s3.bucket"),
@@ -68,8 +75,7 @@ public record ServerConfig(
         new SimulationSettings(
             number(config, "simulation.max.concurrent", defaults.maxConcurrent()),
             number(config, "simulation.snapshot.every.runs", defaults.snapshotEveryRuns()),
-            number(config, "simulation.sample.size", defaults.sampleSize()),
-            number(config, "simulation.partitions", defaults.partitions())));
+            number(config, "simulation.sample.size", defaults.sampleSize())));
   }
 
   private static Config source() {

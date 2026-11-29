@@ -98,7 +98,7 @@ A random value of $0.30$ lies between $0.24$ and $0.52$, so particle $2$ is sele
 | --- | --- |
 | `engine` | The simulation itself in plain Java, with no dependencies: particles, collisions, selection, decay, and a single-threaded runner that serves as the baseline. |
 | `spark` | A runner that executes the same simulation on Apache Spark, reusing the engine's collision, selection and decay code. |
-| `server` | Runs simulations on Spark one after another from a queue, and keeps their settings, status and run summaries in PostgreSQL and their snapshots in S3-compatible storage. The API on top of it is in development. |
+| `server` | Runs simulations on Spark one after another from a queue, and keeps their settings, status and run summaries in PostgreSQL and their snapshots in S3-compatible storage. Everything is done through its HTTP API. |
 
 Both runners follow the same fixed order for a run: bunch crossings, measuring the beam, selecting the seeds, and decay of the seeds into the next beam.
 
@@ -203,6 +203,68 @@ The server is the Spark driver. It keeps one Spark session open and runs simulat
 - **Restarting the server.** Simulations that were running become `INTERRUPTED` and wait to be continued by hand. If the last snapshot is older than the last stored run, the runs after it are done again, with the same results.
 - **Removing.** Removing a simulation also removes its run summaries and its snapshot. A simulation that is waiting or running has to be stopped first.
 
+### API
+
+The server is used through a JSON API over HTTP. It has no sign-in, so by default it only listens on the machine it runs on.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/simulations` | Creates a simulation from its settings and puts it in the queue. |
+| `GET /api/simulations` | Lists the simulations, the newest first. |
+| `GET /api/simulations/{id}` | Gives one simulation: its status, progress and settings. |
+| `POST /api/simulations/{id}/stop` | Stops a simulation that is waiting or running. |
+| `POST /api/simulations/{id}/resume` | Continues a simulation, optionally to a higher number of runs: `{"targetRuns": 200}`. |
+| `DELETE /api/simulations/{id}` | Removes a simulation with its run summaries and snapshot. |
+| `GET /api/simulations/{id}/runs` | Lists the figures of every completed run. |
+| `GET /api/simulations/{id}/runs/{run}` | Gives one run in full, with its sample of the beam and example collisions. |
+| `GET /api/simulations/{id}/snapshot` | Says where the beam was last saved. |
+| `GET /openapi.json` | The OpenAPI description of the API. |
+| `GET /docs` | A Swagger page that shows the description and lets every request be tried from the browser. |
+
+The settings of a simulation are one JSON object. Each choice between strategies is an object with a `type` and only the values that type needs:
+
+```json
+{
+  "beamSize": 100000,
+  "numberOfSeeds": 20000,
+  "runs": 100,
+  "crossingsPerRun": 20,
+  "decay": { "type": "FLUCTUATION", "fluctuationRate": 0.1 },
+  "scaling": { "k1": 0.5, "k2": 0.5, "k3": 1.0, "c1": 15.0, "c2": 15.0, "collisionEnergy": 5.25 },
+  "source": { "type": "RANGED", "minEnergy": 0.0, "maxEnergy": 1.0, "minCharge": 0.0, "maxCharge": 1.0 },
+  "selection": "ENERGY",
+  "seed": 42,
+  "partitions": 8
+}
+```
+
+`decay.type` is one of `IDENTICAL`, `FLUCTUATION`, `PAIR_PRODUCTION` and `MIXED`; the second and the last take a `fluctuationRate`. `source.type` is `FIXED` (with `energy` and `charge`) or `RANGED`.
+
+> [!NOTE]
+> `partitions` is the number of partitions the beam is split into on Spark. Particles only collide with particles in their own partition, so it is part of what makes a simulation reproducible, which is why it is kept with the simulation and not set for the server as a whole.
+
+A request that cannot be carried out is answered with a status code and a body of the same shape every time. `problems` lists every value that is not allowed, so a form can mark all of them at once:
+
+```json
+{
+  "status": 400,
+  "message": "The request is not valid",
+  "problems": [
+    { "field": "beamSize", "message": "must be greater than or equal to 2" },
+    { "field": "scaling.k1", "message": "must be less than or equal to 1" }
+  ]
+}
+```
+
+| Status | When |
+| --- | --- |
+| `400` | The request is malformed, or its values are not allowed. |
+| `404` | There is no such simulation, run or snapshot. |
+| `409` | The simulation is in a status that rules the request out, such as removing one that is running. |
+| `500` | The server failed. The cause is in its log, not in the answer. |
+
+The routes and the OpenAPI description are generated from the controllers while compiling, so the description cannot fall behind the code. When the server starts it completes the description with what the generator leaves out: the kinds of `decay` and `source` as a choice told apart by `type`, which values are always present, and an example request that the server accepts.
+
 ### Limits
 
 - The seeds of a run pass through the driver, so `numberOfSeeds` particles must fit in its memory. The beam itself never does.
@@ -221,6 +283,18 @@ The server is the Spark driver. It keeps one Spark session open and runs simulat
 | --- | --- | --- |
 | [PostgreSQL](https://www.postgresql.org/) | Simulations, their run summaries and snapshot records | `localhost:5432` |
 | [Silo](https://github.com/pgsty/silo) | Beam snapshots | S3 API at `http://localhost:9000`, web console at `http://localhost:9001` |
+
+### Running the server
+
+1. Start the local services with `make up`.
+2. Run `make run`. The server applies the database migrations, starts Spark and listens on `http://localhost:8080`.
+3. Stop it with Ctrl+C. Simulations that are running pause after their current run and can be continued after the next start.
+
+```sh
+curl http://localhost:8080/api/simulations
+```
+
+The API can be explored and tried at `http://localhost:8080/docs`.
 
 ### Database
 
@@ -241,6 +315,8 @@ The server reads its settings from environment variables, or from a `.env` file 
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `SERVER_HOST` | `127.0.0.1` | The address the server listens on. The default accepts requests from this machine only. |
+| `SERVER_PORT` | `8080` | The port the server listens on. |
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | none | The PostgreSQL database. |
 | `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | none | The bucket snapshots are kept in, and the key to sign in with. |
 | `S3_ENDPOINT` | Amazon S3 | The address of the storage, such as `http://localhost:9000` for the local Silo. |
@@ -249,10 +325,6 @@ The server reads its settings from environment variables, or from a `.env` file 
 | `SIMULATION_MAX_CONCURRENT` | `1` | How many simulations run at the same time. |
 | `SIMULATION_SNAPSHOT_EVERY_RUNS` | `10` | How many runs pass between snapshots. |
 | `SIMULATION_SAMPLE_SIZE` | `500` | How many particles each run summary keeps for plotting. |
-| `SIMULATION_PARTITIONS` | `8` | How many partitions a beam is split into. |
-
-> [!NOTE]
-> The number of partitions decides which particles can meet, so it is part of what makes a simulation reproducible. Changing `SIMULATION_PARTITIONS` changes the results of simulations that are continued afterwards.
 
 ### Local storage
 

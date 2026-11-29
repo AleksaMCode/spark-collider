@@ -21,6 +21,13 @@ class ArchitectureTest {
   private static final String PERSISTENCE = "..server.persistence..";
   private static final String SPARK = "..server.spark..";
 
+  /**
+   * Names of the classes generated while compiling: wiring, routes and validation. They are not
+   * ours to shape, so the rules about how classes are written leave them out.
+   */
+  private static final String GENERATED =
+      ".*([$]DI|[$]Route|ValidationAdapter|GeneratedValidatorComponent).*";
+
   // JavaClasses is the type ArchUnit rules take; there is no interface to use instead.
   @SuppressWarnings("PMD.LooseCoupling")
   private static final JavaClasses SERVER =
@@ -84,6 +91,8 @@ class ArchitectureTest {
     noClasses()
         .that()
         .resideOutsideOfPackage("io.github.aleksamcode.collider.server")
+        .and()
+        .haveNameNotMatching(GENERATED)
         .should()
         .dependOnClassesThat()
         .resideInAnyPackage("io.avaje.inject..", "jakarta.inject..")
@@ -105,6 +114,8 @@ class ArchitectureTest {
         // Helper classes the compiler adds, for example for a switch over an enum.
         .and()
         .doNotHaveModifier(JavaModifier.SYNTHETIC)
+        .and()
+        .haveNameNotMatching(GENERATED)
         .should()
         .haveModifier(JavaModifier.FINAL)
         .because("only classes meant as base classes may be extended")

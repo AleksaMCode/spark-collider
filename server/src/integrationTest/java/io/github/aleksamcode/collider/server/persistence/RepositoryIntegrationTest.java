@@ -41,7 +41,7 @@ class RepositoryIntegrationTest {
 
   private static final SimulationConfig CONFIG =
       SimulationConfig.builder().beamSize(200).numberOfSeeds(40).runs(3).seed(7).build();
-  private static final SimulationSpec SPEC = SimulationSpec.from(CONFIG);
+  private static final SimulationSpec SPEC = SimulationSpec.from(CONFIG, 4);
   private static final Instant START = Instant.parse("2026-11-29T10:00:00Z");
 
   private static GenericContainer<?> postgres;

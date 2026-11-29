@@ -17,7 +17,7 @@ class SimulationTest {
 
   private static final UUID ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
   private static final SimulationSpec SPEC =
-      SimulationSpec.from(SimulationConfig.builder().runs(8).seed(1).build());
+      SimulationSpec.from(SimulationConfig.builder().runs(8).seed(1).build(), 4);
   private static final Instant CREATED = Instant.parse("2026-11-29T10:00:00.123456789Z");
   private static final Instant LATER = Instant.parse("2026-11-29T10:05:00Z");
 

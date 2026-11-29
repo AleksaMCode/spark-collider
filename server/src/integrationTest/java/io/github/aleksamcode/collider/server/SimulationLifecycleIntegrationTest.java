@@ -2,148 +2,39 @@ package io.github.aleksamcode.collider.server;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.avaje.inject.BeanScope;
 import io.github.aleksamcode.collider.engine.RunSummary;
 import io.github.aleksamcode.collider.engine.SimulationConfig;
-import io.github.aleksamcode.collider.server.config.DatabaseSettings;
-import io.github.aleksamcode.collider.server.config.ServerConfig;
-import io.github.aleksamcode.collider.server.config.SimulationSettings;
-import io.github.aleksamcode.collider.server.config.SparkSettings;
-import io.github.aleksamcode.collider.server.config.StorageSettings;
 import io.github.aleksamcode.collider.server.simulation.Simulation;
 import io.github.aleksamcode.collider.server.simulation.SimulationService;
 import io.github.aleksamcode.collider.server.simulation.SimulationSpec;
 import io.github.aleksamcode.collider.server.simulation.SimulationStatus;
 import io.github.aleksamcode.collider.server.simulation.SnapshotRecord;
 import java.io.IOException;
-import java.net.InetAddress;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.function.Predicate;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.testcontainers.containers.Container;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.utility.DockerImageName;
 
 /**
- * Runs simulations through the whole server as it is wired together for real: the service, its
- * worker threads, Spark local to the test JVM, a PostgreSQL container and a Silo container for the
- * snapshots. The containers exist only for the duration of these tests. Needs Docker.
+ * Runs simulations through the service of a {@link RunningServer}: real worker threads, Spark,
+ * PostgreSQL and storage. Needs Docker.
  */
 @Timeout(600)
 class SimulationLifecycleIntegrationTest {
 
-  private static final String DATABASE_NAME = "collider";
-  private static final String USER = "collider-test";
-  private static final String PASSWORD = "collider-test-secret";
-  private static final int DATABASE_PORT = 5432;
-  private static final String ACCESS_KEY = "collider-test";
-  private static final String SECRET_KEY = "collider-test-secret";
-  private static final String BUCKET = "beams";
-  private static final int S3_PORT = 9000;
-  private static final String BIND_ADDRESS = "spark.driver.bindAddress";
-  private static final String DRIVER_HOST = "spark.driver.host";
   private static final Duration PATIENCE = Duration.ofMinutes(4);
 
-  private static GenericContainer<?> postgres;
-  private static GenericContainer<?> silo;
-  private static BeanScope server;
+  private static RunningServer server;
   private static SimulationService service;
 
   @BeforeAll
-  static void startServer() throws IOException, InterruptedException {
-    postgres =
-        new GenericContainer<>(DockerImageName.parse(System.getProperty("collider.postgres.image")))
-            .withEnv("POSTGRES_DB", DATABASE_NAME)
-            .withEnv("POSTGRES_USER", USER)
-            .withEnv("POSTGRES_PASSWORD", PASSWORD)
-            .withExposedPorts(DATABASE_PORT)
-            // PostgreSQL starts twice in a new container, and is only usable the second time.
-            .waitingFor(
-                Wait.forLogMessage(".*database system is ready to accept connections.*\\s", 2));
-    silo =
-        new GenericContainer<>(DockerImageName.parse(System.getProperty("collider.silo.image")))
-            .withEnv("MINIO_ROOT_USER", ACCESS_KEY)
-            .withEnv("MINIO_ROOT_PASSWORD", SECRET_KEY)
-            .withCommand("server", "/data")
-            .withExposedPorts(S3_PORT)
-            .waitingFor(Wait.forHttp("/minio/health/ready").forPort(S3_PORT));
-    postgres.start();
-    silo.start();
-    storageClient("mb local/" + BUCKET);
-
-    // Keeps Spark on the loopback interface, so tests do not depend on the machine's network.
-    // Spark reads its own settings from system properties as well.
-    String loopback = InetAddress.getLoopbackAddress().getHostAddress();
-    System.setProperty(BIND_ADDRESS, loopback);
-    System.setProperty(DRIVER_HOST, loopback);
-
-    ServerConfig config =
-        new ServerConfig(
-            new DatabaseSettings(
-                "jdbc:postgresql://"
-                    + postgres.getHost()
-                    + ":"
-                    + postgres.getMappedPort(DATABASE_PORT)
-                    + "/"
-                    + DATABASE_NAME,
-                USER,
-                PASSWORD),
-            new StorageSettings(
-                BUCKET,
-                Optional.of("http://" + silo.getHost() + ":" + silo.getMappedPort(S3_PORT)),
-                StorageSettings.DEFAULT_REGION,
-                ACCESS_KEY,
-                SECRET_KEY),
-            new SparkSettings("local[2]"),
-            // One simulation at a time, a snapshot every 2 runs, 50 particles per sample.
-            new SimulationSettings(1, 2, 50, 4));
-    // Everything else is created by the server's own wiring.
-    server = BeanScope.builder().bean(ServerConfig.class, config).build();
-    service = server.get(SimulationService.class);
-  }
-
-  @AfterAll
-  static void stopServer() {
-    if (server != null) {
-      server.close();
-    }
-    System.clearProperty(BIND_ADDRESS);
-    System.clearProperty(DRIVER_HOST);
-    if (silo != null) {
-      silo.stop();
-    }
-    if (postgres != null) {
-      postgres.stop();
-    }
-  }
-
-  /** Runs the client that ships inside the Silo image, and returns what it printed. */
-  private static String storageClient(String command) throws IOException, InterruptedException {
-    Container.ExecResult result =
-        silo.execInContainer(
-            "sh",
-            "-c",
-            "MC_HOST_local=http://"
-                + ACCESS_KEY
-                + ":"
-                + SECRET_KEY
-                + "@127.0.0.1:"
-                + S3_PORT
-                + " mcli "
-                + command);
-    assertThat(result.getExitCode()).as(result.getStderr()).isZero();
-    return result.getStdout();
-  }
-
-  private static String filesOf(UUID id) throws IOException, InterruptedException {
-    return storageClient("ls --recursive local/" + BUCKET + "/simulations/" + id + "/");
+  static void startServer() {
+    server = RunningServer.shared();
+    service = server.service();
   }
 
   private static SimulationSpec spec(int runs) {
@@ -154,7 +45,8 @@ class SimulationLifecycleIntegrationTest {
             .crossingsPerRun(10)
             .runs(runs)
             .seed(2026)
-            .build());
+            .build(),
+        4);
   }
 
   /** Waits until the stored simulation is as asked, and returns it. */
@@ -197,8 +89,8 @@ class SimulationLifecycleIntegrationTest {
     assertThat(snapshot).map(SnapshotRecord::particleCount).contains(1_000L);
     assertThat(snapshot)
         .map(SnapshotRecord::location)
-        .contains("s3a://" + BUCKET + "/simulations/" + created.id());
-    assertThat(filesOf(created.id())).contains(".parquet");
+        .contains("s3a://" + RunningServer.BUCKET + "/simulations/" + created.id());
+    assertThat(server.filesOf(created.id())).contains(".parquet");
   }
 
   @Test
@@ -252,11 +144,11 @@ class SimulationLifecycleIntegrationTest {
   void removingSimulationRemovesItsSnapshotFromStorage() throws IOException, InterruptedException {
     Simulation created = service.create(spec(2));
     awaitStatus(created.id(), SimulationStatus.FINISHED);
-    assertThat(filesOf(created.id())).isNotBlank();
+    assertThat(server.filesOf(created.id())).isNotBlank();
 
     assertThat(service.delete(created.id())).isTrue();
 
-    assertThat(filesOf(created.id())).isBlank();
+    assertThat(server.filesOf(created.id())).isBlank();
     assertThat(service.find(created.id())).isEmpty();
     assertThat(service.summaries(created.id())).isEmpty();
   }

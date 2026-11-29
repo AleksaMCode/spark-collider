@@ -2,6 +2,14 @@ package io.github.aleksamcode.collider.server.simulation;
 
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import io.avaje.validation.ValidSubTypes;
+import io.avaje.validation.constraints.DecimalMax;
+import io.avaje.validation.constraints.DecimalMin;
+import io.avaje.validation.constraints.Min;
+import io.avaje.validation.constraints.NotNull;
+import io.avaje.validation.constraints.Positive;
+import io.avaje.validation.constraints.PositiveOrZero;
+import io.avaje.validation.constraints.Valid;
 import io.github.aleksamcode.collider.engine.BeamSource;
 import io.github.aleksamcode.collider.engine.Decay;
 import io.github.aleksamcode.collider.engine.EnergyWeight;
@@ -21,6 +29,10 @@ import java.util.Objects;
  * choice between strategies is a small object with a {@code type} and only the values that type
  * needs, for example {@code {"type": "FLUCTUATION", "fluctuationRate": 0.1}}.
  *
+ * <p>The annotations describe the range of each value, so that a request with several mistakes can
+ * be answered with all of them at once. Rules that involve more than one value, such as there being
+ * no more seeds than particles, are checked by {@link #toConfig()}.
+ *
  * @param beamSize number of particles in the beam
  * @param numberOfSeeds particles selected to seed the next run
  * @param runs number of runs asked for
@@ -30,17 +42,23 @@ import java.util.Objects;
  * @param source where the first beam comes from
  * @param selection how strongly each particle is favoured when seeds are selected
  * @param seed seed of every random choice in the simulation
+ * @param partitions number of partitions the beam is split into on Spark. Particles only collide
+ *     with particles in their own partition, so this is part of what decides the results.
  */
+@Valid
 public record SimulationSpec(
-    int beamSize,
-    int numberOfSeeds,
-    int runs,
-    int crossingsPerRun,
-    DecaySpec decay,
-    ScalingSpec scaling,
-    SourceSpec source,
-    SelectionKind selection,
-    long seed) {
+    @Min(2) int beamSize,
+    @Positive int numberOfSeeds,
+    @Positive int runs,
+    @Positive int crossingsPerRun,
+    // Not marked @Valid: the validator cannot be generated for the modes that have no values,
+    // so the fluctuation rate is checked by toConfig() instead.
+    @NotNull DecaySpec decay,
+    @Valid @NotNull ScalingSpec scaling,
+    @Valid @NotNull SourceSpec source,
+    @NotNull SelectionKind selection,
+    long seed,
+    @Positive int partitions) {
 
   /** Checks that every part is present. The values are checked by {@link #toConfig()}. */
   public SimulationSpec {
@@ -56,6 +74,9 @@ public record SimulationSpec(
    * @throws IllegalArgumentException if a value is outside its allowed range
    */
   public SimulationConfig toConfig() {
+    if (partitions < 1) {
+      throw new IllegalArgumentException("partitions must be >= 1 but was " + partitions);
+    }
     return SimulationConfig.builder()
         .beamSize(beamSize)
         .numberOfSeeds(numberOfSeeds)
@@ -70,12 +91,12 @@ public record SimulationSpec(
   }
 
   /**
-   * Describes an engine configuration.
+   * Describes an engine configuration, to be run in the given number of partitions.
    *
    * @throws IllegalArgumentException if the configuration uses a selection weight that has no name
    *     here, such as one written for a test
    */
-  public static SimulationSpec from(SimulationConfig config) {
+  public static SimulationSpec from(SimulationConfig config, int partitions) {
     return new SimulationSpec(
         config.beamSize(),
         config.numberOfSeeds(),
@@ -85,7 +106,8 @@ public record SimulationSpec(
         ScalingSpec.from(config.scaling()),
         SourceSpec.from(config.source()),
         SelectionKind.from(config.selectionWeight()),
-        config.seed());
+        config.seed(),
+        partitions);
   }
 
   /** How seeds become the next beam. */
@@ -150,6 +172,7 @@ public record SimulationSpec(
     @JsonSubTypes.Type(value = SourceSpec.Fixed.class, name = "FIXED"),
     @JsonSubTypes.Type(value = SourceSpec.Ranged.class, name = "RANGED")
   })
+  @ValidSubTypes
   public sealed interface SourceSpec {
 
     /** The engine beam source this describes. */
@@ -166,7 +189,9 @@ public record SimulationSpec(
     }
 
     /** Every particle starts with the same energy and charge. */
-    record Fixed(double energy, double charge) implements SourceSpec {
+    @Valid
+    record Fixed(@PositiveOrZero double energy, @DecimalMin("0") @DecimalMax("1") double charge)
+        implements SourceSpec {
       @Override
       public BeamSource toSource() {
         return new BeamSource.Fixed(energy, charge);
@@ -174,7 +199,12 @@ public record SimulationSpec(
     }
 
     /** Energy and charge are drawn at random from ranges. */
-    record Ranged(double minEnergy, double maxEnergy, double minCharge, double maxCharge)
+    @Valid
+    record Ranged(
+        @PositiveOrZero double minEnergy,
+        @PositiveOrZero double maxEnergy,
+        @DecimalMin("0") @DecimalMax("1") double minCharge,
+        @DecimalMin("0") @DecimalMax("1") double maxCharge)
         implements SourceSpec {
       @Override
       public BeamSource toSource() {
@@ -187,8 +217,14 @@ public record SimulationSpec(
    * Parameters of a collision and of the scaling equation; see the engine's {@link
    * ScalingParameters}.
    */
+  @Valid
   public record ScalingSpec(
-      double k1, double k2, double k3, double c1, double c2, double collisionEnergy) {
+      @DecimalMin("0") @DecimalMax("1") double k1,
+      @DecimalMin("0") @DecimalMax("1") double k2,
+      @DecimalMin("0") @DecimalMax("2") double k3,
+      @DecimalMin("1") double c1,
+      @DecimalMin("1") double c2,
+      @Positive double collisionEnergy) {
 
     /** The engine parameters this describes. */
     public ScalingParameters toParameters() {

@@ -133,7 +133,7 @@ final class SimulationExecution {
         sessions.open(
             started.spec().toConfig(),
             settings.summaryOptions(),
-            settings.partitions(),
+            started.spec().partitions(),
             snapshot)) {
       int savedRun = snapshot.isPresent() ? session.completedRuns() : NOT_SAVED;
       // A simulation continues from its snapshot, which may be older than the last run it

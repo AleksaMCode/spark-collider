@@ -20,6 +20,11 @@ postgresql = "42.7.15"
 hikari = "7.1.0"
 smallryeConfig = "4.2.2"
 avajeInject = "12.7"
+avajeHttp = "3.12.1"
+avajeValidator = "2.18"
+javalin = "7.3.0"
+jspecify = "1.0.1"
+swaggerAnnotations = "2.2.56"
 # Must match the Hadoop version Spark is built against.
 hadoop = "3.5.0"
 spotless = "8.9.0"
@@ -61,6 +66,19 @@ smallrye-config = { module = "io.smallrye.config:smallrye-config", version.ref =
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind" }
 avaje-inject = { module = "io.avaje:avaje-inject", version.ref = "avajeInject" }
 avaje-inject-generator = { module = "io.avaje:avaje-inject-generator", version.ref = "avajeInject" }
+avaje-http-api = { module = "io.avaje:avaje-http-api", version.ref = "avajeHttp" }
+avaje-http-api-javalin = { module = "io.avaje:avaje-http-api-javalin", version.ref = "avajeHttp" }
+avaje-http-javalin-generator = { module = "io.avaje:avaje-http-javalin-generator", version.ref = "avajeHttp" }
+avaje-validator = { module = "io.avaje:avaje-validator", version.ref = "avajeValidator" }
+avaje-validator-constraints = { module = "io.avaje:avaje-validator-constraints", version.ref = "avajeValidator" }
+avaje-validator-generator = { module = "io.avaje:avaje-validator-generator", version.ref = "avajeValidator" }
+avaje-validator-http-plugin = { module = "io.avaje:avaje-validator-http-plugin", version.ref = "avajeValidator" }
+javalin = { module = "io.javalin:javalin", version.ref = "javalin" }
+# Released together with Javalin, under the same version number.
+javalin-swagger-plugin = { module = "io.javalin.community.openapi:javalin-swagger-plugin", version.ref = "javalin" }
+jackson-datatype-jsr310 = { module = "com.fasterxml.jackson.datatype:jackson-datatype-jsr310" }
+jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
+swagger-annotations = { module = "io.swagger.core.v3:swagger-annotations", version.ref = "swaggerAnnotations" }
 
 [plugins]
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }

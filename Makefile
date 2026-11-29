@@ -14,7 +14,7 @@ OSV_SCANNER_VERSION := $(strip $(file < .osv-scanner-version))
 export SILO_VERSION := $(strip $(file < .silo-version))
 export POSTGRES_VERSION := $(strip $(file < .postgres-version))
 
-.PHONY: build test integration-test coverage up down format format-check lint analyze architecture fmt lock audit clean jooq migrate migration engine-test spark-test server-test
+.PHONY: build test integration-test coverage up down format format-check lint analyze architecture fmt lock audit clean jooq migrate migration run engine-test spark-test server-test
 
 # Compiles everything and runs every check that needs no Docker: format, lint, bug analysis,
 # architecture and unit tests.
@@ -92,6 +92,11 @@ audit:
 up:
 	docker compose up --detach --wait postgres silo
 	docker compose run --rm silo-init
+
+# Starts the server with the settings in .env, on http://localhost:8080 unless they say otherwise.
+# Needs the local services to be running ("make up").
+run:
+	$(GRADLE) :server:run
 
 # Stops the local development services. Their data stays in a Docker volume.
 down:

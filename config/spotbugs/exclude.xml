@@ -23,4 +23,9 @@
     <Method name="dsl"/>
     <Bug pattern="EI_EXPOSE_REP"/>
   </Match>
+  <!-- Classes generated while compiling (wiring, routes and validation) are not ours to
+       change, so findings in them are not reported. -->
+  <Match>
+    <Class name="~.*(\$DI|\$Route|ValidationAdapter|GeneratedValidatorComponent)(\$.*)?"/>
+  </Match>
 </FindBugsFilter>

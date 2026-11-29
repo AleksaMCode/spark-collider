@@ -47,7 +47,7 @@ class SimulationSpecTest {
   @ParameterizedTest
   @MethodSource("configurations")
   void describesConfigurationAndBack(SimulationConfig config) {
-    SimulationSpec spec = SimulationSpec.from(config);
+    SimulationSpec spec = SimulationSpec.from(config, 4);
 
     assertThat(spec.toConfig()).isEqualTo(config);
   }
@@ -55,7 +55,7 @@ class SimulationSpecTest {
   @ParameterizedTest
   @MethodSource("configurations")
   void survivesBeingWrittenAsJson(SimulationConfig config) throws JsonProcessingException {
-    SimulationSpec spec = SimulationSpec.from(config);
+    SimulationSpec spec = SimulationSpec.from(config, 4);
 
     String json = MAPPER.writeValueAsString(spec);
 
@@ -69,7 +69,8 @@ class SimulationSpecTest {
             config()
                 .decay(DecayMode.FLUCTUATION.createDecay(0.25))
                 .source(new BeamSource.Fixed(2.0, 0.4))
-                .build());
+                .build(),
+            4);
 
     String json = MAPPER.writeValueAsString(spec);
 
@@ -93,7 +94,8 @@ class SimulationSpecTest {
             ScalingSpec.from(ScalingParameters.defaults()),
             new SourceSpec.Fixed(1.0, 0.5),
             SelectionKind.ENERGY,
-            1);
+            1,
+            4);
     SimulationSpec rateOutOfRange =
         new SimulationSpec(
             10,
@@ -104,10 +106,22 @@ class SimulationSpecTest {
             ScalingSpec.from(ScalingParameters.defaults()),
             new SourceSpec.Fixed(1.0, 0.5),
             SelectionKind.ENERGY,
-            1);
+            1,
+            4);
 
     assertThatIllegalArgumentException().isThrownBy(seedsExceedBeam::toConfig);
     assertThatIllegalArgumentException().isThrownBy(rateOutOfRange::toConfig);
+  }
+
+  @Test
+  void numberOfPartitionsIsKeptWithTheSettings() throws JsonProcessingException {
+    SimulationSpec spec = SimulationSpec.from(config().build(), 16);
+
+    assertThat(spec.partitions()).isEqualTo(16);
+    assertThat(MAPPER.writeValueAsString(spec)).contains("\"partitions\":16");
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> SimulationSpec.from(config().build(), 0).toConfig())
+        .withMessageContaining("partitions");
   }
 
   @Test
@@ -117,16 +131,16 @@ class SimulationSpecTest {
     DecaySpec decay = new DecaySpec.Identical();
 
     assertThatNullPointerException()
-        .isThrownBy(
-            () -> new SimulationSpec(10, 5, 1, 1, null, scaling, source, SelectionKind.ENERGY, 1));
+        .isThrownBy(() ->
+            new SimulationSpec(10, 5, 1, 1, null, scaling, source, SelectionKind.ENERGY, 1, 4));
     assertThatNullPointerException()
         .isThrownBy(
-            () -> new SimulationSpec(10, 5, 1, 1, decay, null, source, SelectionKind.ENERGY, 1));
+            () -> new SimulationSpec(10, 5, 1, 1, decay, null, source, SelectionKind.ENERGY, 1, 4));
     assertThatNullPointerException()
-        .isThrownBy(
-            () -> new SimulationSpec(10, 5, 1, 1, decay, scaling, null, SelectionKind.ENERGY, 1));
+        .isThrownBy(() ->
+            new SimulationSpec(10, 5, 1, 1, decay, scaling, null, SelectionKind.ENERGY, 1, 4));
     assertThatNullPointerException()
-        .isThrownBy(() -> new SimulationSpec(10, 5, 1, 1, decay, scaling, source, null, 1));
+        .isThrownBy(() -> new SimulationSpec(10, 5, 1, 1, decay, scaling, source, null, 1, 4));
   }
 
   @Test
@@ -134,7 +148,7 @@ class SimulationSpecTest {
     SimulationConfig config = config().selectionWeight(particle -> 1.0).build();
 
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> SimulationSpec.from(config))
+        .isThrownBy(() -> SimulationSpec.from(config, 4))
         .withMessageContaining("has no name");
   }
 
