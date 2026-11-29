@@ -19,6 +19,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,6 +30,10 @@ import org.slf4j.LoggerFactory;
  * <p>Everything is written to the streams by one thread of its own. The threads that run
  * simulations only hand their news to it, so a browser on a slow connection can never hold a
  * simulation up, and each stream receives its events in the order they happened.
+ *
+ * <p>A stream is started by that thread too: in one step it is sent what it begins with and marked
+ * as started, and only a started stream is sent news. So nothing can be written to a stream ahead
+ * of its beginning, and nothing that happens after its beginning is left out.
  *
  * <p>A stream that says nothing for a while is closed by proxies and browsers, so every stream is
  * sent a comment line at regular intervals. That also finds the streams whose browser has gone.
@@ -60,6 +65,9 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
     /** The simulation the stream is about; empty for a stream about all of them. */
     private final Optional<UUID> simulation;
 
+    /** Set by the writer thread once the stream has been sent what it begins with. */
+    private final AtomicBoolean started = new AtomicBoolean();
+
     /** When the newest simulation this stream was sent last changed. */
     private Instant newestSent = Instant.MIN;
 
@@ -72,12 +80,22 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
       return client;
     }
 
-    boolean isAbout(UUID id) {
-      return simulation.isEmpty() || simulation.get().equals(id);
+    boolean isStarted() {
+      return started.get();
     }
 
+    void start() {
+      started.set(true);
+    }
+
+    /** Whether news of the simulation goes to this stream, which it does not before it started. */
+    boolean isAbout(UUID id) {
+      return isStarted() && (simulation.isEmpty() || simulation.get().equals(id));
+    }
+
+    /** Whether this stream is about that simulation alone, and has started. */
     boolean isOnlyAbout(UUID id) {
-      return simulation.isPresent() && simulation.get().equals(id);
+      return isStarted() && simulation.isPresent() && simulation.get().equals(id);
     }
 
     /**
@@ -128,7 +146,7 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
 
   /** Opens a stream about every simulation. It carries their changes, but not their runs. */
   public void openForAll(SseClient client) {
-    open(new Stream(client, Optional.empty()));
+    accept(new Stream(client, Optional.empty()), _ -> {});
   }
 
   /**
@@ -136,19 +154,29 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
    * carries its changes and its runs.
    */
   public void openFor(UUID simulation, SseClient client) {
-    Stream stream = new Stream(client, Optional.of(simulation));
-    open(stream);
-    // Read by the writer, after the stream is open, so that no change can fall between the two:
-    // whatever changes from now on is written after this.
-    write(() ->
-        service
-            .find(simulation)
-            .map(SimulationView::of)
-            .filter(stream::isNews)
-            .ifPresent(current -> send(stream, SIMULATION, current)));
+    accept(
+        new Stream(client, Optional.of(simulation)),
+        stream -> {
+          Optional<SimulationView> current = service.find(simulation).map(SimulationView::of);
+          if (current.isPresent()) {
+            // Remembers how new this is, so that an older change still waiting is left out.
+            stream.isNews(current.get());
+            send(stream, SIMULATION, current.get());
+          } else {
+            // Removed between the request being accepted and the stream being started.
+            send(stream, REMOVED, new Removed(simulation));
+            end(stream);
+          }
+        });
   }
 
-  private void open(Stream stream) {
+  /**
+   * Accepts a stream, and has the writer thread start it: send what it begins with, and from then
+   * on count it among the streams that are sent news.
+   */
+  // Whatever goes wrong while a stream is started must end that stream, not the writer thread.
+  @SuppressWarnings("PMD.AvoidCatchingGenericException")
+  private void accept(Stream stream, Consumer<Stream> beginning) {
     if (closed.get()) {
       // The server is stopping. A stream opened now would never be written to or closed.
       stream.client().close();
@@ -158,11 +186,25 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
     stream.client().onClose(() -> streams.remove(stream));
     // Tells the web server that the answer is not finished when the request handler returns.
     stream.client().keepAlive();
+    write(() -> {
+      try {
+        beginning.accept(stream);
+        stream.start();
+      } catch (RuntimeException e) {
+        LOG.error("An event stream could not be started", e);
+        end(stream);
+      }
+    });
   }
 
-  /** The number of streams that are open. */
+  private void end(Stream stream) {
+    streams.remove(stream);
+    stream.client().close();
+  }
+
+  /** The number of streams that are open and have been sent what they begin with. */
   public int open() {
-    return streams.size();
+    return (int) streams.stream().filter(Stream::isStarted).count();
   }
 
   @Override
@@ -195,8 +237,7 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
         }
         if (stream.isOnlyAbout(simulationId)) {
           // There is nothing more to say about a simulation that is gone.
-          streams.remove(stream);
-          stream.client().close();
+          end(stream);
         }
       }
     });
@@ -204,8 +245,11 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
 
   private void keepOpen() {
     for (Stream stream : streams) {
-      stream.client().sendComment("still here");
-      forgetIfGone(stream);
+      // A stream that has not started yet is left alone: its first line is its beginning.
+      if (stream.isStarted()) {
+        stream.client().sendComment("still here");
+        forgetIfGone(stream);
+      }
     }
   }
 

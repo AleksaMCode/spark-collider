@@ -17,6 +17,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -129,6 +130,33 @@ class EventStreamTest {
             .isEqualTo(data(events.get(i)).get("run"));
       }
     }
+  }
+
+  @Test
+  void streamOpenedInTheMiddleOfRunsStillStartsWithTheSimulation()
+      throws InterruptedException, JsonProcessingException {
+    Simulation created = service.create(ApiFixture.SPEC);
+    api.runHandedOver();
+    // Many runs, on a thread of their own, so that streams are opened while runs complete.
+    service.resume(created.id(), OptionalInt.of(600));
+    Thread worker = new Thread(api::runHandedOver, "worker");
+    worker.start();
+
+    List<StreamListener.Event> firstEvents = new ArrayList<>();
+    while (worker.isAlive() && firstEvents.size() < 60) {
+      StreamListener listener =
+          new StreamListener(client, URI.create(api.address() + one(created.id())));
+      listeners.add(listener);
+      firstEvents.add(listener.next());
+    }
+    worker.join();
+
+    // Whatever was going on when a stream was opened, it began with the simulation itself.
+    assertThat(firstEvents).isNotEmpty();
+    assertThat(firstEvents)
+        .extracting(StreamListener.Event::name)
+        .containsOnly(EventStreams.SIMULATION);
+    assertThat(data(firstEvents.getFirst()).get(ID).asText()).isEqualTo(created.id().toString());
   }
 
   @Test
