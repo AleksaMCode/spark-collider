@@ -1,6 +1,3 @@
-# Keeps the Docker build context small and free of local or secret files.
-# Only used when an image is built; the Compose services run published images.
-
 .git
 .github
 .gradle
