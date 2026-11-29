@@ -10,7 +10,7 @@ endif
 # Version of the OSV-Scanner Docker image, shared with the Security workflow.
 OSV_SCANNER_VERSION := $(strip $(file < .osv-scanner-version))
 
-.PHONY: build test coverage format format-check lint analyze architecture fmt lock audit clean engine-test
+.PHONY: build test coverage format format-check lint analyze architecture fmt lock audit clean engine-test spark-test
 
 # Compiles everything and runs every check: format, lint, bug analysis, architecture and tests.
 build:
@@ -69,3 +69,9 @@ clean:
 
 engine-test:
 	$(GRADLE) :engine:test
+
+# --- spark ---
+
+# Runs the Spark runner tests on a Spark context local to the test JVM.
+spark-test:
+	$(GRADLE) :spark:test

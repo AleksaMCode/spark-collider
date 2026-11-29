@@ -13,3 +13,4 @@ dependencyResolutionManagement {
 }
 
 include("engine")
+include("spark")

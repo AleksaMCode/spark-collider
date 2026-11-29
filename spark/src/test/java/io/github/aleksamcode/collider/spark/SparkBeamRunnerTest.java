@@ -1,0 +1,313 @@
+package io.github.aleksamcode.collider.spark;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.within;
+
+import io.github.aleksamcode.collider.engine.BeamSource;
+import io.github.aleksamcode.collider.engine.DecayMode;
+import io.github.aleksamcode.collider.engine.IdenticalDecay;
+import io.github.aleksamcode.collider.engine.LocalBeamRunner;
+import io.github.aleksamcode.collider.engine.MixedDecay;
+import io.github.aleksamcode.collider.engine.Particle;
+import io.github.aleksamcode.collider.engine.Rng;
+import io.github.aleksamcode.collider.engine.RunSummary;
+import io.github.aleksamcode.collider.engine.SelectionWeight;
+import io.github.aleksamcode.collider.engine.SimulationConfig;
+import io.github.aleksamcode.collider.engine.SummaryOptions;
+import java.net.InetAddress;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.apache.spark.SparkConf;
+import org.apache.spark.api.java.JavaSparkContext;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+/** Runs simulations on a Spark context local to the test JVM, with two worker threads. */
+class SparkBeamRunnerTest {
+
+  private static final SparkRunnerOptions FOUR_PARTITIONS = new SparkRunnerOptions(4);
+
+  private static JavaSparkContext spark;
+
+  @BeforeAll
+  static void startSpark() {
+    // Keeps Spark on the loopback interface, so tests do not depend on the machine's network.
+    String loopback = InetAddress.getLoopbackAddress().getHostAddress();
+    SparkConf conf =
+        new SparkConf()
+            .setMaster("local[2]")
+            .setAppName("spark-collider-tests")
+            .set("spark.ui.enabled", "false")
+            .set("spark.driver.bindAddress", loopback)
+            .set("spark.driver.host", loopback);
+    spark = new JavaSparkContext(conf);
+  }
+
+  @AfterAll
+  static void stopSpark() {
+    spark.close();
+  }
+
+  private static SimulationConfig.Builder config() {
+    return SimulationConfig.builder()
+        .beamSize(1_001)
+        .numberOfSeeds(200)
+        .runs(5)
+        .crossingsPerRun(10)
+        .seed(2026);
+  }
+
+  private static SparkBeamRunner runner(SimulationConfig config) {
+    return new SparkBeamRunner(spark, config, SummaryOptions.defaults(), FOUR_PARTITIONS);
+  }
+
+  @Test
+  void sameConfigurationGivesExactlyTheSameSimulation() {
+    try (SparkBeamRunner first = runner(config().build());
+        SparkBeamRunner second = runner(config().build())) {
+      assertThat(first.run(3)).isEqualTo(second.run(3));
+      assertThat(first.snapshot()).isEqualTo(second.snapshot());
+    }
+  }
+
+  @Test
+  void differentSeedsGiveDifferentSimulations() {
+    try (SparkBeamRunner first = runner(config().build());
+        SparkBeamRunner second = runner(config().seed(2027).build())) {
+      assertThat(first.run(2)).isNotEqualTo(second.run(2));
+    }
+  }
+
+  @Test
+  void firstBeamComesFromTheConfiguredSource() {
+    SimulationConfig config = config().source(new BeamSource.Fixed(2.0, 0.4)).build();
+    try (SparkBeamRunner runner = runner(config)) {
+      assertThat(runner.beamSize()).isEqualTo(1_001);
+      assertThat(runner.beam().getNumPartitions()).isEqualTo(4);
+      assertThat(runner.snapshot()).hasSize(1_001).containsOnly(Particle.of(2.0, 0.4));
+    }
+  }
+
+  @Test
+  void beamKeepsItsSizeAndRunsAreCounted() {
+    try (SparkBeamRunner runner = runner(config().build())) {
+      List<RunSummary> summaries = runner.run(4);
+
+      assertThat(summaries).extracting(RunSummary::run).containsExactly(1, 2, 3, 4);
+      assertThat(summaries).extracting(RunSummary::particleCount).containsOnly(1_001L);
+      assertThat(runner.completedRuns()).isEqualTo(4);
+      assertThat(runner.beamSize()).isEqualTo(1_001);
+      assertThat(runner.snapshot()).hasSize(1_001);
+    }
+  }
+
+  @Test
+  void summaryDescribesTheBeamAfterItsCrossings() {
+    SimulationConfig config =
+        config().source(new BeamSource.Fixed(1.0, 0.3)).decay(new IdenticalDecay()).build();
+    try (SparkBeamRunner runner = runner(config)) {
+      RunSummary summary = runner.runOnce();
+
+      assertThat(summary.run()).isEqualTo(1);
+      assertThat(summary.meanCharge()).isCloseTo(0.3, within(1e-12));
+      assertThat(summary.chargeHistogram().total()).isEqualTo(1_001);
+      assertThat(summary.chargeHistogram().counts().get(6)).isEqualTo(1_001);
+      assertThat(summary.totalEnergy()).isCloseTo(summary.meanEnergy() * 1_001, within(1e-6));
+      assertThat(summary.decayMode()).isEqualTo(DecayMode.IDENTICAL);
+      assertThat(summary.sample()).hasSize(1_001);
+      assertThat(summary.exampleCollisions()).hasSize(8);
+    }
+  }
+
+  @Test
+  void everyParticleCollidesInEveryCrossing() {
+    // Every particle has charge 0.3, so each collision gives both particles 2.55950822 (see the
+    // same calculation in LocalBeamRunnerTest). After 10 crossings a particle that collided once
+    // per crossing has gained 25.5950822; one that was the odd particle out has gained more.
+    SimulationConfig config =
+        config().source(new BeamSource.Fixed(1.0, 0.3)).decay(new IdenticalDecay()).build();
+    try (SparkBeamRunner runner = runner(config)) {
+      RunSummary summary = runner.runOnce();
+
+      double once = 1.0 + 10 * 2.55950822;
+      assertThat(summary.sample())
+          .allSatisfy(particle -> assertThat(particle.energy()).isGreaterThan(once - 1e-6));
+      assertThat(summary.maxEnergy()).isLessThan(1.0 + 20 * 2.55950822 + 1e-6);
+      assertThat(summary.meanEnergy()).isBetween(once - 1e-6, once + 0.5);
+    }
+  }
+
+  @Test
+  void sampleAndExampleCollisionsRespectTheirLimits() {
+    SummaryOptions options = new SummaryOptions(50, 3, 10);
+    try (SparkBeamRunner runner =
+        new SparkBeamRunner(spark, config().build(), options, FOUR_PARTITIONS)) {
+      RunSummary summary = runner.runOnce();
+
+      assertThat(summary.sample()).hasSize(50);
+      assertThat(summary.exampleCollisions()).hasSize(3);
+      assertThat(summary.chargeHistogram().binCount()).isEqualTo(10);
+    }
+  }
+
+  @Test
+  void resultsFollowTheSameDistributionAsTheLocalRunner() {
+    SimulationConfig config =
+        config()
+            .beamSize(4_000)
+            .numberOfSeeds(1_000)
+            .crossingsPerRun(20)
+            .decay(new IdenticalDecay())
+            .build();
+    RunSummary local = new LocalBeamRunner(config).run(15).getLast();
+
+    try (SparkBeamRunner runner = runner(config)) {
+      RunSummary distributed = runner.run(15).getLast();
+
+      assertThat(distributed.meanCharge()).isCloseTo(local.meanCharge(), within(0.05));
+      assertThat(distributed.meanEnergy() / local.meanEnergy()).isCloseTo(1.0, within(0.05));
+    }
+  }
+
+  @Test
+  void runnerUsesTheConfiguredSelectionWeight() {
+    SelectionWeight lowChargeOnly = particle -> particle.charge() < 0.1 ? 1.0 : 0.0;
+    SimulationConfig config =
+        config().selectionWeight(lowChargeOnly).decay(new IdenticalDecay()).build();
+    try (SparkBeamRunner runner = runner(config)) {
+      runner.runOnce();
+
+      assertThat(runner.snapshot())
+          .hasSize(1_001)
+          .allSatisfy(particle -> assertThat(particle.charge()).isLessThan(0.1));
+    }
+  }
+
+  @Test
+  void selectionIsUniformWhenNoParticleHasWeight() {
+    SimulationConfig config =
+        config().selectionWeight(particle -> 0.0).decay(new IdenticalDecay()).build();
+    try (SparkBeamRunner runner = runner(config)) {
+      runner.runOnce();
+
+      // 200 seeds drawn uniformly from 1,001 particles: many different ones survive.
+      assertThat(Set.copyOf(runner.snapshot())).hasSizeGreaterThan(100);
+    }
+  }
+
+  @ParameterizedTest
+  @EnumSource(DecayMode.class)
+  void everyDecayModeKeepsTheBeamSize(DecayMode mode) {
+    try (SparkBeamRunner runner = runner(config().decay(mode.createDecay(0.3)).build())) {
+      runner.run(2);
+
+      assertThat(runner.snapshot()).hasSize(1_001);
+    }
+  }
+
+  @Test
+  void mixedDecayReportsTheModeUsedInEachRun() {
+    try (SparkBeamRunner runner = runner(config().decay(new MixedDecay(0.1)).build())) {
+      Set<DecayMode> used =
+          runner.run(12).stream()
+              .map(RunSummary::decayMode)
+              .collect(Collectors.toCollection(() -> EnumSet.noneOf(DecayMode.class)));
+
+      assertThat(used).hasSizeGreaterThan(1).doesNotContain(DecayMode.MIXED);
+    }
+  }
+
+  @Test
+  void listenersReceiveEverySummaryInOrder() {
+    try (SparkBeamRunner runner = runner(config().build())) {
+      List<RunSummary> received = new ArrayList<>();
+      runner.addListener(received::add);
+
+      List<RunSummary> returned = runner.run(3);
+
+      assertThat(received).isEqualTo(returned);
+    }
+  }
+
+  @Test
+  void injectedParticlesStayInTheBeam() {
+    try (SparkBeamRunner runner = runner(config().build())) {
+      runner.run(2);
+
+      runner.inject(new BeamSource.Fixed(1.0, 0.5).create(99, Rng.create(1)));
+
+      assertThat(runner.beamSize()).isEqualTo(1_100);
+      assertThat(runner.runOnce().particleCount()).isEqualTo(1_100);
+      assertThat(runner.beamSize()).isEqualTo(1_100);
+      assertThat(runner.snapshot()).hasSize(1_100);
+    }
+  }
+
+  @Test
+  void simulationCanContinueFromSavedBeam() {
+    List<RunSummary> expected;
+    try (SparkBeamRunner uninterrupted = runner(config().build())) {
+      expected = uninterrupted.run(4).subList(2, 4);
+    }
+    List<Particle> saved;
+    try (SparkBeamRunner firstHalf = runner(config().build())) {
+      firstHalf.run(2);
+      saved = firstHalf.snapshot();
+    }
+
+    try (SparkBeamRunner resumed =
+        new SparkBeamRunner(
+            spark,
+            config().build(),
+            SummaryOptions.defaults(),
+            FOUR_PARTITIONS,
+            spark.parallelize(saved, 4),
+            2)) {
+      assertThat(resumed.beamSize()).isEqualTo(1_001);
+      assertThat(resumed.run(2)).isEqualTo(expected);
+    }
+  }
+
+  @Test
+  void smallBeamRunsInOnePartition() {
+    SimulationConfig config = SimulationConfig.builder().seed(7).build();
+    try (SparkBeamRunner runner = runner(config)) {
+      assertThat(runner.beam().getNumPartitions()).isEqualTo(1);
+
+      List<RunSummary> summaries = runner.run(3);
+
+      assertThat(summaries).extracting(RunSummary::particleCount).containsOnly(50L);
+      assertThat(runner.snapshot()).hasSize(50);
+    }
+  }
+
+  @Test
+  void optionsLimitPartitionsToWhatTheBeamCanFill() {
+    SparkRunnerOptions options = new SparkRunnerOptions(8);
+
+    assertThat(options.partitionsFor(1_000_000)).isEqualTo(8);
+    assertThat(options.partitionsFor(500)).isEqualTo(5);
+    assertThat(options.partitionsFor(50)).isEqualTo(1);
+    assertThatIllegalArgumentException().isThrownBy(() -> new SparkRunnerOptions(0));
+  }
+
+  @Test
+  void partitionSizesAddUpToTheBeam() {
+    int total = 0;
+    for (int index = 0; index < 7; index++) {
+      int size = PartitionLayout.size(1_001, 7, index);
+      assertThat(size).isBetween(143, 144);
+      total += size;
+    }
+
+    assertThat(total).isEqualTo(1_001);
+    assertThat(PartitionLayout.indexes(3)).containsExactly(0, 1, 2);
+  }
+}
