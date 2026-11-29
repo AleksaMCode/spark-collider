@@ -14,6 +14,8 @@ public interface BeamRunner {
    *
    * @throws RunListenerException if a listener failed; the run has still completed, and the
    *     exception carries its summary
+   * @throws IllegalStateException if called from a {@link RunListener} while it is being told about
+   *     a run; the beam is left unchanged
    */
   RunSummary runOnce();
 

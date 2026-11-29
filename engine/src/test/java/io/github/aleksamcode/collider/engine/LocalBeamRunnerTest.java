@@ -212,6 +212,31 @@ class LocalBeamRunnerTest {
   }
 
   @Test
+  void listenerCannotStartNestedRun() {
+    LocalBeamRunner runner = new LocalBeamRunner(config().build());
+    List<Integer> received = new ArrayList<>();
+    runner.addListener(summary -> {
+      if (summary.run() == 1) {
+        runner.runOnce();
+      }
+    });
+    runner.addListener(summary -> received.add(summary.run()));
+
+    RunListenerException thrown = catchThrowableOfType(RunListenerException.class, runner::runOnce);
+
+    assertThat(thrown).hasCauseInstanceOf(IllegalStateException.class);
+    assertThat(thrown.summary().run()).isEqualTo(1);
+    // The refused run changed nothing: the runner is where one ordinary run leaves it.
+    LocalBeamRunner undisturbed = new LocalBeamRunner(config().build());
+    undisturbed.runOnce();
+    assertThat(runner.completedRuns()).isEqualTo(1);
+    assertThat(runner.snapshot()).isEqualTo(undisturbed.snapshot());
+
+    assertThat(runner.runOnce()).isEqualTo(undisturbed.runOnce());
+    assertThat(received).containsExactly(1, 2);
+  }
+
+  @Test
   void injectedParticlesStayInTheBeam() {
     LocalBeamRunner runner = new LocalBeamRunner(config().build());
     runner.run(2);

@@ -37,6 +37,9 @@ public abstract class AbstractBeamRunner implements BeamRunner {
   private final List<RunListener> listeners = new CopyOnWriteArrayList<>();
   private int completedRuns;
 
+  /** True from the start of a run until its listeners have all been notified. */
+  private boolean runInProgress;
+
   protected AbstractBeamRunner(SimulationConfig config, SummaryOptions options, int completedRuns) {
     this.config = Objects.requireNonNull(config, "config");
     this.options = Objects.requireNonNull(options, "options");
@@ -45,18 +48,32 @@ public abstract class AbstractBeamRunner implements BeamRunner {
 
   @Override
   public final RunSummary runOnce() {
-    int run = completedRuns + 1;
-    Decay decay = config.decay().resolve(rng(run, STREAM_DECAY_MODE));
+    // A listener that started a run from its callback would have that run delivered to the
+    // listeners after it before they had seen the current one. Refuse before touching the beam.
+    if (runInProgress) {
+      throw new IllegalStateException(
+          "A run cannot be started while another run is in progress or its listeners are being"
+              + " notified");
+    }
+    runInProgress = true;
+    try {
+      int run = completedRuns + 1;
+      Decay decay = config.decay().resolve(rng(run, STREAM_DECAY_MODE));
 
-    runCrossings(run);
-    BeamReport report = measure(run);
-    List<Particle> seeds = selectSeeds(run);
-    replaceBeam(run, seeds, decay);
+      runCrossings(run);
+      BeamReport report = measure(run);
+      List<Particle> seeds = selectSeeds(run);
+      replaceBeam(run, seeds, decay);
 
-    RunSummary summary = report.toSummary(run, decay.mode());
-    completedRuns = run;
-    notifyListeners(summary);
-    return summary;
+      RunSummary summary = report.toSummary(run, decay.mode());
+      // The run counts as completed before the listeners hear of it: the beam has already
+      // advanced, and a failing listener must not leave the counter behind.
+      completedRuns = run;
+      notifyListeners(summary);
+      return summary;
+    } finally {
+      runInProgress = false;
+    }
   }
 
   /**
