@@ -37,14 +37,18 @@ jobs:
 
       # Coverage was recorded during both runs and is written as a JaCoCo XML report.
       - name: Write coverage report
+        id: coverage-report
         run: ./gradlew jacocoTestReport
 
       # Fails if a module is below 90% line or 85% branch coverage.
       - name: Check coverage threshold
         run: ./gradlew jacocoTestCoverageVerification
 
-      # Needs the CODECOV_TOKEN repository secret.
+      # Needs the CODECOV_TOKEN repository secret. Runs whenever the report was written, even if
+      # the threshold check above failed: that is when the report is most needed. The failed
+      # check still fails the job.
       - name: Upload coverage to Codecov
+        if: ${{ !cancelled() && steps.coverage-report.outcome == 'success' }}
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
