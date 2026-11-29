@@ -133,6 +133,23 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
       return over.compareAndSet(false, true);
     }
 
+    /**
+     * Drops what is waiting to be written, and wakes the writer if it is waiting for more: it then
+     * finds the stream over and stops.
+     *
+     * <p>Whoever brings news may still put some in the line while this happens, and may fill it.
+     * That is no reason to fail: a writer is only ever waiting at an empty line, so one with
+     * something in it needs no waking. The interruption is sent whatever the line holds.
+     */
+    void wakeWriter() {
+      line.clear();
+      boolean roomForWakeUp = line.offer(() -> {});
+      if (!roomForWakeUp) {
+        LOG.trace("The line of an ended event stream was filled again; its writer is awake");
+      }
+      writer.interrupt();
+    }
+
     boolean isAbout(UUID id) {
       return simulation.isEmpty() || simulation.get().equals(id);
     }
@@ -306,11 +323,7 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
     if (!stream.endNow()) {
       return;
     }
-    // Whatever is waiting is not going to be written, and the thread of the stream is woken if
-    // it is waiting for more: it then finds the stream over and stops.
-    stream.line.clear();
-    stream.line.add(() -> {});
-    stream.writer.interrupt();
+    stream.wakeWriter();
     // On a thread of its own, in case closing has to wait for the write that is under way.
     Thread.ofVirtual().name("event-stream-close").start(stream.client()::close);
   }
@@ -408,9 +421,7 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
     // that arrives meanwhile from being refused.
     for (Stream stream : open) {
       if (stream.endNow()) {
-        stream.line.clear();
-        stream.line.add(() -> {});
-        stream.writer.interrupt();
+        stream.wakeWriter();
       }
       stream.client().close();
     }

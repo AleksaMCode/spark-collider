@@ -43,6 +43,15 @@ final class ApiFixture implements AutoCloseable {
 
   /** Starts the server. */
   ApiFixture() {
+    this(EventStreams.DEFAULT_WAITING_NEWS);
+  }
+
+  /**
+   * Starts the server.
+   *
+   * @param waitingNews how many items of news may wait to be written to one event stream
+   */
+  ApiFixture(int waitingNews) {
     SimulationEvents events = new SimulationEvents();
     service =
         new SimulationService(
@@ -57,7 +66,7 @@ final class ApiFixture implements AutoCloseable {
             events,
             handedOver::add);
     // A short heartbeat, so that the tests about it do not have to wait long.
-    streams = new EventStreams(service, Duration.ofMillis(100));
+    streams = new EventStreams(service, Duration.ofMillis(100), waitingNews);
     events.subscribe(streams);
     server =
         new WebServer(
