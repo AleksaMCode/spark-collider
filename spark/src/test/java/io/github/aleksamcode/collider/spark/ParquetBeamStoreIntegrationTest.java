@@ -53,7 +53,9 @@ class ParquetBeamStoreIntegrationTest {
             .withEnv("MINIO_ROOT_PASSWORD", SECRET_KEY)
             .withCommand("server", "/data")
             .withExposedPorts(S3_PORT)
-            .waitingFor(Wait.forHttp("/minio/health/live").forPort(S3_PORT));
+            // The ready probe, not the liveness one: the bucket is created straight after
+            // start-up, so the S3 API has to be accepting requests, not just the process running.
+            .waitingFor(Wait.forHttp("/minio/health/ready").forPort(S3_PORT));
     silo.start();
     createBucket();
 
