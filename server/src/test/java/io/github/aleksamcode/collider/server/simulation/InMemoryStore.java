@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -17,6 +18,7 @@ public final class InMemoryStore
 
   private final Map<UUID, Simulation> simulations = new ConcurrentHashMap<>();
   private final AtomicInteger failingFinds = new AtomicInteger();
+  private final Set<UUID> vanishing = ConcurrentHashMap.newKeySet();
   private final AtomicInteger failingUpdates = new AtomicInteger();
   private final Map<UUID, Map<Integer, RunSummary>> summaries = new ConcurrentHashMap<>();
   private final Map<UUID, Map<Integer, SnapshotRecord>> snapshots = new ConcurrentHashMap<>();
@@ -35,7 +37,11 @@ public final class InMemoryStore
   @Override
   public Optional<Simulation> find(UUID id) {
     failIfAsked(failingFinds);
-    return Optional.ofNullable(simulations.get(id));
+    Optional<Simulation> found = Optional.ofNullable(simulations.get(id));
+    if (found.isPresent() && vanishing.remove(id)) {
+      simulations.remove(id);
+    }
+    return found;
   }
 
   @Override
@@ -90,6 +96,14 @@ public final class InMemoryStore
   @Override
   public void deleteBefore(UUID simulationId, int run) {
     snapshots.getOrDefault(simulationId, Map.of()).keySet().removeIf(saved -> saved < run);
+  }
+
+  /**
+   * Makes a simulation disappear right after it is next found, as when it is removed by someone
+   * else between two looks at it.
+   */
+  public void removeAfterNextFind(UUID id) {
+    vanishing.add(id);
   }
 
   /** Makes the next attempts to find a simulation fail, as when the database is down. */

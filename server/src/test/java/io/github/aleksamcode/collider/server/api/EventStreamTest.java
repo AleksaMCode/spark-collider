@@ -224,6 +224,26 @@ class EventStreamTest {
   }
 
   @Test
+  void streamWhoseSimulationIsGoneByTheTimeItStartsIsToldSoAndEnded()
+      throws InterruptedException, JsonProcessingException {
+    Simulation created = service.create(ApiFixture.SPEC);
+    // The request for the stream finds the simulation, and it is removed right after: by the
+    // time the stream is started there is nothing to begin with.
+    api.store().removeAfterNextFind(created.id());
+
+    StreamListener listener =
+        new StreamListener(client, URI.create(api.address() + one(created.id())));
+    listeners.add(listener);
+
+    StreamListener.Event only = listener.next();
+    assertThat(only.name()).isEqualTo(EventStreams.REMOVED);
+    assertThat(data(only).get(ID).asText()).isEqualTo(created.id().toString());
+    // Not left open with nothing to say, kept alive by comment lines.
+    assertThat(listener.awaitEnd()).isTrue();
+    assertThat(streams.open()).isZero();
+  }
+
+  @Test
   void quietStreamIsKeptOpenByCommentLines() throws InterruptedException {
     StreamListener listener = listen(EventRoutes.ALL);
 

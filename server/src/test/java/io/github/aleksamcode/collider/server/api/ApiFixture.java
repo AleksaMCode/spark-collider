@@ -35,6 +35,7 @@ final class ApiFixture implements AutoCloseable {
   private static final String LOOPBACK = InetAddress.getLoopbackAddress().getHostAddress();
 
   private final LocalBeamSessions sessions = new LocalBeamSessions();
+  private final InMemoryStore store = new InMemoryStore();
   private final Deque<Runnable> handedOver = new ArrayDeque<>();
   private final SimulationService service;
   private final EventStreams streams;
@@ -42,7 +43,6 @@ final class ApiFixture implements AutoCloseable {
 
   /** Starts the server. */
   ApiFixture() {
-    InMemoryStore store = new InMemoryStore();
     SimulationEvents events = new SimulationEvents();
     service =
         new SimulationService(
@@ -77,6 +77,10 @@ final class ApiFixture implements AutoCloseable {
 
   SimulationService service() {
     return service;
+  }
+
+  InMemoryStore store() {
+    return store;
   }
 
   LocalBeamSessions sessions() {
