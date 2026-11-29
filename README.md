@@ -98,6 +98,7 @@ A random value of $0.30$ lies between $0.24$ and $0.52$, so particle $2$ is sele
 | --- | --- |
 | `engine` | The simulation itself in plain Java, with no dependencies: particles, collisions, selection, decay, and a single-threaded runner that serves as the baseline. |
 | `spark` | A runner that executes the same simulation on Apache Spark, reusing the engine's collision, selection and decay code. |
+| `server` | Keeps track of simulations: their settings, status and run summaries in PostgreSQL, and where their snapshots are. The API on top of it is in development. |
 
 Both runners follow the same fixed order for a run: bunch crossings, measuring the beam, selecting the seeds, and decay of the seeds into the next beam.
 
@@ -188,6 +189,22 @@ Saving to a location that already holds a snapshot writes the new particles to a
 - Particles are assigned to partitions at random, so partition sizes vary. A partition with fewer than two particles could not collide, so the runner keeps the average at 100 particles or more, using fewer partitions for a small beam.
 
 ## Development
+
+### Local services
+
+`make up` starts the two services the server needs, with Docker Compose, and `make down` stops them. Their data is kept in Docker volumes.
+
+1. Copy `.env.example` to `.env` and change the passwords. `.env` is ignored by git.
+2. Run `make up`.
+
+| Service | What it holds | Where |
+| --- | --- | --- |
+| [PostgreSQL](https://www.postgresql.org/) | Simulations, their run summaries and snapshot records | `localhost:5432` |
+| [Silo](https://github.com/pgsty/silo) | Beam snapshots | S3 API at `http://localhost:9000`, web console at `http://localhost:9001` |
+
+### Database
+
+The tables are created and changed by migrations in `server/src/main/resources/db/migration`, which are applied when the server connects. The Java classes used to query the tables are generated from the migrations and committed, so building needs no database. After adding or changing a migration, run `make jooq` to regenerate them. That needs Docker.
 
 ### Local storage
 

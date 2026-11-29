@@ -1,0 +1,239 @@
+package io.github.aleksamcode.collider.server.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.aleksamcode.collider.engine.LocalBeamRunner;
+import io.github.aleksamcode.collider.engine.RunSummary;
+import io.github.aleksamcode.collider.engine.SimulationConfig;
+import io.github.aleksamcode.collider.server.config.DatabaseSettings;
+import io.github.aleksamcode.collider.server.simulation.Simulation;
+import io.github.aleksamcode.collider.server.simulation.SimulationSpec;
+import io.github.aleksamcode.collider.server.simulation.SimulationStatus;
+import io.github.aleksamcode.collider.server.simulation.SnapshotRecord;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.utility.DockerImageName;
+
+/**
+ * Runs the repositories against a real PostgreSQL: a container that exists only for the duration of
+ * these tests, with the schema created by the migrations. Needs Docker.
+ */
+class RepositoryIntegrationTest {
+
+  private static final String DATABASE_NAME = "collider";
+  private static final String USER = "collider-test";
+  private static final String PASSWORD = "collider-test-secret";
+  private static final int PORT = 5432;
+
+  private static final SimulationConfig CONFIG =
+      SimulationConfig.builder().beamSize(200).numberOfSeeds(40).runs(3).seed(7).build();
+  private static final SimulationSpec SPEC = SimulationSpec.from(CONFIG);
+  private static final Instant START = Instant.parse("2026-11-29T10:00:00Z");
+
+  private static GenericContainer<?> postgres;
+  private static Database database;
+  private static JooqSimulationRepository simulations;
+  private static JooqRunSummaryRepository summaries;
+  private static JooqSnapshotRepository snapshots;
+
+  @BeforeAll
+  static void startDatabase() {
+    postgres =
+        new GenericContainer<>(DockerImageName.parse(System.getProperty("collider.postgres.image")))
+            .withEnv("POSTGRES_DB", DATABASE_NAME)
+            .withEnv("POSTGRES_USER", USER)
+            .withEnv("POSTGRES_PASSWORD", PASSWORD)
+            .withExposedPorts(PORT)
+            // PostgreSQL starts twice in a new container, and is only usable the second time.
+            .waitingFor(
+                Wait.forLogMessage(".*database system is ready to accept connections.*\\s", 2));
+    postgres.start();
+    database = new Database(settings(PASSWORD));
+    simulations = new JooqSimulationRepository(database.dsl());
+    summaries = new JooqRunSummaryRepository(database.dsl());
+    snapshots = new JooqSnapshotRepository(database.dsl());
+  }
+
+  private static DatabaseSettings settings(String password) {
+    String url =
+        "jdbc:postgresql://"
+            + postgres.getHost()
+            + ":"
+            + postgres.getMappedPort(PORT)
+            + "/"
+            + DATABASE_NAME;
+    return new DatabaseSettings(url, USER, password);
+  }
+
+  @AfterAll
+  static void stopDatabase() {
+    if (database != null) {
+      database.close();
+    }
+    if (postgres != null) {
+      postgres.stop();
+    }
+  }
+
+  @BeforeEach
+  void removeAllSimulations() {
+    simulations.findAll().forEach(simulation -> simulations.delete(simulation.id()));
+  }
+
+  private static Simulation queued(int secondsAfterStart) {
+    return Simulation.queued(UUID.randomUUID(), SPEC, START.plusSeconds(secondsAfterStart));
+  }
+
+  @Test
+  void migrationsCanBeAppliedAgainWithoutChange() {
+    simulations.insert(queued(0));
+
+    // Opening the database a second time finds every migration already applied.
+    try (Database second = new Database(settings(PASSWORD))) {
+      assertThat(new JooqSimulationRepository(second.dsl()).findAll()).hasSize(1);
+    }
+  }
+
+  @Test
+  void wrongPasswordIsReported() {
+    assertThatThrownBy(() -> new Database(settings("not-the-password")))
+        .hasStackTraceContaining("password authentication failed");
+  }
+
+  @Test
+  void storedSimulationIsFoundUnchanged() {
+    Simulation simulation = queued(0);
+
+    simulations.insert(simulation);
+
+    assertThat(simulations.find(simulation.id())).contains(simulation);
+    assertThat(simulations.find(UUID.randomUUID())).isEmpty();
+  }
+
+  @Test
+  void updateStoresStatusProgressTargetAndError() {
+    Simulation simulation = queued(0);
+    simulations.insert(simulation);
+    Simulation failed =
+        simulation
+            .withStatus(SimulationStatus.RUNNING, START.plusSeconds(1))
+            .withCompletedRuns(2, START.plusSeconds(2))
+            .withTargetRuns(9, START.plusSeconds(3))
+            .failed("the cluster went away", START.plusSeconds(4));
+
+    assertThat(simulations.update(failed)).isTrue();
+
+    assertThat(simulations.find(simulation.id())).contains(failed);
+    assertThat(simulations.update(queued(0))).isFalse();
+  }
+
+  @Test
+  void simulationsAreListedNewestFirst() {
+    Simulation oldest = queued(0);
+    Simulation middle = queued(10);
+    Simulation newest = queued(20);
+    simulations.insert(middle);
+    simulations.insert(newest);
+    simulations.insert(oldest);
+
+    assertThat(simulations.findAll()).containsExactly(newest, middle, oldest);
+  }
+
+  @Test
+  void simulationsOfOneStatusAreListedOldestFirst() {
+    Simulation first = queued(0);
+    Simulation second = queued(10);
+    Simulation running = queued(5).withStatus(SimulationStatus.RUNNING, START.plusSeconds(6));
+    simulations.insert(second);
+    simulations.insert(running);
+    simulations.insert(first);
+
+    assertThat(simulations.findByStatus(SimulationStatus.QUEUED)).containsExactly(first, second);
+    assertThat(simulations.findByStatus(SimulationStatus.RUNNING)).containsExactly(running);
+    assertThat(simulations.findByStatus(SimulationStatus.FINISHED)).isEmpty();
+  }
+
+  @Test
+  void runSummariesAreReadBackExactlyAndInRunOrder() {
+    Simulation simulation = queued(0);
+    simulations.insert(simulation);
+    List<RunSummary> produced = new LocalBeamRunner(CONFIG).run(3);
+    assertThat(produced.getFirst().sample()).isNotEmpty();
+    assertThat(produced.getFirst().exampleCollisions()).isNotEmpty();
+
+    summaries.save(simulation.id(), produced.get(2));
+    summaries.save(simulation.id(), produced.get(0));
+    summaries.save(simulation.id(), produced.get(1));
+
+    assertThat(summaries.findAll(simulation.id())).isEqualTo(produced);
+    assertThat(summaries.find(simulation.id(), 2)).contains(produced.get(1));
+    assertThat(summaries.find(simulation.id(), 4)).isEmpty();
+    assertThat(summaries.findAll(UUID.randomUUID())).isEmpty();
+  }
+
+  @Test
+  void savingRunSummaryAgainReplacesIt() {
+    Simulation simulation = queued(0);
+    simulations.insert(simulation);
+    RunSummary first = new LocalBeamRunner(CONFIG).runOnce();
+    RunSummary other =
+        new LocalBeamRunner(SimulationConfig.builder().beamSize(200).seed(8).build()).runOnce();
+
+    summaries.save(simulation.id(), first);
+    summaries.save(simulation.id(), other);
+
+    assertThat(summaries.findAll(simulation.id())).containsExactly(other);
+  }
+
+  @Test
+  void latestSnapshotIsTheOneAfterTheMostRuns() {
+    Simulation simulation = queued(0);
+    simulations.insert(simulation);
+    SnapshotRecord early = new SnapshotRecord(simulation.id(), 10, "s3a://beams/a", 200, START);
+    SnapshotRecord late = new SnapshotRecord(simulation.id(), 20, "s3a://beams/b", 200, START);
+
+    assertThat(snapshots.latest(simulation.id())).isEmpty();
+    snapshots.save(late);
+    snapshots.save(early);
+
+    assertThat(snapshots.latest(simulation.id())).contains(late);
+  }
+
+  @Test
+  void savingSnapshotAgainReplacesIt() {
+    Simulation simulation = queued(0);
+    simulations.insert(simulation);
+    SnapshotRecord moved =
+        new SnapshotRecord(simulation.id(), 10, "s3a://beams/moved", 300, START.plusSeconds(60));
+
+    snapshots.save(new SnapshotRecord(simulation.id(), 10, "s3a://beams/a", 200, START));
+    snapshots.save(moved);
+
+    assertThat(snapshots.latest(simulation.id())).contains(moved);
+  }
+
+  @Test
+  void deletingSimulationRemovesItsSummariesAndSnapshots() {
+    Simulation simulation = queued(0);
+    Simulation other = queued(1);
+    simulations.insert(simulation);
+    simulations.insert(other);
+    summaries.save(simulation.id(), new LocalBeamRunner(CONFIG).runOnce());
+    snapshots.save(new SnapshotRecord(simulation.id(), 1, "s3a://beams/a", 200, START));
+
+    assertThat(simulations.delete(simulation.id())).isTrue();
+
+    assertThat(simulations.findAll()).containsExactly(other);
+    assertThat(summaries.findAll(simulation.id())).isEmpty();
+    assertThat(snapshots.latest(simulation.id())).isEmpty();
+    assertThat(simulations.delete(simulation.id())).isFalse();
+  }
+}

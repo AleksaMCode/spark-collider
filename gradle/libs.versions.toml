@@ -14,6 +14,11 @@ archunit = "1.5.1"
 jacoco = "0.8.16"
 testcontainers = "2.0.5"
 slf4j = "2.0.20"
+jooq = "3.21.10"
+flyway = "13.13.0"
+postgresql = "42.7.15"
+hikari = "7.1.0"
+smallryeConfig = "4.2.2"
 # Must match the Hadoop version Spark is built against.
 hadoop = "3.5.0"
 spotless = "8.9.0"
@@ -45,6 +50,14 @@ spark-patched-log4j-bom = { module = "org.apache.logging.log4j:log4j-bom", versi
 spark-patched-guava = { module = "com.google.guava:guava", version.ref = "sparkGuava" }
 spark-patched-lz4 = { module = "at.yawk.lz4:lz4-java", version.ref = "sparkLz4" }
 spark-patched-snappy = { module = "org.xerial.snappy:snappy-java", version.ref = "sparkSnappy" }
+jooq = { module = "org.jooq:jooq", version.ref = "jooq" }
+jooq-codegen = { module = "org.jooq:jooq-codegen", version.ref = "jooq" }
+flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
+flyway-postgresql = { module = "org.flywaydb:flyway-database-postgresql", version.ref = "flyway" }
+postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
+hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }
+smallrye-config = { module = "io.smallrye.config:smallrye-config", version.ref = "smallryeConfig" }
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind" }
 
 [plugins]
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }

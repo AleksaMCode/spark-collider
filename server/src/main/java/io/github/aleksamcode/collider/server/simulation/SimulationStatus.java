@@ -1,0 +1,42 @@
+package io.github.aleksamcode.collider.server.simulation;
+
+import java.util.Set;
+
+/** Where a simulation is in its life. */
+public enum SimulationStatus {
+  /** Waiting for its turn to run. */
+  QUEUED,
+  /** Running now. */
+  RUNNING,
+  /** Ran all the runs it was asked for. */
+  FINISHED,
+  /** Stopped by the user before it finished. */
+  STOPPED,
+  /** Ended by an error. */
+  FAILED,
+  /** Was running when the server stopped. */
+  INTERRUPTED;
+
+  /**
+   * Whether a simulation in this status may move to the given one. A simulation is queued again
+   * when it is continued, which is possible once it is no longer waiting or running, unless it
+   * failed.
+   */
+  public boolean canBecome(SimulationStatus next) {
+    return next != this && successors().contains(next);
+  }
+
+  private Set<SimulationStatus> successors() {
+    return switch (this) {
+      case QUEUED -> Set.of(RUNNING, STOPPED);
+      case RUNNING -> Set.of(FINISHED, STOPPED, FAILED, INTERRUPTED);
+      case FINISHED, STOPPED, INTERRUPTED -> Set.of(QUEUED);
+      case FAILED -> Set.of();
+    };
+  }
+
+  /** Whether the simulation is waiting or running, so that it cannot be continued or changed. */
+  public boolean isActive() {
+    return this == QUEUED || this == RUNNING;
+  }
+}
