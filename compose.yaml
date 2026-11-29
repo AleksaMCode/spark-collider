@@ -10,7 +10,8 @@ services:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY in .env (see .env.example)}
       MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?Set S3_SECRET_KEY in .env (see .env.example)}
       # Lets the bundled client reach this server under the name "local", for the health check.
-      MC_HOST_local: http://${S3_ACCESS_KEY}:${S3_SECRET_KEY}@127.0.0.1:9000
+      # The check needs no credentials, so none are put in this URL.
+      MC_HOST_local: http://127.0.0.1:9000
     ports:
       # Reachable from this machine only. 9000 is the S3 API, 9001 the web console.
       - "127.0.0.1:${S3_PORT:-9000}:9000"
@@ -31,8 +32,17 @@ services:
       silo:
         condition: service_healthy
     environment:
-      MC_HOST_local: http://${S3_ACCESS_KEY}:${S3_SECRET_KEY}@silo:9000
-    entrypoint: ["mcli", "mb", "--ignore-existing", "local/${S3_BUCKET:-beams}"]
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET:-beams}
+    # The credentials are passed to the client as separate, quoted arguments, so they may contain
+    # any characters. "$$" leaves the variable for the shell in the container to fill in.
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        mcli alias set local http://silo:9000 "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" &&
+        mcli mb --ignore-existing "local/$$S3_BUCKET"
     restart: "no"
 
 volumes:
