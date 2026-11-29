@@ -54,7 +54,12 @@ class SlowStreamTest {
     connection.connect(
         new InetSocketAddress(
             address.getHost().replace("[", "").replace("]", ""), address.getPort()));
-    String request = "GET " + path + " HTTP/1.1\r\nHost: test\r\nAccept: text/event-stream\r\n\r\n";
+    // Asks for the connection to be closed once the answer is complete, so that the end of the
+    // stream shows as the end of the connection whatever the server would do by itself.
+    String request =
+        "GET "
+            + path
+            + " HTTP/1.1\r\nHost: test\r\nAccept: text/event-stream\r\nConnection: close\r\n\r\n";
     connection.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
     connection.getOutputStream().flush();
     return connection;
