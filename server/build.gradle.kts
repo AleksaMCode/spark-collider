@@ -29,6 +29,25 @@ sourceSets {
 
 dependencies {
     api(project(":engine"))
+    implementation(project(":spark"))
+
+    // The server is the Spark driver, so unlike the spark module it brings Spark with it.
+    implementation(libs.spark.core)
+    implementation(libs.spark.sql)
+    // Lets Spark read and write s3a:// locations, where the snapshots are kept.
+    runtimeOnly(libs.hadoop.aws)
+    // The same patched versions as in the spark module; see the note there.
+    implementation(platform(libs.spark.patched.netty.bom))
+    implementation(platform(libs.spark.patched.log4j.bom))
+    constraints {
+        implementation(libs.spark.patched.guava)
+        implementation(libs.spark.patched.lz4)
+        implementation(libs.spark.patched.snappy)
+    }
+
+    // Wires the server's objects together. The generator writes the wiring code while compiling.
+    implementation(libs.avaje.inject)
+    annotationProcessor(libs.avaje.inject.generator)
 
     implementation(platform(libs.spark.patched.jackson.bom))
     implementation(libs.jackson.databind)
@@ -61,8 +80,26 @@ tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
     // "classfile" is switched off because a library the configuration API ships with refers to
     // annotations it does not include, which the compiler would otherwise warn about every time.
-    options.compilerArgs.addAll(listOf("-Xlint:all", "-Xlint:-serial", "-Xlint:-classfile"))
+    // "processing" is switched off because it warns about every annotation no annotation processor
+    // asks for, such as the Jackson ones, which are read at run time.
+    options.compilerArgs.addAll(
+        listOf("-Xlint:all", "-Xlint:-serial", "-Xlint:-classfile", "-Xlint:-processing")
+    )
 }
+
+// The wiring code Avaje Inject generates is compiled together with ours, but is not ours to
+// check.
+tasks.named<JavaCompile>("compileJava") {
+    options.errorprone {
+        disableWarningsInGeneratedCode = true
+        option("NullAway:TreatGeneratedAsUnannotated", "true")
+    }
+}
+
+// Spark needs extra JVM options to run; the list is kept in the root build file.
+@Suppress("UNCHECKED_CAST")
+val sparkJvmArgs = rootProject.extra["sparkJvmArgs"] as List<String>
+tasks.withType<Test>().configureEach { jvmArgs(sparkJvmArgs) }
 
 // The generated classes are not ours to tidy: no formatting, linting or analysis, and their
 // warnings do not fail the build.
@@ -90,4 +127,39 @@ tasks.register<JavaExec>("generateJooq") {
         layout.projectDirectory.dir("src/main/resources/db/migration").asFile.path,
         layout.projectDirectory.dir("src/generated/java").asFile.path,
     )
+}
+
+// Applies the migrations to the database named in the settings (.env), without starting the
+// server. Run it through "make migrate".
+tasks.register<JavaExec>("migrate") {
+    description = "Applies the database migrations to the database in the settings."
+    group = "application"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass = "io.github.aleksamcode.collider.server.persistence.MigrateDatabase"
+    // The settings are read from the .env file in the directory the program runs in.
+    workingDir = rootProject.projectDir
+}
+
+// Creates the next migration file, numbered one above the highest there is, ready to be filled
+// with SQL. Run it through "make migration name=add_simulation_name".
+tasks.register("newMigration") {
+    description = "Creates an empty migration file: -Pname=what_it_does"
+    group = "build setup"
+    val migrations = layout.projectDirectory.dir("src/main/resources/db/migration")
+    val migrationName = providers.gradleProperty("name")
+    doLast {
+        val name = migrationName.orNull?.trim().orEmpty()
+        require(Regex("[a-z][a-z0-9_]*").matches(name)) {
+            "Give the migration a name in lower case with underscores, for example: " +
+                "make migration name=add_simulation_name"
+        }
+        val versioned = Regex("V(\\d+)__.+\\.sql")
+        val existing =
+            migrations.asFile.listFiles().orEmpty().mapNotNull { file ->
+                versioned.matchEntire(file.name)?.groupValues?.get(1)?.toInt()
+            }
+        val created = migrations.file("V${(existing.maxOrNull() ?: 0) + 1}__$name.sql").asFile
+        created.writeText("-- ${name.replace('_', ' ').replaceFirstChar(Char::uppercase)}.\n")
+        logger.lifecycle("Created ${created.relativeTo(rootProject.projectDir)}")
+    }
 }
