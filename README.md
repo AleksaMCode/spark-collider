@@ -161,7 +161,30 @@ Every random choice is derived from the simulation seed, with an independent str
 
 The single-threaded runner pairs particles across the whole beam, while the Spark runner pairs them within partitions. Their results follow the same distribution but are not identical run for run.
 
+### Snapshots
+
+A beam can be saved and loaded again, so a simulation can be continued later, or have particles injected into it, after the program that ran it has stopped.
+
+A snapshot is a folder of [Parquet](https://parquet.apache.org/) files. The executors write and read their own parts, so the beam never passes through the driver. The location is a URI, such as `s3a://beams/simulation-12/run-50` for S3-compatible storage.
+
+Each particle is saved with its partition and its position in that partition, and loading puts every particle back in the same place. A simulation continued from a snapshot therefore gives exactly the results it would have given without the interruption.
+
+> [!NOTE]
+> Saving and loading are available as a component. Deciding when to take a snapshot belongs to the server, so a simulation is not yet saved automatically.
+
 ### Limits
 
 - The seeds of a run pass through the driver, so `numberOfSeeds` particles must fit in its memory. The beam itself never does.
 - Particles are assigned to partitions at random, so partition sizes vary. A partition with fewer than two particles could not collide, so the runner keeps the average at 100 particles or more, using fewer partitions for a small beam.
+
+## Development
+
+### Local storage
+
+Snapshots are stored in S3-compatible object storage. For development this is [Silo](https://github.com/pgsty/silo), a maintained fork of MinIO, run with Docker Compose.
+
+1. Copy `.env.example` to `.env` and change the credentials. `.env` is ignored by git.
+2. Run `make up`. This starts the storage and creates the snapshot bucket.
+3. The S3 API is then at `http://localhost:9000` and the web console at `http://localhost:9001`.
+
+`make down` stops the storage. Its data is kept in a Docker volume.
