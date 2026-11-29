@@ -14,7 +14,7 @@ OSV_SCANNER_VERSION := $(strip $(file < .osv-scanner-version))
 export SILO_VERSION := $(strip $(file < .silo-version))
 export POSTGRES_VERSION := $(strip $(file < .postgres-version))
 
-.PHONY: build test integration-test coverage up down format format-check lint analyze architecture fmt lock audit clean jooq engine-test spark-test server-test
+.PHONY: build test integration-test coverage up down format format-check lint analyze architecture fmt lock audit clean jooq migrate migration engine-test spark-test server-test
 
 # Compiles everything and runs every check that needs no Docker: format, lint, bug analysis,
 # architecture and unit tests.
@@ -72,6 +72,16 @@ lock:
 # container. Run it after adding or changing a migration, and commit the result. Needs Docker.
 jooq:
 	$(GRADLE) :server:generateJooq
+
+# Applies the database migrations that have not been applied yet to the database in .env,
+# without starting the server. Needs the database to be running ("make up").
+migrate:
+	$(GRADLE) :server:migrate
+
+# Creates the next migration file, numbered one above the highest there is, to be filled with
+# SQL: make migration name=add_simulation_name
+migration:
+	$(GRADLE) :server:newMigration -Pname=$(name)
 
 # Scans the locked dependencies for known vulnerabilities with OSV-Scanner. Needs Docker.
 audit:
