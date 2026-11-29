@@ -46,11 +46,11 @@ jobs:
 
       # Each linter fails on any finding. Run both locally with "make lint".
       - name: Run Checkstyle
-        run: ./gradlew checkstyleMain checkstyleTest
+        run: ./gradlew checkstyleAll
 
       - name: Run PMD
         if: success() || failure()
-        run: ./gradlew pmdMain pmdTest
+        run: ./gradlew pmdAll
 
   analyze:
     name: Bug analysis
@@ -68,11 +68,11 @@ jobs:
       # Each tool fails on any finding. Run them locally with "make analyze".
       # Error Prone and NullAway run inside the compiler, so compiling is the check.
       - name: Run Error Prone and NullAway
-        run: ./gradlew compileJava compileTestJava
+        run: ./gradlew compileAll
 
       # SpotBugs inspects the compiled classes, so it needs the compile step to pass.
       - name: Run SpotBugs
-        run: ./gradlew spotbugsMain spotbugsTest
+        run: ./gradlew spotbugsAll
 
   architecture:
     name: Architecture

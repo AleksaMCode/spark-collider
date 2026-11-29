@@ -10,10 +10,11 @@ endif
 # Version of the OSV-Scanner Docker image, shared with the Security workflow.
 OSV_SCANNER_VERSION := $(strip $(file < .osv-scanner-version))
 
-# Version of the Silo image (S3-compatible storage), passed on to Docker Compose.
+# Versions of the images of the local services, passed on to Docker Compose.
 export SILO_VERSION := $(strip $(file < .silo-version))
+export POSTGRES_VERSION := $(strip $(file < .postgres-version))
 
-.PHONY: build test integration-test coverage up down format format-check lint analyze architecture fmt lock audit clean engine-test spark-test
+.PHONY: build test integration-test coverage up down format format-check lint analyze architecture fmt lock audit clean jooq engine-test spark-test server-test
 
 # Compiles everything and runs every check that needs no Docker: format, lint, bug analysis,
 # architecture and unit tests.
@@ -44,11 +45,11 @@ format-check:
 
 # Lints all Java code with Checkstyle (Google style rules) and PMD.
 lint:
-	$(GRADLE) checkstyleMain checkstyleTest pmdMain pmdTest
+	$(GRADLE) lint
 
 # Looks for bug patterns: Error Prone and NullAway (both run while compiling), then SpotBugs.
 analyze:
-	$(GRADLE) compileJava compileTestJava spotbugsMain spotbugsTest
+	$(GRADLE) analyze
 
 # Checks the architecture rules (ArchUnit tests tagged "architecture").
 architecture:
@@ -67,13 +68,19 @@ fmt:
 lock:
 	$(GRADLE) lockDependencies --write-locks
 
+# Regenerates the jOOQ classes from the database migrations, using a throwaway PostgreSQL
+# container. Run it after adding or changing a migration, and commit the result. Needs Docker.
+jooq:
+	$(GRADLE) :server:generateJooq
+
 # Scans the locked dependencies for known vulnerabilities with OSV-Scanner. Needs Docker.
 audit:
 	docker run --rm -v "$(CURDIR):/src" ghcr.io/google/osv-scanner:$(OSV_SCANNER_VERSION) scan source --recursive /src
 
-# Starts the local development services (S3-compatible storage). Needs a .env file.
+# Starts the local development services: the database and the S3-compatible storage.
+# Needs a .env file.
 up:
-	docker compose up --detach --wait silo
+	docker compose up --detach --wait postgres silo
 	docker compose run --rm silo-init
 
 # Stops the local development services. Their data stays in a Docker volume.
@@ -93,3 +100,8 @@ engine-test:
 # Runs the Spark runner tests on a Spark context local to the test JVM.
 spark-test:
 	$(GRADLE) :spark:test
+
+# --- server ---
+
+server-test:
+	$(GRADLE) :server:test
