@@ -14,7 +14,7 @@ OSV_SCANNER_VERSION := $(strip $(file < .osv-scanner-version))
 export SILO_VERSION := $(strip $(file < .silo-version))
 export POSTGRES_VERSION := $(strip $(file < .postgres-version))
 
-.PHONY: build test test-all integration-test coverage up down format format-check lint analyze architecture fmt lock audit clean jooq migrate migration run engine-test spark-test server-test
+.PHONY: build test test-all test-fresh integration-test coverage up down format format-check lint analyze architecture fmt lock audit clean jooq migrate migration run engine-test spark-test server-test
 
 # Compiles everything and runs every check that needs no Docker: format, lint, bug analysis,
 # architecture and unit tests.
@@ -33,6 +33,11 @@ integration-test:
 # Runs every test there is: unit tests, architecture rules and integration tests. Needs Docker.
 test-all:
 	$(GRADLE) test architectureTest integrationTest
+
+# Like test-all, but runs every test even if nothing has changed since it last passed. Gradle
+# normally skips those. Only the tests are run again; the code is not compiled again. Needs Docker.
+test-fresh:
+	$(GRADLE) test --rerun architectureTest --rerun integrationTest --rerun
 
 # Runs the unit and integration tests and writes a coverage report to
 # build/reports/jacoco/test/html in each module. Needs Docker.
