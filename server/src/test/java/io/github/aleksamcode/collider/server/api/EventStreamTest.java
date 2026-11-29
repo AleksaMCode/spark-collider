@@ -329,6 +329,9 @@ class EventStreamTest {
     assertThatIllegalArgumentException()
         .isThrownBy(() -> new EventStreams(service, Duration.ZERO))
         .withMessageContaining("heartbeat");
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> new EventStreams(service, Duration.ofSeconds(1), 0))
+        .withMessageContaining("waitingNews");
     assertThatNullPointerException().isThrownBy(() -> new EventRoutes(null, streams));
     assertThatNullPointerException().isThrownBy(() -> new EventRoutes(service, null));
   }
