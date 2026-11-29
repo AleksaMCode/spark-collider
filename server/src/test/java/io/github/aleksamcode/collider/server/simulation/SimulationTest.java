@@ -35,6 +35,30 @@ class SimulationTest {
   }
 
   @Test
+  void timesOfSimulationBuiltDirectlyAreCutToTheMicrosecondToo() {
+    Instant updated = Instant.parse("2026-11-29T10:05:00.987654321Z");
+
+    Simulation simulation =
+        new Simulation(
+            ID, SPEC, SimulationStatus.RUNNING, 2, 8, Optional.empty(), CREATED, updated);
+
+    assertThat(simulation.createdAt()).isEqualTo(Instant.parse("2026-11-29T10:00:00.123456Z"));
+    assertThat(simulation.updatedAt()).isEqualTo(Instant.parse("2026-11-29T10:05:00.987654Z"));
+    // So it equals the same simulation with the times the database would give back.
+    assertThat(simulation)
+        .isEqualTo(
+            new Simulation(
+                ID,
+                SPEC,
+                SimulationStatus.RUNNING,
+                2,
+                8,
+                Optional.empty(),
+                simulation.createdAt(),
+                simulation.updatedAt()));
+  }
+
+  @Test
   void statusChangesFollowTheAllowedTransitions() {
     Simulation running =
         Simulation.queued(ID, SPEC, CREATED).withStatus(SimulationStatus.RUNNING, LATER);

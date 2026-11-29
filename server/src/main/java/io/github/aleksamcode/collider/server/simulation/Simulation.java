@@ -28,14 +28,17 @@ public record Simulation(
     Instant createdAt,
     Instant updatedAt) {
 
-  /** Validates the simulation. */
+  /**
+   * Validates the simulation. The times are cut to the microsecond, as the database keeps them, so
+   * that a simulation read back from the database equals the one that was stored.
+   */
   public Simulation {
     Objects.requireNonNull(id, "id");
     Objects.requireNonNull(spec, "spec");
     Objects.requireNonNull(status, "status");
     Objects.requireNonNull(error, "error");
-    Objects.requireNonNull(createdAt, "createdAt");
-    Objects.requireNonNull(updatedAt, "updatedAt");
+    createdAt = Objects.requireNonNull(createdAt, "createdAt").truncatedTo(ChronoUnit.MICROS);
+    updatedAt = Objects.requireNonNull(updatedAt, "updatedAt").truncatedTo(ChronoUnit.MICROS);
     if (completedRuns < 0) {
       throw new IllegalArgumentException("completedRuns must be >= 0 but was " + completedRuns);
     }
@@ -46,9 +49,8 @@ public record Simulation(
 
   /** A new simulation, waiting for its turn to run the runs its settings ask for. */
   public static Simulation queued(UUID id, SimulationSpec spec, Instant now) {
-    Instant time = databaseTime(now);
     return new Simulation(
-        id, spec, SimulationStatus.QUEUED, 0, spec.runs(), Optional.empty(), time, time);
+        id, spec, SimulationStatus.QUEUED, 0, spec.runs(), Optional.empty(), now, now);
   }
 
   /**
@@ -61,7 +63,7 @@ public record Simulation(
       throw new IllegalStateException("A simulation that is " + status + " cannot become " + next);
     }
     return new Simulation(
-        id, spec, next, completedRuns, targetRuns, Optional.empty(), createdAt, databaseTime(now));
+        id, spec, next, completedRuns, targetRuns, Optional.empty(), createdAt, now);
   }
 
   /** This simulation after it failed with the given error. */
@@ -80,17 +82,11 @@ public record Simulation(
 
   /** This simulation after completing another run. */
   public Simulation withCompletedRuns(int runs, Instant now) {
-    return new Simulation(id, spec, status, runs, targetRuns, error, createdAt, databaseTime(now));
+    return new Simulation(id, spec, status, runs, targetRuns, error, createdAt, now);
   }
 
   /** This simulation asked to run until the given run. */
   public Simulation withTargetRuns(int runs, Instant now) {
-    return new Simulation(
-        id, spec, status, completedRuns, runs, error, createdAt, databaseTime(now));
-  }
-
-  /** The database keeps times to the microsecond, so a time is cut to that before it is used. */
-  private static Instant databaseTime(Instant time) {
-    return time.truncatedTo(ChronoUnit.MICROS);
+    return new Simulation(id, spec, status, completedRuns, runs, error, createdAt, now);
   }
 }

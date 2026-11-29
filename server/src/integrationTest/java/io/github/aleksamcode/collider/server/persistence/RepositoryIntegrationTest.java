@@ -18,6 +18,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -188,6 +189,18 @@ class RepositoryIntegrationTest {
 
     assertThat(simulations.find(simulation.id())).contains(simulation);
     assertThat(simulations.find(UUID.randomUUID())).isEmpty();
+  }
+
+  @Test
+  void simulationBuiltDirectlyWithFinerTimesIsFoundUnchanged() {
+    Instant fine = Instant.parse("2026-11-29T10:00:00.123456789Z");
+    Simulation simulation =
+        new Simulation(
+            UUID.randomUUID(), SPEC, SimulationStatus.QUEUED, 0, 3, Optional.empty(), fine, fine);
+
+    simulations.insert(simulation);
+
+    assertThat(simulations.find(simulation.id())).contains(simulation);
   }
 
   @Test
