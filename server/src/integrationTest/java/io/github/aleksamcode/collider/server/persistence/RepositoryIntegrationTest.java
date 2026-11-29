@@ -11,6 +11,11 @@ import io.github.aleksamcode.collider.server.simulation.Simulation;
 import io.github.aleksamcode.collider.server.simulation.SimulationSpec;
 import io.github.aleksamcode.collider.server.simulation.SimulationStatus;
 import io.github.aleksamcode.collider.server.simulation.SnapshotRecord;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -32,6 +37,7 @@ class RepositoryIntegrationTest {
   private static final String USER = "collider-test";
   private static final String PASSWORD = "collider-test-secret";
   private static final int PORT = 5432;
+  private static final String LOCATION = "s3a://beams/a";
 
   private static final SimulationConfig CONFIG =
       SimulationConfig.builder().beamSize(200).numberOfSeeds(40).runs(3).seed(7).build();
@@ -63,14 +69,16 @@ class RepositoryIntegrationTest {
   }
 
   private static DatabaseSettings settings(String password) {
-    String url =
-        "jdbc:postgresql://"
-            + postgres.getHost()
-            + ":"
-            + postgres.getMappedPort(PORT)
-            + "/"
-            + DATABASE_NAME;
-    return new DatabaseSettings(url, USER, password);
+    return new DatabaseSettings(url(DATABASE_NAME), USER, password);
+  }
+
+  private static String url(String databaseName) {
+    return "jdbc:postgresql://"
+        + postgres.getHost()
+        + ":"
+        + postgres.getMappedPort(PORT)
+        + "/"
+        + databaseName;
   }
 
   @AfterAll
@@ -100,6 +108,70 @@ class RepositoryIntegrationTest {
     try (Database second = new Database(settings(PASSWORD))) {
       assertThat(new JooqSimulationRepository(second.dsl()).findAll()).hasSize(1);
     }
+  }
+
+  @Test
+  void migrateCommandBringsNewDatabaseUpToDate() throws SQLException {
+    database.dsl().execute("CREATE DATABASE migrate_check");
+    DatabaseSettings fresh = new DatabaseSettings(url("migrate_check"), USER, PASSWORD);
+    System.setProperty("db.url", fresh.url());
+    System.setProperty("db.user", fresh.user());
+    System.setProperty("db.password", fresh.password());
+    try {
+      MigrateDatabase.main(new String[0]);
+    } finally {
+      System.clearProperty("db.url");
+      System.clearProperty("db.user");
+      System.clearProperty("db.password");
+    }
+
+    // Looked at directly, because opening the database through the server would migrate it.
+    try (Connection connection =
+            DriverManager.getConnection(fresh.url(), fresh.user(), fresh.password());
+        Statement statement = connection.createStatement();
+        ResultSet tables =
+            statement.executeQuery(
+                "SELECT count(*) FROM information_schema.tables"
+                    + " WHERE table_name IN ('simulation', 'run_summary', 'beam_snapshot')")) {
+      int found = 0;
+      if (tables.next()) {
+        found = tables.getInt(1);
+      }
+      assertThat(found).isEqualTo(3);
+    }
+  }
+
+  @Test
+  void databaseHandsOutItsRepositories() {
+    Simulation simulation = queued(0);
+
+    database.simulations().insert(simulation);
+    database.runSummaries().save(simulation.id(), new LocalBeamRunner(CONFIG).runOnce());
+    database.snapshots().save(new SnapshotRecord(simulation.id(), 1, LOCATION, 200, START));
+
+    assertThat(simulations.find(simulation.id())).contains(simulation);
+    assertThat(summaries.findAll(simulation.id())).hasSize(1);
+    assertThat(snapshots.latest(simulation.id())).isPresent();
+  }
+
+  @Test
+  void snapshotsTakenBeforeRunCanBeForgotten() {
+    Simulation simulation = queued(0);
+    Simulation other = queued(1);
+    simulations.insert(simulation);
+    simulations.insert(other);
+    SnapshotRecord kept = new SnapshotRecord(simulation.id(), 20, LOCATION, 200, START);
+    SnapshotRecord untouched = new SnapshotRecord(other.id(), 5, "s3a://beams/b", 200, START);
+    snapshots.save(new SnapshotRecord(simulation.id(), 10, LOCATION, 200, START));
+    snapshots.save(kept);
+    snapshots.save(untouched);
+
+    snapshots.deleteBefore(simulation.id(), 20);
+
+    assertThat(snapshots.latest(simulation.id())).contains(kept);
+    assertThat(snapshots.latest(other.id())).contains(untouched);
+    snapshots.deleteBefore(simulation.id(), 21);
+    assertThat(snapshots.latest(simulation.id())).isEmpty();
   }
 
   @Test
@@ -197,7 +269,7 @@ class RepositoryIntegrationTest {
   void latestSnapshotIsTheOneAfterTheMostRuns() {
     Simulation simulation = queued(0);
     simulations.insert(simulation);
-    SnapshotRecord early = new SnapshotRecord(simulation.id(), 10, "s3a://beams/a", 200, START);
+    SnapshotRecord early = new SnapshotRecord(simulation.id(), 10, LOCATION, 200, START);
     SnapshotRecord late = new SnapshotRecord(simulation.id(), 20, "s3a://beams/b", 200, START);
 
     assertThat(snapshots.latest(simulation.id())).isEmpty();
@@ -214,7 +286,7 @@ class RepositoryIntegrationTest {
     SnapshotRecord moved =
         new SnapshotRecord(simulation.id(), 10, "s3a://beams/moved", 300, START.plusSeconds(60));
 
-    snapshots.save(new SnapshotRecord(simulation.id(), 10, "s3a://beams/a", 200, START));
+    snapshots.save(new SnapshotRecord(simulation.id(), 10, LOCATION, 200, START));
     snapshots.save(moved);
 
     assertThat(snapshots.latest(simulation.id())).contains(moved);
@@ -227,7 +299,7 @@ class RepositoryIntegrationTest {
     simulations.insert(simulation);
     simulations.insert(other);
     summaries.save(simulation.id(), new LocalBeamRunner(CONFIG).runOnce());
-    snapshots.save(new SnapshotRecord(simulation.id(), 1, "s3a://beams/a", 200, START));
+    snapshots.save(new SnapshotRecord(simulation.id(), 1, LOCATION, 200, START));
 
     assertThat(simulations.delete(simulation.id())).isTrue();
 

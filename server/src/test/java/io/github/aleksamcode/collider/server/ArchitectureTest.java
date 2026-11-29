@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 class ArchitectureTest {
 
   private static final String PERSISTENCE = "..server.persistence..";
+  private static final String SPARK = "..server.spark..";
 
   // JavaClasses is the type ArchUnit rules take; there is no interface to use instead.
   @SuppressWarnings("PMD.LooseCoupling")
@@ -43,16 +44,50 @@ class ArchitectureTest {
         .check(SERVER);
   }
 
-  /** The simulation package holds the server's own model, and must not depend on storage. */
+  /**
+   * Simulations are run through the {@code BeamSessions} interface. Keeping Spark, Hadoop and our
+   * own Spark runner in one package means the rest of the server never depends on what does the
+   * computing.
+   */
   @Test
-  void modelDoesNotDependOnPersistence() {
+  void onlyTheSparkPackageTalksToSpark() {
+    noClasses()
+        .that()
+        .resideOutsideOfPackage(SPARK)
+        .should()
+        .dependOnClassesThat()
+        .resideInAnyPackage(
+            "org.apache.spark..", "org.apache.hadoop..", "io.github.aleksamcode.collider.spark..")
+        .because("only the spark package may know how simulations are computed")
+        .check(SERVER);
+  }
+
+  /**
+   * The simulation package holds the server's own model and what can be done with it, and must not
+   * depend on how data is stored or computed.
+   */
+  @Test
+  void simulationsDoNotDependOnPersistenceOrSpark() {
     noClasses()
         .that()
         .resideInAPackage("..server.simulation..")
         .should()
         .dependOnClassesThat()
-        .resideInAPackage(PERSISTENCE)
-        .because("the model is used by persistence, not the other way round")
+        .resideInAnyPackage(PERSISTENCE, SPARK)
+        .because("persistence and spark implement what this package asks for, not the reverse")
+        .check(SERVER);
+  }
+
+  /** The wiring is described in one place, so no other class carries injection annotations. */
+  @Test
+  void onlyTheWiringUsesTheInjectionLibrary() {
+    noClasses()
+        .that()
+        .resideOutsideOfPackage("io.github.aleksamcode.collider.server")
+        .should()
+        .dependOnClassesThat()
+        .resideInAnyPackage("io.avaje.inject..", "jakarta.inject..")
+        .because("classes are wired together in ServerBeans, not by annotations of their own")
         .check(SERVER);
   }
 
@@ -67,6 +102,9 @@ class ArchitectureTest {
         .areNotEnums()
         .and()
         .doNotHaveModifier(JavaModifier.ABSTRACT)
+        // Helper classes the compiler adds, for example for a switch over an enum.
+        .and()
+        .doNotHaveModifier(JavaModifier.SYNTHETIC)
         .should()
         .haveModifier(JavaModifier.FINAL)
         .because("only classes meant as base classes may be extended")

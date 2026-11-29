@@ -14,6 +14,9 @@
     <exclude name="UnitTestContainsTooManyAsserts"/>
     <!-- Statistical tests loop over many trials by design. -->
     <exclude name="ControlFlowInTest"/>
+    <!-- Asks for an "is this level enabled" check around every log call. With SLF4J's {}
+         placeholders a message that is not logged is never built, so the check adds nothing. -->
+    <exclude name="GuardLogStatement"/>
   </rule>
 
   <rule ref="category/java/errorprone.xml">
@@ -26,6 +29,9 @@
   <rule ref="category/java/multithreading.xml">
     <!-- Flags every HashMap, including ones used by a single thread. -->
     <exclude name="UseConcurrentHashMap"/>
+    <!-- A rule for application servers that manage threads themselves. This server runs its
+         simulations on its own worker threads. -->
+    <exclude name="DoNotUseThreads"/>
   </rule>
 
   <rule ref="category/java/performance.xml">

@@ -1,12 +1,17 @@
 package io.github.aleksamcode.collider.server.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
+import io.github.aleksamcode.collider.engine.SummaryOptions;
 import io.smallrye.config.PropertiesConfigSource;
 import io.smallrye.config.SmallRyeConfigBuilder;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import org.eclipse.microprofile.config.Config;
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +20,25 @@ class ServerConfigTest {
   private static final String URL = "db.url";
   private static final String USER = "db.user";
   private static final String PASSWORD = "db.password";
-  private static final String SECRET = "secret";
+  private static final String BUCKET = "s3.bucket";
+  private static final String ACCESS_KEY = "s3.access.key";
+  private static final String SECRET_KEY = "s3.secret.key";
+  private static final String BEAMS = "beams";
+  private static final String KEY = "key";
+  private static final String SECRET = "database-password";
+  private static final String STORAGE_SECRET = "storage-password";
+
+  /** The settings that have no default. */
+  private static Map<String, String> required() {
+    Map<String, String> values = new HashMap<>();
+    values.put(URL, "jdbc:postgresql://localhost:5432/collider");
+    values.put(USER, "collider");
+    values.put(PASSWORD, SECRET);
+    values.put(BUCKET, BEAMS);
+    values.put(ACCESS_KEY, "collider-key");
+    values.put(SECRET_KEY, STORAGE_SECRET);
+    return values;
+  }
 
   private static Config configOf(Map<String, String> values) {
     return new SmallRyeConfigBuilder()
@@ -25,14 +48,7 @@ class ServerConfigTest {
 
   @Test
   void readsTheDatabaseSettings() {
-    Config config =
-        configOf(
-            Map.of(
-                URL, "jdbc:postgresql://localhost:5432/collider",
-                USER, "collider",
-                PASSWORD, SECRET));
-
-    DatabaseSettings database = ServerConfig.from(config).database();
+    DatabaseSettings database = ServerConfig.from(configOf(required())).database();
 
     assertThat(database.url()).isEqualTo("jdbc:postgresql://localhost:5432/collider");
     assertThat(database.user()).isEqualTo("collider");
@@ -40,45 +56,157 @@ class ServerConfigTest {
   }
 
   @Test
+  void readsTheStorageSettings() {
+    Map<String, String> values = required();
+    values.put("s3.endpoint", "http://localhost:9000");
+    values.put("s3.region", "eu-central-1");
+
+    StorageSettings storage = ServerConfig.from(configOf(values)).storage();
+
+    assertThat(storage.bucket()).isEqualTo(BEAMS);
+    assertThat(storage.endpoint()).contains("http://localhost:9000");
+    assertThat(storage.region()).isEqualTo("eu-central-1");
+    assertThat(storage.accessKey()).isEqualTo("collider-key");
+    assertThat(storage.secretKey()).isEqualTo(STORAGE_SECRET);
+  }
+
+  @Test
+  void settingsThatSayHowTheServerBehavesHaveDefaults() {
+    ServerConfig config = ServerConfig.from(configOf(required()));
+
+    assertThat(config.storage().endpoint()).isEmpty();
+    assertThat(config.storage().region()).isEqualTo(StorageSettings.DEFAULT_REGION);
+    assertThat(config.spark()).isEqualTo(SparkSettings.defaults());
+    assertThat(config.spark().master()).isEqualTo("local[*]");
+    assertThat(config.simulations()).isEqualTo(SimulationSettings.defaults());
+    assertThat(config.simulations()).isEqualTo(new SimulationSettings(1, 10, 500, 8));
+  }
+
+  @Test
+  void defaultsCanBeReplaced() {
+    Map<String, String> values = required();
+    values.put("spark.master", "spark://cluster:7077");
+    values.put("simulation.max.concurrent", "3");
+    values.put("simulation.snapshot.every.runs", "25");
+    values.put("simulation.sample.size", "0");
+    values.put("simulation.partitions", "64");
+
+    ServerConfig config = ServerConfig.from(configOf(values));
+
+    assertThat(config.spark().master()).isEqualTo("spark://cluster:7077");
+    assertThat(config.simulations()).isEqualTo(new SimulationSettings(3, 25, 0, 64));
+  }
+
+  @Test
   void missingSettingNamesTheEnvironmentVariableToSet() {
-    Config config = configOf(Map.of(URL, "jdbc:postgresql://localhost/x", USER, "u"));
+    Map<String, String> withoutPassword = required();
+    withoutPassword.remove(PASSWORD);
+    Map<String, String> withoutSecretKey = required();
+    withoutSecretKey.remove(SECRET_KEY);
 
     assertThatIllegalStateException()
-        .isThrownBy(() -> ServerConfig.from(config))
+        .isThrownBy(() -> ServerConfig.from(configOf(withoutPassword)))
         .withMessageContaining(PASSWORD)
         .withMessageContaining("DB_PASSWORD")
         .withMessageContaining(".env.example");
+    assertThatIllegalStateException()
+        .isThrownBy(() -> ServerConfig.from(configOf(withoutSecretKey)))
+        .withMessageContaining("S3_SECRET_KEY");
   }
 
   @Test
   void loadsSettingsFromSystemProperties() {
-    System.setProperty(URL, "jdbc:postgresql://localhost:5432/from-properties");
-    System.setProperty(USER, "property-user");
-    System.setProperty(PASSWORD, "property-secret");
+    Map<String, String> values = required();
+    values.put(URL, "jdbc:postgresql://localhost:5432/from-properties");
+    values.put(USER, "property-user");
+    values.forEach(System::setProperty);
     try {
-      DatabaseSettings database = ServerConfig.load().database();
-
-      assertThat(database.url()).isEqualTo("jdbc:postgresql://localhost:5432/from-properties");
-      assertThat(database.user()).isEqualTo("property-user");
+      assertThat(ServerConfig.load().database().user()).isEqualTo("property-user");
+      assertThat(ServerConfig.loadDatabase().url())
+          .isEqualTo("jdbc:postgresql://localhost:5432/from-properties");
     } finally {
-      System.clearProperty(URL);
-      System.clearProperty(USER);
-      System.clearProperty(PASSWORD);
+      values.keySet().forEach(System::clearProperty);
     }
   }
 
   @Test
-  void passwordIsLeftOutOfTheTextForm() {
-    DatabaseSettings settings = new DatabaseSettings("jdbc:postgresql://host/db", "user", SECRET);
+  void secretsAreLeftOutOfTheTextForm() {
+    DatabaseSettings database = new DatabaseSettings("jdbc:postgresql://host/db", "user", SECRET);
+    StorageSettings storage =
+        new StorageSettings(
+            BEAMS, Optional.of("http://storage:9000"), "us-east-1", KEY, STORAGE_SECRET);
+    StorageSettings amazon =
+        new StorageSettings(BEAMS, Optional.empty(), "us-east-1", KEY, STORAGE_SECRET);
+    ServerConfig config =
+        new ServerConfig(
+            database, storage, SparkSettings.defaults(), SimulationSettings.defaults());
 
-    assertThat(settings.toString()).contains("host/db", "user").doesNotContain(SECRET);
-    assertThat(new ServerConfig(settings).toString()).doesNotContain(SECRET);
+    assertThat(database.toString()).contains("host/db", "user").doesNotContain(SECRET);
+    assertThat(storage.toString())
+        .contains(BEAMS, "http://storage:9000", KEY)
+        .doesNotContain(STORAGE_SECRET);
+    assertThat(amazon.toString()).contains("Amazon S3");
+    assertThat(config.toString()).doesNotContain(SECRET).doesNotContain(STORAGE_SECRET);
+  }
+
+  @Test
+  void eachSimulationHasItsOwnSnapshotLocation() {
+    StorageSettings storage =
+        new StorageSettings(BEAMS, Optional.empty(), "us-east-1", KEY, STORAGE_SECRET);
+    UUID id = UUID.fromString("00000000-0000-0000-0000-00000000002a");
+
+    assertThat(storage.snapshotLocation(id))
+        .isEqualTo("s3a://beams/simulations/00000000-0000-0000-0000-00000000002a");
+  }
+
+  @Test
+  void runSummariesCarryTheConfiguredSample() {
+    SummaryOptions options = new SimulationSettings(1, 10, 123, 8).summaryOptions();
+
+    assertThat(options.sampleSize()).isEqualTo(123);
+    assertThat(options.exampleCollisions())
+        .isEqualTo(SummaryOptions.defaults().exampleCollisions());
+    assertThat(options.histogramBins()).isEqualTo(SummaryOptions.defaults().histogramBins());
+  }
+
+  @Test
+  void valuesThatAreNotAllowedAreRejected() {
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> new SimulationSettings(0, 10, 500, 8))
+        .withMessageContaining("maxConcurrent");
+    assertThatIllegalArgumentException().isThrownBy(() -> new SimulationSettings(1, 0, 500, 8));
+    assertThatIllegalArgumentException().isThrownBy(() -> new SimulationSettings(1, 10, -1, 8));
+    assertThatIllegalArgumentException().isThrownBy(() -> new SimulationSettings(1, 10, 500, 0));
   }
 
   @Test
   void settingsMustBePresent() {
+    DatabaseSettings database = new DatabaseSettings("url", "u", "p");
+    StorageSettings storage = new StorageSettings("b", Optional.empty(), "r", "k", "s");
+    SparkSettings spark = SparkSettings.defaults();
+    SimulationSettings simulations = SimulationSettings.defaults();
+
     assertThatNullPointerException().isThrownBy(() -> new DatabaseSettings(null, "u", "p"));
     assertThatNullPointerException().isThrownBy(() -> new DatabaseSettings("url", null, "p"));
     assertThatNullPointerException().isThrownBy(() -> new DatabaseSettings("url", "u", null));
+    assertThatNullPointerException()
+        .isThrownBy(() -> new StorageSettings(null, Optional.empty(), "r", "k", "s"));
+    assertThatNullPointerException()
+        .isThrownBy(() -> new StorageSettings("b", null, "r", "k", "s"));
+    assertThatNullPointerException()
+        .isThrownBy(() -> new StorageSettings("b", Optional.empty(), null, "k", "s"));
+    assertThatNullPointerException()
+        .isThrownBy(() -> new StorageSettings("b", Optional.empty(), "r", null, "s"));
+    assertThatNullPointerException()
+        .isThrownBy(() -> new StorageSettings("b", Optional.empty(), "r", "k", null));
+    assertThatNullPointerException().isThrownBy(() -> new SparkSettings(null));
+    assertThatNullPointerException()
+        .isThrownBy(() -> new ServerConfig(null, storage, spark, simulations));
+    assertThatNullPointerException()
+        .isThrownBy(() -> new ServerConfig(database, null, spark, simulations));
+    assertThatNullPointerException()
+        .isThrownBy(() -> new ServerConfig(database, storage, null, simulations));
+    assertThatNullPointerException()
+        .isThrownBy(() -> new ServerConfig(database, storage, spark, null));
   }
 }

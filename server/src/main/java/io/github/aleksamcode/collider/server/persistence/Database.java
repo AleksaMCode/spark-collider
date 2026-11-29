@@ -3,6 +3,9 @@ package io.github.aleksamcode.collider.server.persistence;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import io.github.aleksamcode.collider.server.config.DatabaseSettings;
+import io.github.aleksamcode.collider.server.simulation.RunSummaryRepository;
+import io.github.aleksamcode.collider.server.simulation.SimulationRepository;
+import io.github.aleksamcode.collider.server.simulation.SnapshotRepository;
 import org.flywaydb.core.Flyway;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
@@ -45,6 +48,21 @@ public final class Database implements AutoCloseable {
   /** The entry point for running queries. Each query borrows a connection from the pool. */
   public DSLContext dsl() {
     return dsl;
+  }
+
+  /** The simulations kept in this database. */
+  public SimulationRepository simulations() {
+    return new JooqSimulationRepository(dsl);
+  }
+
+  /** The run summaries kept in this database. */
+  public RunSummaryRepository runSummaries() {
+    return new JooqRunSummaryRepository(dsl);
+  }
+
+  /** The snapshot records kept in this database. */
+  public SnapshotRepository snapshots() {
+    return new JooqSnapshotRepository(dsl);
   }
 
   /** Closes the connection pool. */

@@ -53,4 +53,12 @@ public final class JooqSnapshotRepository implements SnapshotRepository {
                 row.getParticleCount(),
                 row.getCreatedAt().toInstant()));
   }
+
+  @Override
+  public void deleteBefore(UUID simulationId, int run) {
+    dsl.deleteFrom(BEAM_SNAPSHOT)
+        .where(BEAM_SNAPSHOT.SIMULATION_ID.eq(simulationId))
+        .and(BEAM_SNAPSHOT.RUN.lt(run))
+        .execute();
+  }
 }

@@ -19,6 +19,7 @@ flyway = "13.13.0"
 postgresql = "42.7.15"
 hikari = "7.1.0"
 smallryeConfig = "4.2.2"
+avajeInject = "12.7"
 # Must match the Hadoop version Spark is built against.
 hadoop = "3.5.0"
 spotless = "8.9.0"
@@ -58,6 +59,8 @@ postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" 
 hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }
 smallrye-config = { module = "io.smallrye.config:smallrye-config", version.ref = "smallryeConfig" }
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind" }
+avaje-inject = { module = "io.avaje:avaje-inject", version.ref = "avajeInject" }
+avaje-inject-generator = { module = "io.avaje:avaje-inject-generator", version.ref = "avajeInject" }
 
 [plugins]
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }

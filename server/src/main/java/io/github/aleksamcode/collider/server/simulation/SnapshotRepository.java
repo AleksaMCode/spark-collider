@@ -11,4 +11,7 @@ public interface SnapshotRepository {
 
   /** The snapshot of a simulation taken after the most runs. */
   Optional<SnapshotRecord> latest(UUID simulationId);
+
+  /** Forgets the snapshots of a simulation taken before it had completed {@code run} runs. */
+  void deleteBefore(UUID simulationId, int run);
 }

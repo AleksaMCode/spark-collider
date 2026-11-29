@@ -1,0 +1,94 @@
+package io.github.aleksamcode.collider.server.simulation;
+
+import io.github.aleksamcode.collider.engine.RunSummary;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/** The three repositories kept in memory, behaving as the database ones do. */
+final class InMemoryStore
+    implements SimulationRepository, RunSummaryRepository, SnapshotRepository {
+
+  private final Map<UUID, Simulation> simulations = new ConcurrentHashMap<>();
+  private final Map<UUID, Map<Integer, RunSummary>> summaries = new ConcurrentHashMap<>();
+  private final Map<UUID, Map<Integer, SnapshotRecord>> snapshots = new ConcurrentHashMap<>();
+
+  @Override
+  public void insert(Simulation simulation) {
+    simulations.put(simulation.id(), simulation);
+  }
+
+  @Override
+  public boolean update(Simulation simulation) {
+    return simulations.replace(simulation.id(), simulation) != null;
+  }
+
+  @Override
+  public Optional<Simulation> find(UUID id) {
+    return Optional.ofNullable(simulations.get(id));
+  }
+
+  @Override
+  public Optional<RunSummary> find(UUID simulationId, int run) {
+    return Optional.ofNullable(summaries.getOrDefault(simulationId, Map.of()).get(run));
+  }
+
+  @Override
+  public List<Simulation> findAll() {
+    return simulations.values().stream()
+        .sorted(Comparator.comparing(Simulation::createdAt).reversed())
+        .toList();
+  }
+
+  @Override
+  public List<RunSummary> findAll(UUID simulationId) {
+    return new ArrayList<>(summaries.getOrDefault(simulationId, Map.of()).values());
+  }
+
+  @Override
+  public List<Simulation> findByStatus(SimulationStatus status) {
+    return simulations.values().stream()
+        .filter(simulation -> simulation.status() == status)
+        .sorted(Comparator.comparing(Simulation::createdAt))
+        .toList();
+  }
+
+  @Override
+  public boolean delete(UUID id) {
+    summaries.remove(id);
+    snapshots.remove(id);
+    return simulations.remove(id) != null;
+  }
+
+  @Override
+  public void save(UUID simulationId, RunSummary summary) {
+    summaries.computeIfAbsent(simulationId, _ -> new TreeMap<>()).put(summary.run(), summary);
+  }
+
+  @Override
+  public void save(SnapshotRecord snapshot) {
+    snapshots
+        .computeIfAbsent(snapshot.simulationId(), _ -> new TreeMap<>())
+        .put(snapshot.run(), snapshot);
+  }
+
+  @Override
+  public Optional<SnapshotRecord> latest(UUID simulationId) {
+    return snapshotsOf(simulationId).stream().max(Comparator.comparingInt(SnapshotRecord::run));
+  }
+
+  @Override
+  public void deleteBefore(UUID simulationId, int run) {
+    snapshots.getOrDefault(simulationId, Map.of()).keySet().removeIf(saved -> saved < run);
+  }
+
+  /** Every snapshot record kept for a simulation, in run order. */
+  List<SnapshotRecord> snapshotsOf(UUID simulationId) {
+    return new ArrayList<>(snapshots.getOrDefault(simulationId, Map.of()).values());
+  }
+}
