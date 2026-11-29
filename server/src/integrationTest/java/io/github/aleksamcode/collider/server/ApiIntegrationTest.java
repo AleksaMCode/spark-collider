@@ -16,9 +16,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -156,27 +156,46 @@ class ApiIntegrationTest {
     BlockingQueue<String> lines = new LinkedBlockingQueue<>();
 
     // Read as a browser reads it: the request stays open, and lines arrive as things happen.
-    CompletableFuture<Void> stream =
-        client
-            .sendAsync(
-                to(simulation + "/events")
-                    // What a browser sends when it opens an event stream.
-                    .header("Accept", "text/event-stream")
-                    .build(),
-                HttpResponse.BodyHandlers.ofLines())
-            .thenAccept(response -> response.body().forEach(lines::add));
-    // The stream starts with the simulation as it is, which shows that it is open.
-    List<String> before = linesUntilStatus(lines, "STOPPED");
-    send(posting(simulation + "/resume", "{\"targetRuns\": " + (done + 2) + "}"));
-    List<String> received = linesUntilStatus(lines, "FINISHED");
-    stream.cancel(true);
+    // This returns as soon as the answer has begun, with the lines still to come.
+    HttpResponse<Stream<String>> stream =
+        client.send(
+            to(simulation + "/events")
+                // What a browser sends when it opens an event stream.
+                .header("Accept", "text/event-stream")
+                .build(),
+            HttpResponse.BodyHandlers.ofLines());
+    List<String> before;
+    List<String> received;
+    // Closing the lines closes the connection, which also ends the thread that reads them.
+    try (Stream<String> incoming = stream.body()) {
+      // The lines never end by themselves, so they are read on a thread of their own, and this
+      // one only takes what has arrived.
+      Thread reader = new Thread(() -> readInto(lines, incoming), "event-stream-reader");
+      reader.setDaemon(true);
+      reader.start();
+      // The stream starts with the simulation as it is, which shows that it is open.
+      before = linesUntilStatus(lines, "STOPPED");
+      send(posting(simulation + "/resume", "{\"targetRuns\": " + (done + 2) + "}"));
+      received = linesUntilStatus(lines, "FINISHED");
+    }
 
+    assertThat(stream.statusCode()).isEqualTo(200);
     assertThat(before).contains("event: simulation").doesNotContain("event: run");
     assertThat(received).contains("event: simulation", "event: run");
     assertThat(received)
         .filteredOn(line -> line.startsWith("data:") && line.contains("\"particleCount\""))
         .extracting(line -> JSON.readTree(line.substring("data:".length())).get("run").asInt())
         .containsExactly(done + 1, done + 2);
+  }
+
+  // Reading ends with an exception when the connection is closed, which is how it is stopped.
+  @SuppressWarnings("PMD.AvoidCatchingGenericException")
+  private static void readInto(BlockingQueue<String> lines, Stream<String> incoming) {
+    try {
+      incoming.forEach(lines::add);
+    } catch (RuntimeException ignored) {
+      // The test closed the stream.
+    }
   }
 
   /** Takes lines of a stream until one carries a simulation in the given status. */
