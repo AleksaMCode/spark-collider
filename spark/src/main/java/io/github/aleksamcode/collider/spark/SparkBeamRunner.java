@@ -64,6 +64,12 @@ public final class SparkBeamRunner extends AbstractBeamRunner implements AutoClo
   /** The current beam, cached on the executors. */
   private JavaRDD<Particle> beam;
 
+  /**
+   * Whether this runner cached the current beam, and so is the one to release it. False only for a
+   * saved beam that its caller had already cached.
+   */
+  private boolean beamCachedHere = true;
+
   private long beamSize;
 
   /** The seeds the current beam was created from; kept so lost partitions can be rebuilt. */
@@ -99,7 +105,9 @@ public final class SparkBeamRunner extends AbstractBeamRunner implements AutoClo
   /**
    * Continues a simulation from a saved beam.
    *
-   * @param savedBeam the beam to continue with; it is cached by the runner
+   * @param savedBeam the beam to continue with. The runner caches it, unless the caller already
+   *     has: a storage level chosen by the caller is kept, and that cache is left for the caller to
+   *     release.
    * @param completedRuns number of runs the simulation has already completed
    */
   public SparkBeamRunner(
@@ -113,10 +121,12 @@ public final class SparkBeamRunner extends AbstractBeamRunner implements AutoClo
     this.spark = Objects.requireNonNull(spark, "spark");
     this.seeds = spark.broadcast(List.of());
     this.collided = spark.emptyRDD();
-    this.beam = savedBeam.persist(storageLevel);
+    // Spark refuses to change the storage level of an RDD that already has one.
+    this.beamCachedHere = savedBeam.getStorageLevel().equals(StorageLevel.NONE());
+    this.beam = beamCachedHere ? savedBeam.persist(storageLevel) : savedBeam;
     this.beamSize = beam.count();
     if (beamSize < 2) {
-      beam.unpersist(false);
+      releaseBeam();
       throw new IllegalArgumentException("A beam needs at least 2 particles");
     }
     this.partitions = sparkOptions.partitionsFor(beamSize);
@@ -205,6 +215,7 @@ public final class SparkBeamRunner extends AbstractBeamRunner implements AutoClo
     next.count();
     release();
     beam = next;
+    beamCachedHere = true;
     seeds = nextSeeds;
     digests = List.of();
   }
@@ -213,8 +224,15 @@ public final class SparkBeamRunner extends AbstractBeamRunner implements AutoClo
   private void release() {
     collided.unpersist(false);
     collided = spark.emptyRDD();
-    beam.unpersist(false);
+    releaseBeam();
     seeds.destroy(false);
+  }
+
+  /** Removes the current beam from the cache, if this runner put it there. */
+  private void releaseBeam() {
+    if (beamCachedHere) {
+      beam.unpersist(false);
+    }
   }
 
   @Override
@@ -241,8 +259,9 @@ public final class SparkBeamRunner extends AbstractBeamRunner implements AutoClo
     JavaRDD<Particle> grown =
         beam.union(spark.parallelize(new ArrayList<>(particles), 1)).persist(storageLevel);
     beamSize = grown.count();
-    beam.unpersist(false);
+    releaseBeam();
     beam = grown;
+    beamCachedHere = true;
   }
 
   /** Releases what the runner cached on the executors. The Spark context stays open. */

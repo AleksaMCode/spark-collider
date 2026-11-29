@@ -24,6 +24,7 @@ import java.util.stream.Collectors;
 import org.apache.spark.SparkConf;
 import org.apache.spark.api.java.JavaRDD;
 import org.apache.spark.api.java.JavaSparkContext;
+import org.apache.spark.storage.StorageLevel;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -303,6 +304,60 @@ class SparkBeamRunnerTest {
       assertThat(resumed.beamSize()).isEqualTo(1_001);
       assertThat(resumed.run(2)).isEqualTo(expected);
     }
+  }
+
+  @Test
+  void savedBeamMayAlreadyBeCached() {
+    List<RunSummary> expected;
+    try (SparkBeamRunner uninterrupted = runner(config().build())) {
+      expected = uninterrupted.run(4).subList(2, 4);
+    }
+    List<Particle> saved;
+    try (SparkBeamRunner firstHalf = runner(config().build())) {
+      firstHalf.run(2);
+      saved = firstHalf.snapshot();
+    }
+    // cache() gives the RDD a storage level different from the one the runner would choose.
+    JavaRDD<Particle> cached = spark.parallelize(saved, 4).cache();
+
+    try (SparkBeamRunner resumed =
+        new SparkBeamRunner(
+            spark, config().build(), SummaryOptions.defaults(), FOUR_PARTITIONS, cached, 2)) {
+      assertThat(resumed.run(2)).isEqualTo(expected);
+    }
+
+    // The caller cached it, so it is still the caller's to release.
+    assertThat(cached.getStorageLevel()).isEqualTo(StorageLevel.MEMORY_ONLY());
+    cached.unpersist();
+  }
+
+  @Test
+  void runnerReleasesSavedBeamItCachedItself() {
+    JavaRDD<Particle> saved =
+        spark.parallelize(new BeamSource.Fixed(1.0, 0.5).create(500, Rng.create(1)), 4);
+
+    try (SparkBeamRunner resumed =
+        new SparkBeamRunner(
+            spark, config().build(), SummaryOptions.defaults(), FOUR_PARTITIONS, saved, 0)) {
+      assertThat(saved.getStorageLevel()).isEqualTo(StorageLevel.MEMORY_AND_DISK());
+
+      resumed.runOnce();
+    }
+
+    assertThat(saved.getStorageLevel()).isEqualTo(StorageLevel.NONE());
+  }
+
+  @Test
+  void rejectedSavedBeamKeepsTheCallersCache() {
+    SimulationConfig config = config().build();
+    SummaryOptions options = SummaryOptions.defaults();
+    JavaRDD<Particle> single = spark.parallelize(List.of(Particle.of(1.0, 0.5)), 1).cache();
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> new SparkBeamRunner(spark, config, options, FOUR_PARTITIONS, single, 2));
+
+    assertThat(single.getStorageLevel()).isEqualTo(StorageLevel.MEMORY_ONLY());
+    single.unpersist();
   }
 
   @Test
