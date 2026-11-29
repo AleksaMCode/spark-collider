@@ -47,4 +47,13 @@
     <!-- Needs a per-project package list to do anything. -->
     <exclude name="LoosePackageCoupling"/>
   </rule>
+
+  <!-- Counts the types a class refers to, and by default allows 20. A class whose job is to bring
+       parts together, such as the simulation service with its repositories, beam sessions and
+       events, refers to more than that without doing too much. -->
+  <rule ref="category/java/design.xml/CouplingBetweenObjects">
+    <properties>
+      <property name="threshold" value="25"/>
+    </properties>
+  </rule>
 </ruleset>

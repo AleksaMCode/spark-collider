@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.aleksamcode.collider.engine.LocalBeamRunner;
 import io.github.aleksamcode.collider.engine.RunSummary;
@@ -15,6 +16,7 @@ import io.github.aleksamcode.collider.server.simulation.SimulationSpec.DecaySpec
 import io.github.aleksamcode.collider.server.simulation.SimulationSpec.ScalingSpec;
 import io.github.aleksamcode.collider.server.simulation.SimulationSpec.SelectionKind;
 import io.github.aleksamcode.collider.server.simulation.SimulationSpec.SourceSpec;
+import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayDeque;
@@ -24,6 +26,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -381,6 +385,60 @@ class SimulationServiceTest {
     assertThat(service.latestSnapshot(created.id())).isEmpty();
     assertThat(sessions.saved()).containsOnlyKeys(STORAGE.snapshotLocation(other.id()));
     assertThat(service.delete(created.id())).isFalse();
+  }
+
+  @Test
+  void slowRemovalOfSnapshotDoesNotHoldUpOtherSimulations() {
+    Simulation removed = service.create(SPEC);
+    runHandedOver();
+    Simulation waiting = service.create(SPEC);
+    List<SimulationStatus> seenMeanwhile = new ArrayList<>();
+    sessions.beforeDelete(() ->
+        // On another thread, as a request for another simulation would be. It has to get through
+        // while storage is still busy removing the snapshot.
+        seenMeanwhile.add(
+            CompletableFuture.supplyAsync(() -> service.stop(waiting.id()).orElseThrow().status())
+                .orTimeout(10, TimeUnit.SECONDS)
+                .join()));
+
+    assertThat(service.delete(removed.id())).isTrue();
+
+    assertThat(seenMeanwhile).containsExactly(SimulationStatus.STOPPED);
+    assertThat(service.find(removed.id())).isEmpty();
+  }
+
+  @Test
+  void simulationBeingRemovedCanNeitherBeContinuedNorRemovedAgain() {
+    Simulation created = service.create(SPEC);
+    runHandedOver();
+    sessions.beforeDelete(() -> {
+      assertThatIllegalStateException()
+          .isThrownBy(() -> service.resume(created.id(), OptionalInt.of(9)))
+          .withMessageContaining("being removed");
+      assertThatIllegalStateException()
+          .isThrownBy(() -> service.delete(created.id()))
+          .withMessageContaining("already being removed");
+    });
+
+    assertThat(service.delete(created.id())).isTrue();
+
+    assertThat(service.find(created.id())).isEmpty();
+    assertThat(handedOver).isEmpty();
+  }
+
+  @Test
+  void removalThatFailsLeavesTheSimulationToBeRemovedLater() {
+    Simulation created = service.create(SPEC);
+    runHandedOver();
+    sessions.makeDeletingFail();
+
+    assertThatThrownBy(() -> service.delete(created.id())).isInstanceOf(UncheckedIOException.class);
+
+    assertThat(stored(created.id()).status()).isEqualTo(SimulationStatus.FINISHED);
+    assertThat(service.summaries(created.id())).hasSize(RUNS);
+    sessions.makeDeletingWork();
+    // Nothing is left marked as being removed, so it can be tried again, or continued.
+    assertThat(service.delete(created.id())).isTrue();
   }
 
   @Test

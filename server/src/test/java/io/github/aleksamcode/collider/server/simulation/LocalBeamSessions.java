@@ -29,6 +29,7 @@ public final class LocalBeamSessions implements BeamSessions {
   private IntConsumer beforeRun = _ -> {};
   private boolean closingFails;
   private boolean deletingFails;
+  private Runnable beforeDelete = () -> {};
   private int opened;
   private int closed;
 
@@ -44,6 +45,16 @@ public final class LocalBeamSessions implements BeamSessions {
   /** Makes removing a snapshot fail, as when the storage cannot be reached. */
   public void makeDeletingFail() {
     this.deletingFails = true;
+  }
+
+  /** Sets what happens while a snapshot is being removed, before it is gone. */
+  void beforeDelete(Runnable action) {
+    this.beforeDelete = action;
+  }
+
+  /** Makes removing a snapshot work again. */
+  void makeDeletingWork() {
+    this.deletingFails = false;
   }
 
   Map<String, Saved> saved() {
@@ -87,6 +98,7 @@ public final class LocalBeamSessions implements BeamSessions {
 
   @Override
   public void deleteSnapshot(String location) {
+    beforeDelete.run();
     if (deletingFails) {
       throw new UncheckedIOException(new IOException("the storage cannot be reached"));
     }

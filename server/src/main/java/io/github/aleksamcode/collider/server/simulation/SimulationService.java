@@ -33,6 +33,7 @@ public final class SimulationService {
   private final SimulationEvents events;
   private final Executor workers;
   private final SimulationExecution execution;
+  private final Removals removals = new Removals();
 
   /**
    * Creates the service.
@@ -161,7 +162,8 @@ public final class SimulationService {
    *
    * @param targetRuns the run to stop at from now on; empty to keep the current target
    * @return the simulation, or empty if there is none with this id
-   * @throws IllegalStateException if the simulation is waiting or running, or failed
+   * @throws IllegalStateException if the simulation is waiting or running, failed, or is being
+   *     removed
    * @throws IllegalArgumentException if the target leaves nothing to do, or is below the number of
    *     completed runs
    */
@@ -174,6 +176,9 @@ public final class SimulationService {
   }
 
   private Simulation requeue(Simulation simulation, OptionalInt targetRuns) {
+    if (removals.isInProgress(simulation.id())) {
+      throw new IllegalStateException("A simulation that is being removed cannot be continued");
+    }
     // Checked first, so that a simulation that cannot be continued is reported as such whatever
     // target came with the request.
     Simulation queued = simulation.withStatus(SimulationStatus.QUEUED, clock.instant());
@@ -201,13 +206,37 @@ public final class SimulationService {
    * storage.
    *
    * @return whether there was a simulation with this id
-   * @throws IllegalStateException if the simulation is waiting or running; stop it first
+   * @throws IllegalStateException if the simulation is waiting or running (stop it first), or is
+   *     already being removed
    */
   public boolean delete(UUID id) {
-    return execution.locked(() -> remove(id));
+    if (!execution.locked(() -> beginRemoval(id))) {
+      return false;
+    }
+    try {
+      // Storage is called without the lock that every status change goes through: it can be
+      // slow, and must not keep other simulations from starting or finishing meanwhile. This
+      // simulation is protected by being marked as being removed.
+      //
+      // The snapshot goes first: if removing it fails, the simulation is still there to try
+      // again, instead of leaving files in storage that nothing points to.
+      sessions.deleteSnapshot(storage.snapshotLocation(id));
+      boolean removed = simulations.delete(id);
+      if (removed) {
+        events.removed(id);
+      }
+      return removed;
+    } finally {
+      removals.end(id);
+    }
   }
 
-  private boolean remove(UUID id) {
+  /**
+   * Checks that a simulation may be removed and marks it as being removed.
+   *
+   * @return whether there is such a simulation
+   */
+  private boolean beginRemoval(UUID id) {
     Optional<Simulation> found = simulations.find(id);
     if (found.isEmpty()) {
       return false;
@@ -217,14 +246,10 @@ public final class SimulationService {
       throw new IllegalStateException(
           "A simulation that is " + status + " cannot be removed; stop it first");
     }
-    // The snapshot goes first: if removing it fails, the simulation is still there to try
-    // again, instead of leaving files in storage that nothing points to.
-    sessions.deleteSnapshot(storage.snapshotLocation(id));
-    boolean removed = simulations.delete(id);
-    if (removed) {
-      events.removed(id);
+    if (!removals.begin(id)) {
+      throw new IllegalStateException("The simulation is already being removed");
     }
-    return removed;
+    return true;
   }
 
   /**
