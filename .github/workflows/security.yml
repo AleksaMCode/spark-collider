@@ -4,7 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
-  # New vulnerabilities are published without the code changing, so also scan every Monday.
+  # New vulnerabilities are published, and new checks are added to the scanners, without the
+  # code changing, so also scan every Monday.
   schedule:
     - cron: "0 6 * * 1"
 
@@ -29,3 +30,46 @@ jobs:
         run: |
           version="$(cat .osv-scanner-version)"
           docker run --rm -v "$PWD:/src" "ghcr.io/google/osv-scanner:$version" scan source --recursive /src
+
+  code-scanning:
+    name: Code scanning (CodeQL)
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      # Lets the job put its findings in the Security tab of the repository.
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version-file: .java-version
+
+      # See the Tests workflow for why branches save their dependency cache.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
+
+      # CodeQL follows data through the whole program, to find where something from outside,
+      # such as a request, reaches a place where it can do harm. It learns the program by
+      # watching it being compiled, so the compiling happens between "init" and "analyze".
+      - name: Start CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: java-kotlin
+          build-mode: manual
+          config-file: .github/codeql/codeql-config.yml
+
+      # Only the code that ships: tests are not compiled, so they are not analysed. No daemon,
+      # so that the compiler runs inside the build CodeQL is watching.
+      - name: Compile
+        run: ./gradlew --no-daemon classes
+
+      # Findings appear in the Security tab and on the changed lines of a pull request. They
+      # do not fail this job.
+      - name: Analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:java-kotlin
+

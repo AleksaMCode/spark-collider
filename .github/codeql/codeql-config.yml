@@ -1,0 +1,5 @@
+name: Spark Collider
+
+paths-ignore:
+  # The jOOQ classes are generated from the database migrations, not written by hand.
+  - server/src/generated
