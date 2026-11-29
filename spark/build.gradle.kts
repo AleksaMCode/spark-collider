@@ -7,6 +7,8 @@ dependencies {
     // Spark is on the compile classpath only: a cluster provides its own copy at run time, and
     // the application that embeds the driver decides how to package it.
     compileOnly(libs.spark.core)
+    // Parquet support lives in Spark SQL.
+    compileOnly(libs.spark.sql)
 
     // Spark 4.3.0 pins some libraries at versions with known vulnerabilities. These raise them to
     // patched releases wherever Spark is on a classpath. A constraint or platform adds nothing by
@@ -21,6 +23,11 @@ dependencies {
     }
 
     testImplementation(libs.spark.core)
+    testImplementation(libs.spark.sql)
+    // The integration tests store snapshots in a throwaway S3-compatible container.
+    testImplementation(libs.testcontainers)
+    // Lets Spark read and write s3a:// locations.
+    testRuntimeOnly(libs.hadoop.aws)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj.core)
