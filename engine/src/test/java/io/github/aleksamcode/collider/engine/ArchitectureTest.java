@@ -8,6 +8,7 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.library.GeneralCodingRules;
 import java.io.Serializable;
 import java.security.SecureRandom;
 import java.util.Collections;
@@ -87,6 +88,31 @@ class ArchitectureTest {
         .should()
         .haveModifier(JavaModifier.FINAL)
         .because("only classes meant as base classes may be extended")
+        .check(ENGINE);
+  }
+
+  /**
+   * The engine reports through return values, exceptions and listeners, and leaves logging to the
+   * applications that use it. Printing would also be far too slow inside the collision loop.
+   */
+  @Test
+  void nothingWritesToStandardStreams() {
+    GeneralCodingRules.NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS
+        .because("the engine is silent; callers observe it through summaries and listeners")
+        .check(ENGINE);
+  }
+
+  /**
+   * See {@link #nothingWritesToStandardStreams()}. ArchUnit's ready-made rule for this only notices
+   * a logger stored in a field, so any use of the package is checked here instead.
+   */
+  @Test
+  void nothingUsesJavaUtilLogging() {
+    noClasses()
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage("java.util.logging..")
+        .because("the engine is silent; callers observe it through summaries and listeners")
         .check(ENGINE);
   }
 
