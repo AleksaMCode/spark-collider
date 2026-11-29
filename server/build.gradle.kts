@@ -27,6 +27,37 @@ sourceSets {
     }
 }
 
+// The classpaths above only serve this module's own compiling and testing. The generated classes
+// are needed wherever the server runs, so they also go into its jar and into the class folders
+// other modules get when they depend on this one.
+tasks.named<Jar>("jar") { from(generated.output) }
+listOf("apiElements", "runtimeElements").forEach { elements ->
+    configurations[elements].outgoing.variants.named("classes") {
+        artifact(generated.java.classesDirectory) {
+            type = ArtifactTypeDefinition.JVM_CLASS_DIRECTORY
+            builtBy(tasks.named(generated.compileJavaTaskName))
+        }
+    }
+}
+
+// Fails the build if the jar lacks the generated classes, which no test would notice: tests run
+// from the class folders, not from the jar.
+val verifyJar =
+    tasks.register("verifyJar") {
+        description = "Checks that the jar holds the generated jOOQ classes."
+        group = "verification"
+        val jar = tasks.named<Jar>("jar").flatMap { it.archiveFile }
+        inputs.file(jar)
+        val jarFiles = zipTree(jar)
+        doLast {
+            val expected = "io/github/aleksamcode/collider/server/persistence/jooq/Tables.class"
+            check(jarFiles.matching { include(expected) }.files.isNotEmpty()) {
+                "${jar.get().asFile.name} does not contain $expected"
+            }
+        }
+    }
+tasks.named("check") { dependsOn(verifyJar) }
+
 dependencies {
     api(project(":engine"))
     implementation(project(":spark"))
