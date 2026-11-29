@@ -46,7 +46,13 @@ architecture:
 	$(GRADLE) architectureTest
 
 # Formats the code, then runs every code check: lint, bug analysis and architecture rules.
-fmt: format lint analyze architecture
+# The steps are recipe lines, not prerequisites, so they run one after another in this order
+# even under "make -j": the checks must see the code after it has been formatted.
+fmt:
+	$(MAKE) format
+	$(MAKE) lint
+	$(MAKE) analyze
+	$(MAKE) architecture
 
 # Rewrites the gradle.lockfile of every module. Run after changing a dependency.
 lock:
