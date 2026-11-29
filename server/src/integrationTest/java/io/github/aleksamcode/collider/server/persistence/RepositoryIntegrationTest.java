@@ -11,6 +11,9 @@ import io.github.aleksamcode.collider.server.simulation.Simulation;
 import io.github.aleksamcode.collider.server.simulation.SimulationSpec;
 import io.github.aleksamcode.collider.server.simulation.SimulationStatus;
 import io.github.aleksamcode.collider.server.simulation.SnapshotRecord;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -179,6 +182,38 @@ class RepositoryIntegrationTest {
   void wrongPasswordIsReported() {
     assertThatThrownBy(() -> new Database(settings("not-the-password")))
         .hasStackTraceContaining("password authentication failed");
+  }
+
+  /** The statements of a migration, as packaged with the server. */
+  private static String migration(String name) throws IOException {
+    try (InputStream file =
+        RepositoryIntegrationTest.class.getResourceAsStream("/db/migration/" + name)) {
+      assertThat(file).as(name).isNotNull();
+      return new String(file.readAllBytes(), StandardCharsets.UTF_8);
+    }
+  }
+
+  @Test
+  void simulationStoredBeforePartitionsWerePartOfItsSettingsGetsTheOldDefault() throws IOException {
+    Simulation old = queued(0);
+    Simulation current = queued(1);
+    simulations.insert(old);
+    simulations.insert(current);
+    // As it was stored by the server before the settings had a number of partitions.
+    database
+        .dsl()
+        .execute("UPDATE simulation SET spec = spec - 'partitions' WHERE id = ?", old.id());
+    assertThat(simulations.find(old.id()).orElseThrow().spec().partitions()).isZero();
+
+    database.dsl().execute(migration("V2__add_partitions_to_stored_settings.sql"));
+
+    SimulationSpec migrated = simulations.find(old.id()).orElseThrow().spec();
+    assertThat(migrated.partitions()).isEqualTo(8);
+    // Everything else is as it was, and the settings can be run again.
+    assertThat(migrated.toConfig()).isEqualTo(old.spec().toConfig());
+    // A simulation that has the value keeps it.
+    assertThat(simulations.find(current.id())).contains(current);
+    assertThat(current.spec().partitions()).isEqualTo(4);
   }
 
   @Test
