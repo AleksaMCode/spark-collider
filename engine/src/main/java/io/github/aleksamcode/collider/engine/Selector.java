@@ -1,11 +1,15 @@
 package io.github.aleksamcode.collider.engine;
 
+import java.io.Serializable;
 import java.util.List;
 import java.util.random.RandomGenerator;
 
-/** Chooses the seed particles for the next run. */
+/**
+ * Chooses the seed particles for the next run. A selector is part of a simulation's configuration,
+ * so it must be serialisable.
+ */
 @FunctionalInterface
-public interface Selector {
+public interface Selector extends Serializable {
 
   /**
    * Selects seeds from the beam.

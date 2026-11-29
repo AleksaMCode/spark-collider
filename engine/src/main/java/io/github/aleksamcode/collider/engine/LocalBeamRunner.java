@@ -10,7 +10,6 @@ import java.util.random.RandomGenerator;
  */
 public final class LocalBeamRunner extends AbstractBeamRunner {
 
-  private final Selector selector = new EnergySelector();
   private Particle[] beam;
   private List<CollisionEvent> lastCollisions = List.of();
 
@@ -59,7 +58,9 @@ public final class LocalBeamRunner extends AbstractBeamRunner {
 
   @Override
   protected List<Particle> selectSeeds(int run) {
-    return selector.select(Arrays.asList(beam), config.numberOfSeeds(), rng(run, STREAM_SELECTION));
+    return config
+        .selector()
+        .select(Arrays.asList(beam), config.numberOfSeeds(), rng(run, STREAM_SELECTION));
   }
 
   @Override

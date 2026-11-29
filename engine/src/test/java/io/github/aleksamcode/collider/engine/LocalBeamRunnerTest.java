@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.within;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -234,6 +235,20 @@ class LocalBeamRunnerTest {
 
     assertThat(runner.runOnce()).isEqualTo(undisturbed.runOnce());
     assertThat(received).containsExactly(1, 2);
+  }
+
+  @Test
+  void runnerUsesTheConfiguredSelector() {
+    // A selector that always chooses the first particle. With identical decay, the whole of the
+    // next beam is then copies of that one particle.
+    Selector firstOnly = (beam, count, rng) -> Collections.nCopies(count, beam.getFirst());
+    SimulationConfig config = config().selector(firstOnly).decay(new IdenticalDecay()).build();
+    LocalBeamRunner runner = new LocalBeamRunner(config);
+
+    runner.runOnce();
+
+    assertThat(runner.snapshot()).hasSize(501);
+    assertThat(Set.copyOf(runner.snapshot())).hasSize(1);
   }
 
   @Test

@@ -8,7 +8,7 @@ import java.util.random.RandomGenerator;
  * Selects particles at random with probability proportional to their energy, with replacement, so a
  * highly energetic particle can be selected more than once.
  */
-public final class EnergySelector implements Selector {
+public record EnergySelector() implements Selector {
 
   @Override
   public List<Particle> select(List<Particle> beam, int count, RandomGenerator rng) {

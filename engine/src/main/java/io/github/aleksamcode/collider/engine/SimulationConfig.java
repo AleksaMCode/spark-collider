@@ -12,6 +12,7 @@ import java.util.OptionalLong;
  * @param numberOfSeeds particles selected to seed the next run, between 1 and {@code beamSize}
  * @param runs number of runs, at least 1
  * @param crossingsPerRun bunch crossings in each run, at least 1
+ * @param selector how the seeds of the next run are chosen
  * @param decay how seeds become the next beam
  * @param scaling collision and scaling-equation parameters
  * @param source where the first beam comes from
@@ -22,6 +23,7 @@ public record SimulationConfig(
     int numberOfSeeds,
     int runs,
     int crossingsPerRun,
+    Selector selector,
     Decay decay,
     ScalingParameters scaling,
     BeamSource source,
@@ -37,6 +39,7 @@ public record SimulationConfig(
     }
     Checks.atLeast("runs", runs, 1);
     Checks.atLeast("crossingsPerRun", crossingsPerRun, 1);
+    Objects.requireNonNull(selector, "selector");
     Objects.requireNonNull(decay, "decay");
     Objects.requireNonNull(scaling, "scaling");
     Objects.requireNonNull(source, "source");
@@ -54,6 +57,7 @@ public record SimulationConfig(
         .numberOfSeeds(numberOfSeeds)
         .runs(runs)
         .crossingsPerRun(crossingsPerRun)
+        .selector(selector)
         .decay(decay)
         .scaling(scaling)
         .source(source)
@@ -67,6 +71,7 @@ public record SimulationConfig(
     private int numberOfSeeds = 20;
     private int runs = 5;
     private int crossingsPerRun = 20;
+    private Selector selector = new EnergySelector();
     private Decay decay = new MixedDecay(0.1);
     private ScalingParameters scaling = ScalingParameters.defaults();
     private BeamSource source = BeamSource.random();
@@ -94,6 +99,11 @@ public record SimulationConfig(
       return this;
     }
 
+    public Builder selector(Selector value) {
+      this.selector = value;
+      return this;
+    }
+
     public Builder decay(Decay value) {
       this.decay = value;
       return this;
@@ -118,7 +128,15 @@ public record SimulationConfig(
     public SimulationConfig build() {
       long actualSeed = seed.orElseGet(Rng::randomSeed);
       return new SimulationConfig(
-          beamSize, numberOfSeeds, runs, crossingsPerRun, decay, scaling, source, actualSeed);
+          beamSize,
+          numberOfSeeds,
+          runs,
+          crossingsPerRun,
+          selector,
+          decay,
+          scaling,
+          source,
+          actualSeed);
     }
   }
 }
