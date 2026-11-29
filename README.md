@@ -218,6 +218,8 @@ The server is used through a JSON API over HTTP. It has no sign-in, so by defaul
 | `GET /api/simulations/{id}/runs` | Lists the figures of every completed run. |
 | `GET /api/simulations/{id}/runs/{run}` | Gives one run in full, with its sample of the beam and example collisions. |
 | `GET /api/simulations/{id}/snapshot` | Says where the beam was last saved. |
+| `GET /api/events` | A live stream of what happens to every simulation. |
+| `GET /api/simulations/{id}/events` | A live stream of what happens to one simulation, including its runs. |
 | `GET /openapi.json` | The OpenAPI description of the API. |
 | `GET /docs` | A Swagger page that shows the description and lets every request be tried from the browser. |
 
@@ -263,7 +265,34 @@ A request that cannot be carried out is answered with a status code and a body o
 | `409` | The simulation is in a status that rules the request out, such as removing one that is running. |
 | `500` | The server failed. The cause is in its log, not in the answer. |
 
-The routes and the OpenAPI description are generated from the controllers while compiling, so the description cannot fall behind the code. When the server starts it completes the description with what the generator leaves out: the kinds of `decay` and `source` as a choice told apart by `type`, which values are always present, and an example request that the server accepts.
+#### Live updates
+
+The two event streams use server-sent events: the request stays open, and the server writes an event whenever something happens. A browser reads them with `EventSource`; nothing has to be asked for again.
+
+| Event | Carries | Sent on |
+| --- | --- | --- |
+| `simulation` | The simulation, as `GET /api/simulations/{id}` gives it. | Both streams, whenever a simulation is created or its status or progress changes. |
+| `run` | The figures of a run, as in the list of runs. | The stream of one simulation, for every run it completes. |
+| `removed` | The id of the simulation: `{"id": "..."}`. | Both streams, when a simulation is removed. |
+
+- The stream of one simulation starts with a `simulation` event carrying the simulation as it is at that moment, so a page can open the stream and needs no separate request for the current status. It ends after `removed`.
+- The stream of every simulation carries no `run` events and has no starting event. A page that lists simulations opens the stream first and then asks for the list.
+- A stream with nothing to report is sent a comment line every 15 seconds, which keeps proxies and browsers from closing it.
+- A slow or vanished browser cannot hold a simulation up: the threads that run simulations only hand their news over, and one separate thread writes to the streams.
+
+```js
+const events = new EventSource(`/api/simulations/${id}/events`);
+events.addEventListener("simulation", (e) => showStatus(JSON.parse(e.data)));
+events.addEventListener("run", (e) => addRun(JSON.parse(e.data)));
+```
+
+With curl, the `Accept` header a browser sends has to be given by hand:
+
+```sh
+curl -N -H "Accept: text/event-stream" http://localhost:8080/api/events
+```
+
+The routes and the OpenAPI description are generated from the controllers while compiling, so the description cannot fall behind the code. When the server starts it completes the description with what the generator leaves out: the kinds of `decay` and `source` as a choice told apart by `type`, which values are always present, the two event streams, and an example request that the server accepts.
 
 ### Limits
 
