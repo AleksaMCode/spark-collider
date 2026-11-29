@@ -278,7 +278,8 @@ The two event streams use server-sent events: the request stays open, and the se
 - The stream of one simulation starts with a `simulation` event carrying the simulation as it is at that moment, so a page can open the stream and needs no separate request for the current status. It ends after `removed`.
 - The stream of every simulation carries no `run` events and has no starting event. A page that lists simulations opens the stream first and then asks for the list.
 - A stream with nothing to report is sent a comment line every 15 seconds, which keeps proxies and browsers from closing it.
-- A slow or vanished browser cannot hold a simulation up: the threads that run simulations only hand their news over, and one separate thread writes to the streams.
+- A slow or vanished browser cannot hold up a simulation or another browser. Every stream has its own line of waiting news and its own thread writing it; whoever has news only adds it to the lines and goes on.
+- A browser that stops reading is cut off once 1,000 items of news are waiting for it, so nothing piles up without limit. `EventSource` connects again by itself, and the stream then starts from the simulation as it is.
 
 ```js
 const events = new EventSource(`/api/simulations/${id}/events`);
