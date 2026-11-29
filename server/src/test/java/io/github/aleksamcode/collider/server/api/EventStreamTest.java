@@ -236,6 +236,32 @@ class EventStreamTest {
   }
 
   @Test
+  void stoppingTheWebServerEndsOpenStreamsWithoutWaitingForThem() throws InterruptedException {
+    List<StreamListener> open =
+        List.of(listen(EventRoutes.ALL), listen(one(service.create(ApiFixture.SPEC).id())));
+    long started = System.nanoTime();
+
+    api.stopWebServer();
+
+    // The server stops in this order, so stopping the web server must not hang on streams that
+    // are still open: everything after it, such as pausing the workers, would have to wait.
+    assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5));
+    assertThat(open).allSatisfy(listener -> assertThat(listener.awaitEnd()).isTrue());
+    assertThat(streams.open()).isZero();
+  }
+
+  @Test
+  void streamOpenedAfterTheStreamsWereClosedIsEndedAtOnce() throws InterruptedException {
+    streams.close();
+
+    StreamListener late = new StreamListener(client, URI.create(api.address() + EventRoutes.ALL));
+    listeners.add(late);
+
+    assertThat(late.awaitEnd()).isTrue();
+    assertThat(streams.open()).isZero();
+  }
+
+  @Test
   void closingTheStreamsEndsThem() throws InterruptedException {
     StreamListener listener = listen(EventRoutes.ALL);
 

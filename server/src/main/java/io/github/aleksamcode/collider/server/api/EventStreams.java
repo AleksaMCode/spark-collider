@@ -18,6 +18,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,6 +50,7 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
   private final Set<Stream> streams = ConcurrentHashMap.newKeySet();
   private final ScheduledExecutorService writer;
   private final ScheduledFuture<?> heartbeat;
+  private final AtomicBoolean closed = new AtomicBoolean();
 
   /** One open stream. Apart from its fixed parts, it is only touched by the writer thread. */
   private static final class Stream {
@@ -147,6 +149,11 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
   }
 
   private void open(Stream stream) {
+    if (closed.get()) {
+      // The server is stopping. A stream opened now would never be written to or closed.
+      stream.client().close();
+      return;
+    }
     streams.add(stream);
     stream.client().onClose(() -> streams.remove(stream));
     // Tells the web server that the answer is not finished when the request handler returns.
@@ -226,6 +233,7 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
   /** Closes every stream. */
   @Override
   public void close() {
+    closed.set(true);
     heartbeat.cancel(false);
     writer.shutdownNow();
     for (Stream stream : streams) {

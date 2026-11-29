@@ -94,10 +94,16 @@ final class ApiFixture implements AutoCloseable {
     }
   }
 
-  /** Stops the server. */
+  /** Stops the web server only, as the first step of stopping the whole server does. */
+  void stopWebServer() {
+    server.close();
+  }
+
+  /** Stops the server, in the order the real one stops in. */
   @Override
   public void close() {
-    streams.close();
+    service.shutDown();
     server.close();
+    streams.close();
   }
 }

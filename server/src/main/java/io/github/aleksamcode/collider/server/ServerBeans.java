@@ -29,9 +29,16 @@ import java.util.List;
  * themselves stay free of wiring.
  *
  * <p>When the server stops, the objects are closed in the order of their {@code destroyPriority},
- * lowest first: the web server stops taking requests, the event streams are closed, simulations are
- * told to pause, the workers are given time to let them, and only then are Spark and the database
- * closed.
+ * lowest first:
+ *
+ * <ol>
+ *   <li>Simulations are told to pause after their current run. This only sets a mark, so it comes
+ *       first: nothing that follows, however long it takes, lets a simulation start another run.
+ *   <li>The web server stops taking requests, which also ends the open event streams.
+ *   <li>The event streams stop their own thread.
+ *   <li>The workers are given time to let the running simulations reach the end of their run.
+ *   <li>Spark and then the database are closed.
+ * </ol>
  *
  * <p>The controllers are not listed here. They are marked as such where they are written, and the
  * routes generated from them are found by their type.
@@ -88,7 +95,7 @@ final class ServerBeans {
     return new SimulationWorkers(config.simulations().maxConcurrent(), SHUTDOWN_PATIENCE);
   }
 
-  @Bean(initMethod = "recover", destroyMethod = "shutDown", destroyPriority = 100)
+  @Bean(initMethod = "recover", destroyMethod = "shutDown", destroyPriority = 10)
   SimulationService simulationService(
       SimulationRepository simulations,
       RunSummaryRepository runSummaries,

@@ -14,7 +14,8 @@ import org.jspecify.annotations.Nullable;
  * @param status where it is in its life
  * @param completedRuns number of runs completed so far
  * @param targetRuns the run it stops at
- * @param error why it failed, in general terms; absent unless the status is FAILED. The details are in the server log.
+ * @param error why it failed, in general terms; absent unless the status is FAILED. The details are
+ *     in the server log.
  * @param createdAt when it was created
  * @param updatedAt when it last changed
  * @param spec the settings it was created with

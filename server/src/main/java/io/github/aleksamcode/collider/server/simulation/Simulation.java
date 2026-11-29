@@ -14,7 +14,8 @@ import java.util.UUID;
  * @param status where it is in its life
  * @param completedRuns number of runs completed so far
  * @param targetRuns the run it stops at; continuing a simulation raises this
- * @param error why it failed, if it did, in words that are safe to show to callers of the API. The failure itself, with its details, is in the server log.
+ * @param error why it failed, if it did, in words that are safe to show to callers of the API. The
+ *     failure itself, with its details, is in the server log.
  * @param createdAt when it was created
  * @param updatedAt when it last changed
  */
