@@ -7,6 +7,7 @@ import io.github.aleksamcode.collider.server.simulation.SimulationService;
 import io.javalin.http.sse.SseClient;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -19,6 +20,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -71,6 +74,9 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
   private final ScheduledExecutorService timer;
   private final ScheduledFuture<?> heartbeat;
   private final AtomicBoolean closed = new AtomicBoolean();
+
+  /** Held while a stream is taken in, and while the streams are closed. */
+  private final Lock admission = new ReentrantLock();
 
   /** One open stream. */
   private static final class Stream {
@@ -226,22 +232,40 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
   }
 
   private void accept(SseClient client, Optional<UUID> simulation, Consumer<Stream> beginning) {
-    if (closed.get()) {
+    if (!admit(client, simulation, beginning)) {
       // The server is stopping. A stream opened now would never be written to or closed.
       client.close();
-      return;
     }
-    Stream stream = new Stream(client, simulation, waitingNews, this::write);
-    // The beginning goes into the line before the stream can be given news, so it comes first.
-    stream.line.add(() -> {
-      beginning.accept(stream);
-      stream.start();
-    });
-    streams.add(stream);
-    client.onClose(() -> forget(stream));
-    // Tells the web server that the answer is not finished when the request handler returns.
-    client.keepAlive();
-    stream.writer.start();
+  }
+
+  /**
+   * Takes a stream in, unless the streams have been closed. Deciding that and taking it in are one
+   * step under the lock that {@link #close()} holds while it gathers the streams to end. So a
+   * stream is either among those, or refused: none can slip in behind the closing and stay open.
+   *
+   * @return whether the stream was taken in
+   */
+  private boolean admit(SseClient client, Optional<UUID> simulation, Consumer<Stream> beginning) {
+    admission.lock();
+    try {
+      if (closed.get()) {
+        return false;
+      }
+      Stream stream = new Stream(client, simulation, waitingNews, this::write);
+      // The beginning goes into the line before the stream can be given news, so it comes first.
+      stream.line.add(() -> {
+        beginning.accept(stream);
+        stream.start();
+      });
+      streams.add(stream);
+      client.onClose(() -> forget(stream));
+      // Tells the web server that the answer is not finished when the request handler returns.
+      client.keepAlive();
+      stream.writer.start();
+      return true;
+    } finally {
+      admission.unlock();
+    }
   }
 
   /** What the thread of a stream does: write what is in its line, until the stream ends. */
@@ -366,16 +390,29 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
     stream.client().sendEvent(event, data);
   }
 
-  /** Closes every stream. */
+  /** Closes every stream, and refuses every stream that is opened from now on. */
   @Override
   public void close() {
-    closed.set(true);
-    heartbeat.cancel(false);
-    timer.shutdownNow();
-    for (Stream stream : streams) {
-      stream.writer.interrupt();
+    List<Stream> open;
+    admission.lock();
+    try {
+      closed.set(true);
+      heartbeat.cancel(false);
+      timer.shutdownNow();
+      open = List.copyOf(streams);
+      streams.clear();
+    } finally {
+      admission.unlock();
+    }
+    // Outside the lock: closing a connection can take a moment, and must not keep a request
+    // that arrives meanwhile from being refused.
+    for (Stream stream : open) {
+      if (stream.endNow()) {
+        stream.line.clear();
+        stream.line.add(() -> {});
+        stream.writer.interrupt();
+      }
       stream.client().close();
     }
-    streams.clear();
   }
 }

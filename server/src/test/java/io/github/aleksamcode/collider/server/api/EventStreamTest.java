@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -306,6 +307,33 @@ class EventStreamTest {
     listeners.add(late);
 
     assertThat(late.awaitEnd()).isTrue();
+    assertThat(streams.open()).isZero();
+  }
+
+  @Test
+  void noStreamOutlivesTheClosingOfTheStreamsHoweverTheTwoCoincide() throws InterruptedException {
+    // Streams are opened as fast as they can be while the streams are closed in the middle of it.
+    // Whichever side of the closing a request falls on, its stream has to end.
+    List<StreamListener> opened = new CopyOnWriteArrayList<>();
+    Thread opener =
+        new Thread(
+            () -> {
+              for (int i = 0; i < 40; i++) {
+                opened.add(new StreamListener(client, URI.create(api.address() + EventRoutes.ALL)));
+              }
+            },
+            "opener");
+    opener.start();
+    while (opened.size() < 10) {
+      Thread.onSpinWait();
+    }
+
+    streams.close();
+
+    opener.join();
+    listeners.addAll(opened);
+    assertThat(opened).hasSize(40);
+    assertThat(opened).allSatisfy(listener -> assertThat(listener.awaitEnd()).isTrue());
     assertThat(streams.open()).isZero();
   }
 
