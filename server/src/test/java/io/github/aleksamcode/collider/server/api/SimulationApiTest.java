@@ -6,29 +6,17 @@ import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.github.aleksamcode.collider.engine.SimulationConfig;
 import io.github.aleksamcode.collider.server.config.HttpSettings;
-import io.github.aleksamcode.collider.server.config.SimulationSettings;
-import io.github.aleksamcode.collider.server.config.StorageSettings;
-import io.github.aleksamcode.collider.server.simulation.InMemoryStore;
 import io.github.aleksamcode.collider.server.simulation.LocalBeamSessions;
-import io.github.aleksamcode.collider.server.simulation.SimulationService;
-import io.github.aleksamcode.collider.server.simulation.SimulationSpec;
 import java.io.IOException;
-import java.net.InetAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.time.Clock;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -51,49 +39,20 @@ class SimulationApiTest {
   private static final String BEAM_SIZE = "beamSize";
   private static final String STOP = "/stop";
   private static final String RESUME = "/resume";
-  private static final String LOOPBACK = InetAddress.getLoopbackAddress().getHostAddress();
-  private static final int RUNS = 5;
 
   private static final ObjectMapper JSON = WebServer.jsonMapper();
-  private static final SimulationSpec SPEC =
-      SimulationSpec.from(
-          SimulationConfig.builder().beamSize(200).numberOfSeeds(40).runs(RUNS).seed(7).build(), 4);
+  private static final int RUNS = ApiFixture.RUNS;
 
-  private final InMemoryStore store = new InMemoryStore();
-  private final LocalBeamSessions sessions = new LocalBeamSessions();
-  private final Deque<Runnable> handedOver = new ArrayDeque<>();
+  private final ApiFixture api = new ApiFixture();
+  private final LocalBeamSessions sessions = api.sessions();
   private final HttpClient client = HttpClient.newHttpClient();
-  private WebServer server;
 
   /** An answer of the API: its status code and its body as JSON. */
   private record Answer(int status, JsonNode body) {}
 
-  @BeforeEach
-  void startServer() {
-    SimulationService service =
-        new SimulationService(
-            store,
-            store,
-            store,
-            sessions,
-            // A snapshot every 2 runs, 50 particles per sample.
-            new SimulationSettings(1, 2, 50),
-            new StorageSettings("beams", Optional.empty(), "us-east-1", "key", "secret"),
-            Clock.systemUTC(),
-            handedOver::add);
-    server =
-        new WebServer(
-            new HttpSettings(LOOPBACK, 0),
-            List.of(
-                new SimulationController$Route(
-                    new SimulationController(service), new RequestValidator()),
-                new ErrorController$Route(new ErrorController())));
-    server.start();
-  }
-
   @AfterEach
   void stopServer() {
-    server.close();
+    api.close();
     client.close();
   }
 
@@ -113,7 +72,7 @@ class SimulationApiTest {
   }
 
   private String address() {
-    return "http://" + LOOPBACK + ":" + server.port();
+    return api.address();
   }
 
   private Answer get(String path) throws IOException, InterruptedException {
@@ -121,7 +80,7 @@ class SimulationApiTest {
   }
 
   private static ObjectNode validRequest() {
-    return JSON.valueToTree(SPEC);
+    return JSON.valueToTree(ApiFixture.SPEC);
   }
 
   /** One of the objects inside a request, to change its values. */
@@ -144,9 +103,7 @@ class SimulationApiTest {
   }
 
   private void runHandedOver() {
-    while (!handedOver.isEmpty()) {
-      handedOver.remove().run();
-    }
+    api.runHandedOver();
   }
 
   private static String one(String id) {
@@ -497,7 +454,7 @@ class SimulationApiTest {
 
   @Test
   void partsOfTheServerMustBePresent() {
-    HttpSettings settings = new HttpSettings(LOOPBACK, 0);
+    HttpSettings settings = new HttpSettings("localhost", 0);
 
     assertThatNullPointerException().isThrownBy(() -> new WebServer(null, List.of()));
     assertThatNullPointerException().isThrownBy(() -> new WebServer(settings, null));

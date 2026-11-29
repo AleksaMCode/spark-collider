@@ -13,6 +13,12 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -125,6 +131,48 @@ class ApiIntegrationTest {
     assertThat(refused.statusCode()).as(refused.body()).isEqualTo(400);
     assertThat(JSON.readTree(refused.body()).get("problems").get(0).get("field").asText())
         .isEqualTo("targetRuns");
+  }
+
+  @Test
+  void simulationCanBeFollowedLiveOverItsEventStream() throws IOException, InterruptedException {
+    SimulationSpec spec =
+        SimulationSpec.from(
+            SimulationConfig.builder()
+                .beamSize(1_000)
+                .numberOfSeeds(200)
+                .crossingsPerRun(10)
+                .runs(3)
+                .seed(2026)
+                .build(),
+            4);
+    HttpResponse<String> created = send(posting(SIMULATIONS, JSON.writeValueAsString(spec)));
+    String id = JSON.readTree(created.body()).get("id").asText();
+    BlockingQueue<String> lines = new LinkedBlockingQueue<>();
+
+    // Read as a browser reads it: the request stays open, and lines arrive as things happen.
+    CompletableFuture<Void> stream =
+        client
+            .sendAsync(
+                to(SIMULATIONS + "/" + id + "/events")
+                    // What a browser sends when it opens an event stream.
+                    .header("Accept", "text/event-stream")
+                    .build(),
+                HttpResponse.BodyHandlers.ofLines())
+            .thenAccept(response -> response.body().forEach(lines::add));
+
+    List<String> received = new ArrayList<>();
+    while (received.stream().noneMatch(line -> line.contains("\"status\":\"FINISHED\""))) {
+      String line = lines.poll(PATIENCE.toSeconds(), TimeUnit.SECONDS);
+      assertThat(line).as("a line of the stream; so far: %s", received).isNotNull();
+      received.add(line);
+    }
+    stream.cancel(true);
+    assertThat(received).contains("event: simulation", "event: run");
+    assertThat(received)
+        .filteredOn(line -> line.startsWith("data:") && line.contains("\"particleCount\""))
+        .extracting(line -> JSON.readTree(line.substring("data:".length())).get("run").asInt())
+        .containsSubsequence(3)
+        .isSorted();
   }
 
   @Test

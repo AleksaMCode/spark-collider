@@ -4,12 +4,15 @@ import io.avaje.http.api.AvajeJavalinPlugin;
 import io.avaje.http.api.Validator;
 import io.avaje.inject.Bean;
 import io.avaje.inject.Factory;
+import io.github.aleksamcode.collider.server.api.EventRoutes;
+import io.github.aleksamcode.collider.server.api.EventStreams;
 import io.github.aleksamcode.collider.server.api.RequestValidator;
 import io.github.aleksamcode.collider.server.api.WebServer;
 import io.github.aleksamcode.collider.server.config.ServerConfig;
 import io.github.aleksamcode.collider.server.persistence.Database;
 import io.github.aleksamcode.collider.server.simulation.BeamSessions;
 import io.github.aleksamcode.collider.server.simulation.RunSummaryRepository;
+import io.github.aleksamcode.collider.server.simulation.SimulationEvents;
 import io.github.aleksamcode.collider.server.simulation.SimulationRepository;
 import io.github.aleksamcode.collider.server.simulation.SimulationService;
 import io.github.aleksamcode.collider.server.simulation.SimulationWorkers;
@@ -26,8 +29,9 @@ import java.util.List;
  * themselves stay free of wiring.
  *
  * <p>When the server stops, the objects are closed in the order of their {@code destroyPriority},
- * lowest first: the web server stops taking requests, simulations are told to pause, the workers
- * are given time to let them, and only then are Spark and the database closed.
+ * lowest first: the web server stops taking requests, the event streams are closed, simulations are
+ * told to pause, the workers are given time to let them, and only then are Spark and the database
+ * closed.
  *
  * <p>The controllers are not listed here. They are marked as such where they are written, and the
  * routes generated from them are found by their type.
@@ -37,6 +41,9 @@ final class ServerBeans {
 
   /** The method that releases what an object holds, called when the server stops. */
   private static final String CLOSE = "close";
+
+  /** How often an event stream with nothing to say is sent a line to keep it open. */
+  private static final Duration STREAM_HEARTBEAT = Duration.ofSeconds(15);
 
   /** How long running simulations get to finish their current run when the server stops. */
   private static final Duration SHUTDOWN_PATIENCE = Duration.ofSeconds(30);
@@ -89,6 +96,7 @@ final class ServerBeans {
       BeamSessions sessions,
       ServerConfig config,
       InstantSource clock,
+      SimulationEvents events,
       SimulationWorkers workers) {
     return new SimulationService(
         simulations,
@@ -98,7 +106,25 @@ final class ServerBeans {
         config.simulations(),
         config.storage(),
         clock,
+        events,
         workers);
+  }
+
+  @Bean
+  SimulationEvents simulationEvents() {
+    return new SimulationEvents();
+  }
+
+  @Bean(destroyMethod = CLOSE, destroyPriority = 60)
+  EventStreams eventStreams(SimulationService service, SimulationEvents events) {
+    EventStreams streams = new EventStreams(service, STREAM_HEARTBEAT);
+    events.subscribe(streams);
+    return streams;
+  }
+
+  @Bean
+  AvajeJavalinPlugin eventRoutes(SimulationService service, EventStreams streams) {
+    return new EventRoutes(service, streams);
   }
 
   @Bean

@@ -10,8 +10,6 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.concurrent.Executor;
-import java.util.concurrent.locks.Lock;
-import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Everything that can be done with simulations: creating them, following them, stopping and
@@ -32,15 +30,14 @@ public final class SimulationService {
   private final BeamSessions sessions;
   private final StorageSettings storage;
   private final InstantSource clock;
+  private final SimulationEvents events;
   private final Executor workers;
   private final SimulationExecution execution;
-
-  /** Held while the status of a simulation is read and changed, here and by the execution. */
-  private final Lock lock = new ReentrantLock();
 
   /**
    * Creates the service.
    *
+   * @param events is told about every change to a simulation
    * @param workers runs the simulations handed to it, as many at a time as it has threads
    */
   public SimulationService(
@@ -51,6 +48,7 @@ public final class SimulationService {
       SimulationSettings settings,
       StorageSettings storage,
       InstantSource clock,
+      SimulationEvents events,
       Executor workers) {
     this.simulations = Objects.requireNonNull(simulations, "simulations");
     this.summaries = Objects.requireNonNull(summaries, "summaries");
@@ -58,6 +56,7 @@ public final class SimulationService {
     this.sessions = Objects.requireNonNull(sessions, "sessions");
     this.storage = Objects.requireNonNull(storage, "storage");
     this.clock = Objects.requireNonNull(clock, "clock");
+    this.events = Objects.requireNonNull(events, "events");
     this.workers = Objects.requireNonNull(workers, "workers");
     this.execution =
         new SimulationExecution(
@@ -68,7 +67,7 @@ public final class SimulationService {
             Objects.requireNonNull(settings, "settings"),
             storage,
             clock,
-            lock);
+            events);
   }
 
   /**
@@ -91,6 +90,7 @@ public final class SimulationService {
     spec.toConfig();
     Simulation simulation = Simulation.queued(UUID.randomUUID(), spec, clock.instant());
     simulations.insert(simulation);
+    events.changed(simulation);
     submit(simulation.id());
     return simulation;
   }
@@ -129,12 +129,7 @@ public final class SimulationService {
    * @throws IllegalStateException if the simulation is neither waiting nor running
    */
   public Optional<Simulation> stop(UUID id) {
-    lock.lock();
-    try {
-      return simulations.find(id).map(this::stop);
-    } finally {
-      lock.unlock();
-    }
+    return execution.locked(() -> simulations.find(id).map(this::stop));
   }
 
   private Simulation stop(Simulation simulation) {
@@ -142,6 +137,7 @@ public final class SimulationService {
       case QUEUED -> {
         Simulation stopped = simulation.withStatus(SimulationStatus.STOPPED, clock.instant());
         simulations.update(stopped);
+        events.changed(stopped);
         yield stopped;
       }
       case RUNNING -> {
@@ -164,13 +160,9 @@ public final class SimulationService {
    * @throws IllegalArgumentException if the target is not above the number of completed runs
    */
   public Optional<Simulation> resume(UUID id, OptionalInt targetRuns) {
-    Optional<Simulation> queued;
-    lock.lock();
-    try {
-      queued = simulations.find(id).map(simulation -> requeue(simulation, targetRuns));
-    } finally {
-      lock.unlock();
-    }
+    Optional<Simulation> queued =
+        execution.locked(
+            () -> simulations.find(id).map(simulation -> requeue(simulation, targetRuns)));
     queued.ifPresent(simulation -> submit(simulation.id()));
     return queued;
   }
@@ -189,6 +181,7 @@ public final class SimulationService {
     }
     Simulation requeued = queued.withTargetRuns(target, clock.instant());
     simulations.update(requeued);
+    events.changed(requeued);
     return requeued;
   }
 
@@ -200,24 +193,27 @@ public final class SimulationService {
    * @throws IllegalStateException if the simulation is waiting or running; stop it first
    */
   public boolean delete(UUID id) {
-    lock.lock();
-    try {
-      Optional<Simulation> found = simulations.find(id);
-      if (found.isEmpty()) {
-        return false;
-      }
-      SimulationStatus status = found.get().status();
-      if (status.isActive()) {
-        throw new IllegalStateException(
-            "A simulation that is " + status + " cannot be removed; stop it first");
-      }
-      // The snapshot goes first: if removing it fails, the simulation is still there to try
-      // again, instead of leaving files in storage that nothing points to.
-      sessions.deleteSnapshot(storage.snapshotLocation(id));
-      return simulations.delete(id);
-    } finally {
-      lock.unlock();
+    return execution.locked(() -> remove(id));
+  }
+
+  private boolean remove(UUID id) {
+    Optional<Simulation> found = simulations.find(id);
+    if (found.isEmpty()) {
+      return false;
     }
+    SimulationStatus status = found.get().status();
+    if (status.isActive()) {
+      throw new IllegalStateException(
+          "A simulation that is " + status + " cannot be removed; stop it first");
+    }
+    // The snapshot goes first: if removing it fails, the simulation is still there to try
+    // again, instead of leaving files in storage that nothing points to.
+    sessions.deleteSnapshot(storage.snapshotLocation(id));
+    boolean removed = simulations.delete(id);
+    if (removed) {
+      events.removed(id);
+    }
+    return removed;
   }
 
   /**

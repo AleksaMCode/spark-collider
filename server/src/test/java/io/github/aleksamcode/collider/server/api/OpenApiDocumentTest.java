@@ -56,7 +56,8 @@ class OpenApiDocumentTest {
   @Test
   void valuesOfEveryPlainKindAreDescribed() throws JsonProcessingException {
     JsonNode schemas =
-        JSON.readTree(OpenApiDocument.complete(GENERATED, List.of(Shape.class), Map.of()))
+        JSON.readTree(
+                OpenApiDocument.complete(GENERATED, List.of(Shape.class), Map.of(), List.of()))
             .get("components")
             .get("schemas");
 
@@ -75,14 +76,17 @@ class OpenApiDocumentTest {
   @Test
   void unionThatCannotBeDescribedIsRefused() {
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> OpenApiDocument.complete(GENERATED, List.of(Group.class), Map.of()))
+        .isThrownBy(
+            () -> OpenApiDocument.complete(GENERATED, List.of(Group.class), Map.of(), List.of()))
         .withMessageContaining("fee")
         .withMessageContaining("java.math.BigDecimal");
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> OpenApiDocument.complete(GENERATED, List.of(NotRecords.class), Map.of()))
+        .isThrownBy(() ->
+            OpenApiDocument.complete(GENERATED, List.of(NotRecords.class), Map.of(), List.of()))
         .withMessageContaining("is not a record");
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> OpenApiDocument.complete(GENERATED, List.of(String.class), Map.of()))
+        .isThrownBy(
+            () -> OpenApiDocument.complete(GENERATED, List.of(String.class), Map.of(), List.of()))
         .withMessageContaining("does not say how its type is written");
   }
 
@@ -92,7 +96,8 @@ class OpenApiDocumentTest {
 
     JsonNode completed =
         JSON.readTree(
-            OpenApiDocument.complete(GENERATED, List.of(Shape.class), Map.of("Shape", example)));
+            OpenApiDocument.complete(
+                GENERATED, List.of(Shape.class), Map.of("Shape", example), List.of()));
 
     assertThat(completed.get("components").get("schemas").get("Shape").get("examples"))
         .containsExactly(example);
@@ -101,8 +106,8 @@ class OpenApiDocumentTest {
     // A request with another body is left alone.
     assertThat(body(shapes, "put").has("example")).isFalse();
     assertThatIllegalArgumentException()
-        .isThrownBy(
-            () -> OpenApiDocument.complete(GENERATED, List.of(), Map.of("Missing", example)))
+        .isThrownBy(() ->
+            OpenApiDocument.complete(GENERATED, List.of(), Map.of("Missing", example), List.of()))
         .withMessageContaining("Missing");
   }
 
@@ -113,8 +118,8 @@ class OpenApiDocumentTest {
   @Test
   void descriptionThatCannotBeReadIsRefused() {
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> OpenApiDocument.complete("not JSON", List.of(), Map.of()));
+        .isThrownBy(() -> OpenApiDocument.complete("not JSON", List.of(), Map.of(), List.of()));
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> OpenApiDocument.complete("[]", List.of(), Map.of()));
+        .isThrownBy(() -> OpenApiDocument.complete("[]", List.of(), Map.of(), List.of()));
   }
 }

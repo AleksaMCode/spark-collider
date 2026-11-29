@@ -60,9 +60,29 @@ class ApiDescriptionTest {
             "/api/simulations/{id}/resume",
             "/api/simulations/{id}/runs",
             "/api/simulations/{id}/runs/{run}",
-            "/api/simulations/{id}/snapshot");
+            "/api/simulations/{id}/snapshot",
+            EventRoutes.ONE,
+            EventRoutes.ALL);
     // Requests tried from the page go to the server the description came from.
     assertThat(description.has("servers")).isFalse();
+  }
+
+  @Test
+  void eventStreamsAreDescribedThoughTheyAreNotControllers() throws JsonProcessingException {
+    JsonNode paths = description().get("paths");
+
+    JsonNode all = paths.get(EventRoutes.ALL).get("get");
+    assertThat(all.get("summary").asText()).isEqualTo("Follow every simulation");
+    assertThat(all.get("responses").get("200").get("content").has("text/event-stream")).isTrue();
+    assertThat(all.has("parameters")).isFalse();
+    assertThat(all.get("responses").has("404")).isFalse();
+
+    JsonNode one = paths.get(EventRoutes.ONE).get("get");
+    assertThat(one.get("description").asText()).contains("'run'", "'simulation'", "'removed'");
+    assertThat(one.get("parameters")).hasSize(1);
+    assertThat(one.get("parameters").get(0).get("name").asText()).isEqualTo("id");
+    assertThat(one.get("responses").get("404").get("content").get("application/json").get("schema"))
+        .hasToString("{\"$ref\":\"#/components/schemas/ApiError\"}");
   }
 
   @Test

@@ -26,8 +26,8 @@ import java.util.Map;
  *       required unless its type allows {@code null}.
  * </ul>
  *
- * <p>It also adds examples, so that the page that shows the description offers a request that works
- * instead of one made of zeros.
+ * <p>It also adds the event streams, which are not written as controllers, and examples, so that
+ * the page that shows the description offers a request that works instead of one made of zeros.
  */
 final class OpenApiDocument {
 
@@ -35,6 +35,9 @@ final class OpenApiDocument {
 
   private static final String SCHEMAS = "#/components/schemas/";
   private static final String TYPE = "type";
+  private static final String DESCRIPTION = "description";
+  private static final String SCHEMA = "schema";
+  private static final String STRING = "string";
   private static final String PROPERTIES = "properties";
   private static final String FORMAT = "format";
   private static final String INTEGER = "integer";
@@ -48,11 +51,16 @@ final class OpenApiDocument {
    * @param unions the interfaces whose implementations are told apart by a type value in JSON
    * @param examples an example value for schemas, by the name of the schema. It is added to the
    *     schema, and to every request whose body is that schema, which is where the page looks.
+   * @param streams the event streams, which the generator does not see
    * @return the completed description, as JSON
    * @throws IllegalArgumentException if the description cannot be read, a union is not written in a
    *     way this can describe, or an example is for a schema that is not there
    */
-  static String complete(String generated, List<Class<?>> unions, Map<String, JsonNode> examples) {
+  static String complete(
+      String generated,
+      List<Class<?>> unions,
+      Map<String, JsonNode> examples,
+      List<EventStream> streams) {
     try {
       ObjectNode document = (ObjectNode) JSON.readTree(generated);
       // The generator adds an example address. Without it, the page that shows the description
@@ -62,9 +70,44 @@ final class OpenApiDocument {
       unions.forEach(union -> describeUnion(schemas, union));
       schemas.forEach(OpenApiDocument::requireValues);
       examples.forEach((name, example) -> addExample(document, schemas, name, example));
+      streams.forEach(stream -> describeStream(document, stream));
       return JSON.writerWithDefaultPrettyPrinter().writeValueAsString(document);
     } catch (JsonProcessingException | ClassCastException e) {
       throw new IllegalArgumentException("The generated OpenAPI description cannot be read", e);
+    }
+  }
+
+  /**
+   * An address that answers with a stream of server-sent events.
+   *
+   * @param path the address; a part written {@code {id}} is the id of a simulation
+   * @param summary what the stream is, in a few words
+   * @param description which events the stream carries
+   */
+  record EventStream(String path, String summary, String description) {}
+
+  /** Adds an event stream to the addresses of the description. */
+  private static void describeStream(ObjectNode document, EventStream stream) {
+    ObjectNode operation = document.withObject("/paths").putObject(stream.path()).putObject("get");
+    operation.putArray("tags");
+    operation.put("summary", stream.summary());
+    operation.put(DESCRIPTION, stream.description());
+    ObjectNode responses = operation.putObject("responses");
+    ObjectNode opened = responses.putObject("200");
+    opened.put(DESCRIPTION, "A stream of server-sent events, which stays open");
+    opened.putObject("content").putObject("text/event-stream").putObject(SCHEMA).put(TYPE, STRING);
+    if (stream.path().contains("{id}")) {
+      ObjectNode id = operation.putArray("parameters").addObject();
+      id.put("name", "id").put("in", "path").put("required", true);
+      id.put(DESCRIPTION, "the id of the simulation");
+      id.putObject(SCHEMA).put(TYPE, STRING).put(FORMAT, "uuid");
+      ObjectNode missing = responses.putObject("404");
+      missing.put(DESCRIPTION, "There is no such simulation");
+      missing
+          .putObject("content")
+          .putObject("application/json")
+          .putObject(SCHEMA)
+          .put("$ref", SCHEMAS + "ApiError");
     }
   }
 
@@ -103,7 +146,7 @@ final class OpenApiDocument {
     shape.put(TYPE, "object");
     ObjectNode properties = shape.putObject(PROPERTIES);
     ObjectNode type = properties.putObject(discriminator);
-    type.put(TYPE, "string");
+    type.put(TYPE, STRING);
     type.putArray("enum").add(subType.name());
     for (RecordComponent component : components) {
       properties.set(component.getName(), valueSchema(component));
@@ -123,7 +166,7 @@ final class OpenApiDocument {
     } else if (type == boolean.class) {
       schema.put(TYPE, "boolean");
     } else if (type == String.class) {
-      schema.put(TYPE, "string");
+      schema.put(TYPE, STRING);
     } else {
       throw new IllegalArgumentException(
           "Cannot describe "
@@ -147,7 +190,7 @@ final class OpenApiDocument {
     for (JsonNode path : document.path("paths")) {
       for (JsonNode operation : path) {
         for (JsonNode body : operation.path("requestBody").path("content")) {
-          if (reference.equals(body.path("schema").path("$ref").asText())) {
+          if (reference.equals(body.path(SCHEMA).path("$ref").asText())) {
             ((ObjectNode) body).set("example", example);
           }
         }

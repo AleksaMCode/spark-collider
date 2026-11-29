@@ -3,14 +3,12 @@ package io.github.aleksamcode.collider.server.simulation;
 import io.github.aleksamcode.collider.engine.RunSummary;
 import io.github.aleksamcode.collider.server.config.SimulationSettings;
 import io.github.aleksamcode.collider.server.config.StorageSettings;
-import java.time.Instant;
 import java.time.InstantSource;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,7 +16,7 @@ import org.slf4j.LoggerFactory;
  * Runs one simulation from the moment its turn comes until it finishes, is stopped or fails.
  *
  * <p>While a simulation is running, this is the only place that changes what is stored about it.
- * Its first and last status changes are made while holding the lock it shares with {@link
+ * Its first and last status changes are made while holding a lock that it lends to {@link
  * SimulationService}, so the two never act on a status the other is about to change.
  */
 final class SimulationExecution {
@@ -35,12 +33,10 @@ final class SimulationExecution {
   private final SimulationSettings settings;
   private final StorageSettings storage;
   private final InstantSource clock;
-  private final Lock lock;
+  private final SimulationEvents events;
+  private final Lock lock = new ReentrantLock();
 
-  /** The running simulations that were asked to stop after their current run. */
-  private final Set<UUID> stopRequests = ConcurrentHashMap.newKeySet();
-
-  private final AtomicBoolean shuttingDown = new AtomicBoolean();
+  private final PauseRequests pauses = new PauseRequests();
 
   SimulationExecution(
       SimulationRepository simulations,
@@ -50,7 +46,7 @@ final class SimulationExecution {
       SimulationSettings settings,
       StorageSettings storage,
       InstantSource clock,
-      Lock lock) {
+      SimulationEvents events) {
     this.simulations = simulations;
     this.summaries = summaries;
     this.snapshots = snapshots;
@@ -58,17 +54,30 @@ final class SimulationExecution {
     this.settings = settings;
     this.storage = storage;
     this.clock = clock;
-    this.lock = lock;
+    this.events = events;
+  }
+
+  /**
+   * Does something that reads the status of a simulation and acts on it, without the status
+   * changing in between.
+   */
+  <T> T locked(Supplier<T> action) {
+    lock.lock();
+    try {
+      return action.get();
+    } finally {
+      lock.unlock();
+    }
   }
 
   /** Asks a running simulation to stop once its current run has finished. */
   void requestStop(UUID id) {
-    stopRequests.add(id);
+    pauses.stop(id);
   }
 
   /** Makes every running simulation pause after its current run, to be continued later. */
   void shutDown() {
-    shuttingDown.set(true);
+    pauses.shutDown();
   }
 
   /**
@@ -80,7 +89,7 @@ final class SimulationExecution {
     try {
       for (Simulation abandoned : simulations.findByStatus(SimulationStatus.RUNNING)) {
         LOG.warn("Simulation {} was running when the server stopped", abandoned.id());
-        store(abandoned.withStatus(SimulationStatus.INTERRUPTED, now()));
+        store(abandoned.withStatus(SimulationStatus.INTERRUPTED, clock.instant()));
       }
     } finally {
       lock.unlock();
@@ -104,14 +113,14 @@ final class SimulationExecution {
     } catch (RuntimeException e) {
       abandon(id, e);
     } finally {
-      stopRequests.remove(id);
+      pauses.forgetStop(id);
     }
   }
 
   private Optional<Simulation> start(UUID id) {
     lock.lock();
     try {
-      if (shuttingDown.get()) {
+      if (pauses.isShuttingDown()) {
         return Optional.empty();
       }
       Optional<Simulation> running =
@@ -119,7 +128,7 @@ final class SimulationExecution {
               .find(id)
               .filter(simulation -> simulation.status() == SimulationStatus.QUEUED)
               .map(simulation -> simulation.withStatus(SimulationStatus.RUNNING, clock.instant()));
-      running.ifPresent(simulations::update);
+      running.ifPresent(this::store);
       return running;
     } finally {
       lock.unlock();
@@ -138,7 +147,8 @@ final class SimulationExecution {
       int savedRun = snapshot.isPresent() ? session.completedRuns() : NOT_SAVED;
       // A simulation continues from its snapshot, which may be older than the last run it
       // reported before it was interrupted. Those runs are done again, with the same results.
-      Simulation simulation = store(started.withCompletedRuns(session.completedRuns(), now()));
+      Simulation simulation =
+          store(started.withCompletedRuns(session.completedRuns(), clock.instant()));
       LOG.info(
           "Simulation {} runs from run {} to run {}",
           id,
@@ -148,7 +158,8 @@ final class SimulationExecution {
       while (simulation.completedRuns() < simulation.targetRuns() && !mustPause(id)) {
         RunSummary summary = session.runOnce();
         summaries.save(id, summary);
-        simulation = store(simulation.withCompletedRuns(summary.run(), now()));
+        events.runCompleted(id, summary);
+        simulation = store(simulation.withCompletedRuns(summary.run(), clock.instant()));
         if (summary.run() % settings.snapshotEveryRuns() == 0) {
           save(session, id);
           savedRun = summary.run();
@@ -163,14 +174,14 @@ final class SimulationExecution {
   }
 
   private boolean mustPause(UUID id) {
-    return shuttingDown.get() || stopRequests.contains(id);
+    return pauses.mustPause(id);
   }
 
   private void save(BeamSession session, UUID id) {
     String location = storage.snapshotLocation(id);
     session.save(location);
     int run = session.completedRuns();
-    snapshots.save(new SnapshotRecord(id, run, location, session.beamSize(), now()));
+    snapshots.save(new SnapshotRecord(id, run, location, session.beamSize(), clock.instant()));
     // The new snapshot replaced the earlier one in storage, so its record goes too.
     snapshots.deleteBefore(id, run);
   }
@@ -181,12 +192,12 @@ final class SimulationExecution {
       SimulationStatus end;
       if (simulation.completedRuns() >= simulation.targetRuns()) {
         end = SimulationStatus.FINISHED;
-      } else if (stopRequests.remove(simulation.id())) {
+      } else if (pauses.forgetStop(simulation.id())) {
         end = SimulationStatus.STOPPED;
       } else {
         end = SimulationStatus.INTERRUPTED;
       }
-      store(simulation.withStatus(end, now()));
+      store(simulation.withStatus(end, clock.instant()));
       LOG.info(
           "Simulation {} is {} after {} runs", simulation.id(), end, simulation.completedRuns());
     } finally {
@@ -204,13 +215,13 @@ final class SimulationExecution {
               .filter(simulation -> simulation.status() == SimulationStatus.RUNNING);
       if (running.isEmpty()) {
         LOG.error("Simulation {} failed after it had ended", id, failure);
-      } else if (shuttingDown.get()) {
+      } else if (pauses.isShuttingDown()) {
         // Shutting down cuts a run short; that is not the simulation's fault.
         LOG.warn("Simulation {} was interrupted by the server shutting down", id, failure);
-        store(running.get().withStatus(SimulationStatus.INTERRUPTED, now()));
+        store(running.get().withStatus(SimulationStatus.INTERRUPTED, clock.instant()));
       } else {
         LOG.error("Simulation {} failed", id, failure);
-        store(running.get().failed(describe(failure), now()));
+        store(running.get().failed(describe(failure), clock.instant()));
       }
     } finally {
       lock.unlock();
@@ -224,10 +235,7 @@ final class SimulationExecution {
 
   private Simulation store(Simulation simulation) {
     simulations.update(simulation);
+    events.changed(simulation);
     return simulation;
-  }
-
-  private Instant now() {
-    return clock.instant();
   }
 }

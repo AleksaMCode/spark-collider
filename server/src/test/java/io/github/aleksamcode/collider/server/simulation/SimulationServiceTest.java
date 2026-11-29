@@ -18,6 +18,7 @@ import io.github.aleksamcode.collider.server.simulation.SimulationSpec.SourceSpe
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
@@ -53,9 +54,10 @@ class SimulationServiceTest {
   /** A clock that moves on a second every time it is read. */
   private final InstantSource clock = () -> START.plusSeconds(seconds.getAndIncrement());
 
+  private final SimulationEvents events = new SimulationEvents();
   private final SimulationService service =
       new SimulationService(
-          store, store, store, sessions, SETTINGS, STORAGE, clock, handedOver::add);
+          store, store, store, sessions, SETTINGS, STORAGE, clock, events, handedOver::add);
 
   /** Runs everything handed to the workers so far, including what that hands over in turn. */
   private void runHandedOver() {
@@ -499,19 +501,107 @@ class SimulationServiceTest {
     assertThat(interrupted.completedRuns()).isEqualTo(1);
   }
 
+  /** Writes down what a listener is told, one line per event. */
+  private static SimulationListener recordingInto(List<String> told) {
+    return new SimulationListener() {
+      @Override
+      public void onChanged(Simulation simulation) {
+        told.add(simulation.status() + " " + simulation.completedRuns());
+      }
+
+      @Override
+      public void onRunCompleted(UUID simulationId, RunSummary summary) {
+        told.add("run " + summary.run());
+      }
+
+      @Override
+      public void onRemoved(UUID simulationId) {
+        told.add("removed");
+      }
+    };
+  }
+
+  @Test
+  void listenersAreToldEverythingInTheOrderItHappens() {
+    List<String> told = new ArrayList<>();
+    events.subscribe(recordingInto(told));
+
+    Simulation created = service.create(specWithRuns(2));
+    runHandedOver();
+    service.resume(created.id(), OptionalInt.of(3));
+    service.stop(created.id());
+    service.delete(created.id());
+
+    assertThat(told)
+        .containsExactly(
+            "QUEUED 0",
+            "RUNNING 0",
+            "RUNNING 0",
+            "run 1",
+            "RUNNING 1",
+            "run 2",
+            "RUNNING 2",
+            "FINISHED 2",
+            "QUEUED 2",
+            "STOPPED 2",
+            "removed");
+  }
+
+  @Test
+  void removingSimulationThatIsNotThereIsNotReported() {
+    List<String> told = new ArrayList<>();
+    events.subscribe(recordingInto(told));
+
+    service.delete(UUID.randomUUID());
+
+    assertThat(told).isEmpty();
+  }
+
+  @Test
+  void listenerThatFailsDisturbsNeitherTheSimulationNorOtherListeners() {
+    List<String> told = new ArrayList<>();
+    events.subscribe(
+        new SimulationListener() {
+          @Override
+          public void onChanged(Simulation simulation) {
+            throw new IllegalStateException("the listener is broken");
+          }
+
+          @Override
+          public void onRunCompleted(UUID simulationId, RunSummary summary) {
+            throw new IllegalStateException("the listener is broken");
+          }
+
+          @Override
+          public void onRemoved(UUID simulationId) {
+            throw new IllegalStateException("the listener is broken");
+          }
+        });
+    events.subscribe(recordingInto(told));
+
+    Simulation created = service.create(SPEC);
+    runHandedOver();
+    service.delete(created.id());
+
+    assertThat(told).contains("run 5", "FINISHED 5", "removed");
+    assertThat(service.find(created.id())).isEmpty();
+    assertThatNullPointerException().isThrownBy(() -> events.subscribe(null));
+  }
+
   @Test
   void everyPartMustBePresent() {
     assertThatNullPointerException()
         .isThrownBy(() ->
             new SimulationService(
-                null, store, store, sessions, SETTINGS, STORAGE, clock, handedOver::add));
+                null, store, store, sessions, SETTINGS, STORAGE, clock, events, handedOver::add));
     assertThatNullPointerException()
         .isThrownBy(() ->
             new SimulationService(
-                store, store, store, sessions, null, STORAGE, clock, handedOver::add));
+                store, store, store, sessions, null, STORAGE, clock, events, handedOver::add));
     assertThatNullPointerException()
         .isThrownBy(() ->
-            new SimulationService(store, store, store, sessions, SETTINGS, STORAGE, clock, null));
+            new SimulationService(
+                store, store, store, sessions, SETTINGS, STORAGE, clock, events, null));
   }
 
   private static SimulationSpec specWithRuns(int runs) {

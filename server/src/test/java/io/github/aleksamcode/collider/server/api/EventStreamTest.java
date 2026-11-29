@@ -1,0 +1,261 @@
+package io.github.aleksamcode.collider.server.api;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatNullPointerException;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.aleksamcode.collider.server.simulation.Simulation;
+import io.github.aleksamcode.collider.server.simulation.SimulationService;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+/**
+ * Listens to the event streams over HTTP, as a browser would, while simulations are created, run
+ * and removed behind them.
+ */
+// Every listener a test opens is closed after the test, together with the others.
+@SuppressWarnings("PMD.CloseResource")
+@Timeout(60)
+class EventStreamTest {
+
+  private static final String STATUS = "status";
+  private static final String FINISHED = "FINISHED";
+  private static final String COMPLETED_RUNS = "completedRuns";
+  private static final String ID = "id";
+  private static final ObjectMapper JSON = WebServer.jsonMapper();
+
+  private final ApiFixture api = new ApiFixture();
+  private final SimulationService service = api.service();
+  private final EventStreams streams = api.streams();
+  private final List<StreamListener> listeners = new ArrayList<>();
+  private final HttpClient client = HttpClient.newHttpClient();
+
+  @AfterEach
+  void stopServer() {
+    listeners.forEach(StreamListener::close);
+    api.close();
+    client.close();
+  }
+
+  /** Starts listening to a stream, and waits until the server has opened it. */
+  private StreamListener listen(String path) throws InterruptedException {
+    int openBefore = streams.open();
+    StreamListener listener = new StreamListener(client, URI.create(api.address() + path));
+    listeners.add(listener);
+    while (streams.open() == openBefore) {
+      Thread.sleep(10);
+    }
+    return listener;
+  }
+
+  private static String one(UUID id) {
+    return EventRoutes.ONE.replace("{id}", id.toString());
+  }
+
+  /** Reads events until one says a simulation has finished, and returns them all. */
+  private static List<StreamListener.Event> untilFinished(StreamListener listener)
+      throws InterruptedException, JsonProcessingException {
+    List<StreamListener.Event> events = new ArrayList<>();
+    while (true) {
+      StreamListener.Event event = listener.next();
+      events.add(event);
+      if (EventStreams.SIMULATION.equals(event.name())
+          && FINISHED.equals(data(event).get(STATUS).asText())) {
+        return events;
+      }
+    }
+  }
+
+  private static JsonNode data(StreamListener.Event event) throws JsonProcessingException {
+    return JSON.readTree(event.data());
+  }
+
+  @Test
+  void streamAboutSimulationStartsWithTheSimulationAsItIs()
+      throws InterruptedException, JsonProcessingException {
+    Simulation created = service.create(ApiFixture.SPEC);
+
+    StreamListener.Event first = listen(one(created.id())).next();
+
+    assertThat(first.name()).isEqualTo(EventStreams.SIMULATION);
+    assertThat(data(first).get(ID).asText()).isEqualTo(created.id().toString());
+    assertThat(data(first).get(STATUS).asText()).isEqualTo("QUEUED");
+    assertThat(data(first).get("spec").get("beamSize").asInt()).isEqualTo(200);
+  }
+
+  @Test
+  void runsAndChangesOfSimulationArriveInTheOrderTheyHappened()
+      throws InterruptedException, JsonProcessingException {
+    StreamListener listener = listen(one(service.create(ApiFixture.SPEC).id()));
+    List<StreamListener.Event> events = new ArrayList<>(List.of(listener.next()));
+
+    api.runHandedOver();
+
+    events.addAll(untilFinished(listener));
+    List<Integer> runs = new ArrayList<>();
+    List<String> statuses = new ArrayList<>();
+    List<Integer> progress = new ArrayList<>();
+    for (StreamListener.Event event : events) {
+      if (EventStreams.RUN.equals(event.name())) {
+        runs.add(data(event).get("run").asInt());
+        assertThat(data(event).get("particleCount").asLong()).isEqualTo(200);
+        assertThat(data(event).has("sample")).isFalse();
+      } else {
+        statuses.add(data(event).get(STATUS).asText());
+        progress.add(data(event).get(COMPLETED_RUNS).asInt());
+      }
+    }
+    assertThat(runs).containsExactly(1, 2, 3, 4, 5);
+    assertThat(statuses).startsWith("QUEUED", "RUNNING").endsWith("RUNNING", FINISHED);
+    assertThat(progress).isSorted().endsWith(ApiFixture.RUNS, ApiFixture.RUNS);
+    // Every run is followed by the progress it brought.
+    for (int i = 0; i < events.size() - 1; i++) {
+      if (EventStreams.RUN.equals(events.get(i).name())) {
+        assertThat(events.get(i + 1).name()).isEqualTo(EventStreams.SIMULATION);
+        assertThat(data(events.get(i + 1)).get(COMPLETED_RUNS))
+            .isEqualTo(data(events.get(i)).get("run"));
+      }
+    }
+  }
+
+  @Test
+  void streamAboutSimulationSaysNothingOfOtherSimulations()
+      throws InterruptedException, JsonProcessingException {
+    String followed = service.create(ApiFixture.SPEC).id().toString();
+    StreamListener listener = listen(one(UUID.fromString(followed)));
+    service.create(ApiFixture.SPEC);
+
+    api.runHandedOver();
+
+    assertThat(untilFinished(listener))
+        .filteredOn(event -> EventStreams.SIMULATION.equals(event.name()))
+        .allSatisfy(event -> assertThat(data(event).get(ID).asText()).isEqualTo(followed));
+  }
+
+  @Test
+  void streamAboutAllCarriesEverySimulationButNoRuns()
+      throws InterruptedException, JsonProcessingException {
+    StreamListener listener = listen(EventRoutes.ALL);
+
+    createTwoAndRunThem();
+
+    List<StreamListener.Event> events = new ArrayList<>(untilFinished(listener));
+    events.addAll(untilFinished(listener));
+    assertThat(events).extracting(StreamListener.Event::name).containsOnly(EventStreams.SIMULATION);
+    assertThat(data(events.getFirst()).get(STATUS).asText()).isEqualTo("QUEUED");
+    List<String> finished = new ArrayList<>();
+    for (StreamListener.Event event : events) {
+      if (FINISHED.equals(data(event).get(STATUS).asText())) {
+        finished.add(data(event).get(ID).asText());
+      }
+    }
+    assertThat(finished)
+        .containsExactlyInAnyOrderElementsOf(
+            service.findAll().stream().map(simulation -> simulation.id().toString()).toList())
+        .hasSize(2);
+  }
+
+  private void createTwoAndRunThem() {
+    service.create(ApiFixture.SPEC);
+    service.create(ApiFixture.SPEC);
+    api.runHandedOver();
+  }
+
+  @Test
+  void removingSimulationIsAnnouncedAndEndsItsStream()
+      throws InterruptedException, JsonProcessingException {
+    Simulation created = service.create(ApiFixture.SPEC);
+    api.runHandedOver();
+    StreamListener one = listen(one(created.id()));
+    assertThat(one.next().name()).isEqualTo(EventStreams.SIMULATION);
+    StreamListener all = listen(EventRoutes.ALL);
+
+    service.delete(created.id());
+
+    assertThat(List.of(all.next(), one.next()))
+        .allSatisfy(event -> {
+          assertThat(event.name()).isEqualTo(EventStreams.REMOVED);
+          assertThat(data(event).get(ID).asText()).isEqualTo(created.id().toString());
+        });
+    assertThat(one.awaitEnd()).isTrue();
+    // The stream about all simulations stays open.
+    assertThat(streams.open()).isEqualTo(1);
+  }
+
+  @Test
+  void quietStreamIsKeptOpenByCommentLines() throws InterruptedException {
+    StreamListener listener = listen(EventRoutes.ALL);
+
+    assertThat(listener.awaitComments(3)).isTrue();
+    assertThat(streams.open()).isEqualTo(1);
+  }
+
+  @Test
+  void streamOfBrowserThatLeftIsForgotten() throws InterruptedException {
+    StreamListener listener = listen(EventRoutes.ALL);
+    assertThat(streams.open()).isEqualTo(1);
+
+    listener.close();
+
+    // Noticed at the latest when the next comment line cannot be written.
+    while (streams.open() > 0) {
+      Thread.sleep(20);
+    }
+    assertThat(streams.open()).isZero();
+  }
+
+  @Test
+  void streamAboutUnknownSimulationIsRefusedWithAnOrdinaryError()
+      throws IOException, InterruptedException {
+    HttpResponse<String> unknown = get(one(UUID.randomUUID()));
+    HttpResponse<String> malformed = get("/api/simulations/not-an-id/events");
+
+    assertThat(unknown.statusCode()).as(unknown.body()).isEqualTo(404);
+    assertThat(JSON.readTree(unknown.body()).get(STATUS).asInt()).isEqualTo(404);
+    assertThat(malformed.statusCode()).as(malformed.body()).isEqualTo(400);
+    assertThat(streams.open()).isZero();
+  }
+
+  private HttpResponse<String> get(String path) throws IOException, InterruptedException {
+    return client.send(
+        HttpRequest.newBuilder(URI.create(api.address() + path)).build(),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
+  @Test
+  void closingTheStreamsEndsThem() throws InterruptedException {
+    StreamListener listener = listen(EventRoutes.ALL);
+
+    streams.close();
+
+    assertThat(listener.awaitEnd()).isTrue();
+    assertThat(streams.open()).isZero();
+    // News that arrives afterwards is dropped quietly.
+    assertThat(service.create(ApiFixture.SPEC).completedRuns()).isZero();
+  }
+
+  @Test
+  void partsMustBePresentAndTheHeartbeatPositive() {
+    assertThatNullPointerException()
+        .isThrownBy(() -> new EventStreams(null, Duration.ofSeconds(1)));
+    assertThatNullPointerException().isThrownBy(() -> new EventStreams(service, null));
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> new EventStreams(service, Duration.ZERO))
+        .withMessageContaining("heartbeat");
+    assertThatNullPointerException().isThrownBy(() -> new EventRoutes(null, streams));
+    assertThatNullPointerException().isThrownBy(() -> new EventRoutes(service, null));
+  }
+}
