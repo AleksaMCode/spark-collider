@@ -194,12 +194,12 @@ The server is the Spark driver. It keeps one Spark session open and runs simulat
 | `FINISHED` | Ran all the runs it was asked for. |
 | `STOPPED` | Stopped on request. |
 | `INTERRUPTED` | Was running when the server stopped. |
-| `FAILED` | Ended by an error, which is stored with it. |
+| `FAILED` | Ended by an error, which is stored with it. It can be tried again from its last snapshot. |
 
 - **Queue.** The queue is the set of simulations stored as `QUEUED`, so it survives a restart. One simulation runs at a time unless `SIMULATION_MAX_CONCURRENT` says otherwise.
 - **Snapshots.** The beam is saved after every 10 runs (`SIMULATION_SNAPSHOT_EVERY_RUNS`), and whenever a simulation stops or finishes. Each simulation has one snapshot location, and a new snapshot replaces the previous one.
 - **Stopping.** A running simulation finishes its current run and saves a snapshot before it stops, so it can always be continued.
-- **Continuing.** A simulation that finished, was stopped or was interrupted can be continued from its snapshot, optionally with a higher number of runs. The continued simulation gives the same results as one that was never interrupted.
+- **Continuing.** A simulation that finished, was stopped, was interrupted or failed can be continued from its snapshot, optionally with a higher number of runs. The continued simulation gives the same results as one that was never interrupted.
 - **Restarting the server.** Simulations that were running become `INTERRUPTED` and wait to be continued by hand. If the last snapshot is older than the last stored run, the runs after it are done again, with the same results.
 - **Removing.** Removing a simulation also removes its run summaries and its snapshot. A simulation that is waiting or running has to be stopped first.
 
