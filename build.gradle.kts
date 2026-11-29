@@ -1,0 +1,210 @@
+import com.diffplug.gradle.spotless.SpotlessExtension
+import com.github.spotbugs.snom.Confidence
+import com.github.spotbugs.snom.Effort
+import com.github.spotbugs.snom.SpotBugsExtension
+import com.github.spotbugs.snom.SpotBugsTask
+import net.ltgt.gradle.errorprone.errorprone
+
+plugins {
+    alias(libs.plugins.spotless) apply false
+    alias(libs.plugins.spotbugs) apply false
+    alias(libs.plugins.errorprone) apply false
+}
+
+allprojects {
+    group = "io.github.aleksamcode.collider"
+    version = "0.1.0-SNAPSHOT"
+}
+
+// The Java version lives in .java-version, which CI and version managers read too.
+val javaVersion = file(".java-version").readText().trim()
+
+subprojects {
+    plugins.withId("java") {
+        configure<JavaPluginExtension> {
+            toolchain {
+                languageVersion = JavaLanguageVersion.of(javaVersion)
+            }
+        }
+    }
+
+    // Every Java module is formatted with google-java-format. "spotlessCheck" runs as part of
+    // "check", so a build fails on unformatted code; "spotlessApply" fixes it.
+    plugins.withId("java") {
+        apply(plugin = "com.diffplug.spotless")
+        configure<SpotlessExtension> {
+            java {
+                target("src/**/*.java")
+                googleJavaFormat(libs.versions.googleJavaFormat.get())
+                removeUnusedImports()
+            }
+        }
+    }
+
+    // Every Java module is linted with Checkstyle, using the Google style rules that ship inside
+    // the Checkstyle jar, minus the exceptions in config/checkstyle/suppressions.xml. Any warning
+    // fails the build.
+    plugins.withId("java") {
+        apply(plugin = "checkstyle")
+        configure<CheckstyleExtension> {
+            toolVersion = libs.versions.checkstyle.get()
+            val checkstyleJar =
+                configurations.named("checkstyle").map { files ->
+                    files.first { it.name.startsWith("checkstyle-") }
+                }
+            config = resources.text.fromArchiveEntry(checkstyleJar, "google_checks.xml")
+            configProperties =
+                mapOf(
+                    "org.checkstyle.google.suppressionfilter.config" to
+                        rootProject.file("config/checkstyle/suppressions.xml").path
+                )
+            maxWarnings = 0
+        }
+    }
+
+    // Every Java module is also checked with PMD, which looks for likely bugs and bad practice.
+    // The rules are in config/pmd/ruleset.xml. Any violation fails the build.
+    plugins.withId("java") {
+        apply(plugin = "pmd")
+        configure<PmdExtension> {
+            toolVersion = libs.versions.pmd.get()
+            ruleSets = emptyList()
+            ruleSetFiles = files(rootProject.file("config/pmd/ruleset.xml"))
+            isConsoleOutput = true
+        }
+    }
+
+    // Every Java module is also analysed with SpotBugs, which inspects the compiled classes for
+    // bug patterns. Any finding fails the build, apart from the exceptions in
+    // config/spotbugs/exclude.xml. Reports are in build/reports/spotbugs.
+    plugins.withId("java") {
+        apply(plugin = "com.github.spotbugs")
+        configure<SpotBugsExtension> {
+            toolVersion = libs.versions.spotbugs.get()
+            effort = Effort.MAX
+            reportLevel = Confidence.MEDIUM
+            excludeFilter = rootProject.file("config/spotbugs/exclude.xml")
+        }
+        tasks.withType<SpotBugsTask>().configureEach {
+            reports.create("html") { required = true }
+            reports.create("xml") { required = true }
+        }
+    }
+
+    // Every Java module is compiled with Error Prone, which adds bug checks to the compiler
+    // itself. Compiler and Error Prone warnings are treated as errors.
+    //
+    // NullAway is an Error Prone check for null safety: in our packages nothing may be null
+    // unless it is marked @Nullable. Tests are exempt, because they pass null on purpose to
+    // check that it is rejected.
+    plugins.withId("java") {
+        apply(plugin = "net.ltgt.errorprone")
+        dependencies {
+            add("errorprone", libs.errorprone.core)
+            add("errorprone", libs.nullaway)
+        }
+        tasks.withType<JavaCompile>().configureEach {
+            options.compilerArgs.add("-Werror")
+            options.errorprone {
+                option("NullAway:AnnotatedPackages", "io.github.aleksamcode.collider")
+                if (name.contains("Test")) {
+                    disable("NullAway")
+                } else {
+                    error("NullAway")
+                }
+            }
+        }
+    }
+
+    // Tests run on the JUnit Platform. Architecture rules (tests tagged "architecture") are kept
+    // out of "test" and run in their own task, "architectureTest", which is part of "check".
+    plugins.withId("java") {
+        tasks.withType<Test>().configureEach {
+            testLogging {
+                events("failed", "skipped")
+                showStandardStreams = false
+            }
+        }
+        tasks.named<Test>("test") {
+            useJUnitPlatform { excludeTags("architecture") }
+        }
+        val testSourceSet = extensions.getByType<SourceSetContainer>()["test"]
+        val architectureTest =
+            tasks.register<Test>("architectureTest") {
+                description = "Checks the architecture rules (tests tagged \"architecture\")."
+                group = "verification"
+                testClassesDirs = testSourceSet.output.classesDirs
+                classpath = testSourceSet.runtimeClasspath
+                useJUnitPlatform { includeTags("architecture") }
+                // A module without architecture rules is fine.
+                failOnNoDiscoveredTests = false
+            }
+        tasks.named("check") { dependsOn(architectureTest) }
+    }
+
+    // The exact version of every dependency, including transitive ones, is pinned in each
+    // module's gradle.lockfile. That keeps builds reproducible and is what the dependency
+    // vulnerability scan reads. After changing a dependency, run "make lock" to update the files.
+    plugins.withId("java") {
+        val lockedConfigurations =
+            listOf(
+                "compileClasspath",
+                "runtimeClasspath",
+                "testCompileClasspath",
+                "testRuntimeClasspath",
+                "annotationProcessor",
+                "testAnnotationProcessor",
+            )
+        configurations
+            .matching { it.name in lockedConfigurations }
+            .configureEach { resolutionStrategy.activateDependencyLocking() }
+        dependencyLocking { lockMode = LockMode.STRICT }
+
+        tasks.register("lockDependencies") {
+            description = "Resolves the locked configurations; run with --write-locks."
+            group = "build setup"
+            notCompatibleWithConfigurationCache("Resolves configurations at execution time")
+            doFirst {
+                require(gradle.startParameter.isWriteDependencyLocks) {
+                    "Run this task with --write-locks (or use \"make lock\")."
+                }
+            }
+            doLast {
+                lockedConfigurations.forEach { configurations.getByName(it).resolve() }
+            }
+        }
+    }
+
+    // Test coverage is measured with JaCoCo while "test" runs. "jacocoTestReport" then writes an
+    // HTML report to read locally and an XML report for Codecov, in build/reports/jacoco/test.
+    plugins.withId("java") {
+        apply(plugin = "jacoco")
+        configure<JacocoPluginExtension> { toolVersion = libs.versions.jacoco.get() }
+        tasks.named<JacocoReport>("jacocoTestReport") {
+            dependsOn(tasks.named("test"))
+            reports {
+                xml.required = true
+                html.required = true
+            }
+        }
+        // Minimum coverage per module: 90% of lines and 85% of branches. The task is not part
+        // of "check" yet, so nothing enforces it until it is run explicitly.
+        tasks.named<JacocoCoverageVerification>("jacocoTestCoverageVerification") {
+            dependsOn(tasks.named("test"))
+            violationRules {
+                rule {
+                    limit {
+                        counter = "LINE"
+                        value = "COVEREDRATIO"
+                        minimum = "0.90".toBigDecimal()
+                    }
+                    limit {
+                        counter = "BRANCH"
+                        value = "COVEREDRATIO"
+                        minimum = "0.85".toBigDecimal()
+                    }
+                }
+            }
+        }
+    }
+}

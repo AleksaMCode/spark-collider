@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!DOCTYPE suppressions PUBLIC
+    "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN"
+    "https://checkstyle.org/dtds/suppressions_1_2.dtd">
+
+<!-- Exceptions to the Google style rules. -->
+<suppressions>
+  <!-- Types must have Javadoc, but not every method: accessors, builder setters and record
+       constructors would only repeat their own names. -->
+  <suppress checks="MissingJavadocMethod" files=".*"/>
+</suppressions>

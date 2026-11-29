@@ -1,0 +1,53 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Run all tests
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version-file: .java-version
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # Runs the tests of every module; new modules are picked up automatically.
+      # Architecture rules run in the Code quality workflow instead.
+      # Coverage is recorded during the same run and written as a JaCoCo XML report.
+      - name: Run tests with coverage
+        run: ./gradlew test jacocoTestReport
+
+      # Fails if a module is below 90% line or 85% branch coverage. Uncomment to enforce.
+      # - name: Check coverage threshold
+      #   run: ./gradlew jacocoTestCoverageVerification
+
+      # Needs the CODECOV_TOKEN repository secret.
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: "**/build/reports/jacoco/test/jacocoTestReport.xml"
+          disable_search: true
+          fail_ci_if_error: true
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: "**/build/reports/tests/"

@@ -1,0 +1,31 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # New vulnerabilities are published without the code changing, so also scan every Monday.
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependencies:
+    name: Dependency vulnerabilities
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      # Checks every dependency in the gradle.lockfile files against the OSV database and fails
+      # on any known vulnerability. Run locally with "make audit".
+      # The version comes from .osv-scanner-version, which "make audit" reads too.
+      - name: Run OSV-Scanner
+        run: |
+          version="$(cat .osv-scanner-version)"
+          docker run --rm -v "$PWD:/src" "ghcr.io/google/osv-scanner:$version" scan source --recursive /src
