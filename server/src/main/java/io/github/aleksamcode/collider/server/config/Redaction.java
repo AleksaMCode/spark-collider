@@ -6,6 +6,7 @@ final class Redaction {
   private static final String MASK = "****";
   private static final String AUTHORITY_START = "//";
   private static final char USER_END = '@';
+  private static final char PARAMETERS_START = '?';
 
   private Redaction() {}
 
@@ -16,34 +17,42 @@ final class Redaction {
    * be a secret; what remains still says which server and which database are meant.
    *
    * <p>The user is only cut out where it is plain which part of the address it is: {@code
-   * //user:secret@host/...}, with a single at sign, in front of the first slash. An address with an
-   * at sign anywhere else cannot be told apart from one whose password contains an at sign or a
-   * slash, so nothing of it is shown beyond its scheme. Showing too little is the safe mistake.
+   * //user:secret@host/...}, with a single at sign, in front of the first slash and the first
+   * question mark. An address with an at sign anywhere else cannot be told apart from one whose
+   * password contains an at sign, a slash or a question mark, so nothing of it is shown beyond its
+   * scheme. Showing too little is the safe mistake.
+   *
+   * <p>Where the at signs are is looked at in the whole address, before anything is left out of it.
+   * Otherwise a question mark in a password would pass for the start of the parameters, and what
+   * stands in front of it, the user and the first part of the password, would be shown.
    */
   static String url(String url) {
-    int parameters = url.indexOf('?');
+    int parameters = url.indexOf(PARAMETERS_START);
     String address = parameters < 0 ? url : url.substring(0, parameters);
-    String shown = withoutUser(address);
-    return parameters < 0 ? shown : shown + "?" + MASK;
-  }
-
-  private static String withoutUser(String address) {
-    int lastAt = address.lastIndexOf(USER_END);
-    if (lastAt < 0) {
-      return address;
-    }
     int authority = address.indexOf(AUTHORITY_START);
+    int lastAt = url.lastIndexOf(USER_END);
+    if (lastAt < 0) {
+      return withoutParameters(address, parameters);
+    }
     if (authority < 0) {
       // Not of the form scheme://host, so there is no telling where a user would be.
       return MASK;
     }
     int hostStart = authority + AUTHORITY_START.length();
-    int firstAt = address.indexOf(USER_END, hostStart);
+    int firstAt = url.indexOf(USER_END, hostStart);
     int firstSlash = address.indexOf('/', hostStart);
-    boolean plain = firstAt == lastAt && (firstSlash < 0 || firstAt < firstSlash);
+    boolean plain =
+        firstAt == lastAt
+            && (parameters < 0 || firstAt < parameters)
+            && (firstSlash < 0 || firstAt < firstSlash);
     if (plain) {
-      return address.substring(0, hostStart) + MASK + address.substring(firstAt);
+      String shown = address.substring(0, hostStart) + MASK + address.substring(firstAt);
+      return withoutParameters(shown, parameters);
     }
-    return address.substring(0, hostStart) + MASK;
+    return withoutParameters(address.substring(0, hostStart) + MASK, parameters);
+  }
+
+  private static String withoutParameters(String shown, int parameters) {
+    return parameters < 0 ? shown : shown + PARAMETERS_START + MASK;
   }
 }

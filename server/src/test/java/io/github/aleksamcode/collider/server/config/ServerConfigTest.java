@@ -199,6 +199,12 @@ class ServerConfigTest {
     "jdbc:postgresql://host/data@base, jdbc:postgresql://****",
     // No scheme://host form at all.
     "jdbc:oracle:thin:user/database-password@db:1521/collider, ****",
+    // An at sign after a question mark: a password with a question mark in it looks the same.
+    "jdbc:postgresql://user:database-password?rest@db/collider, jdbc:postgresql://****?****",
+    "jdbc:postgresql://u:database-password?a/b@db/c?ssl=true, jdbc:postgresql://****?****",
+    "jdbc:postgresql://db/collider?user=ops@example.com&ssl=true, jdbc:postgresql://****?****",
+    "jdbc:oracle:thin:user/database-password?rest@db:1521/collider, ****",
+    "user:database-password?next=//rest@db/collider, ****",
     // Parameters are left out as before, whatever the rest looks like.
     "jdbc:postgresql://a@b:database-password@db/collider?ssl=true, jdbc:postgresql://****?****",
     "jdbc:postgresql://u:database-password@db/c?ssl=true, jdbc:postgresql://****@db/c?****"
@@ -207,7 +213,10 @@ class ServerConfigTest {
     DatabaseSettings settings = new DatabaseSettings(url, DB_USER, "unused");
 
     assertThat(settings.urlWithoutSecrets()).isEqualTo(shown);
-    assertThat(settings.toString()).doesNotContain("password@").doesNotContain(SECRET);
+    assertThat(settings.toString())
+        .doesNotContain("database-password")
+        .doesNotContain("password@")
+        .doesNotContain(SECRET);
     // The URL that is connected to is the one that was given.
     assertThat(settings.url()).isEqualTo(url);
   }
