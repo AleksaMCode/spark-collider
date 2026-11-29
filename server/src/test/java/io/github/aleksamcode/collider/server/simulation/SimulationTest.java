@@ -121,7 +121,7 @@ class SimulationTest {
     assertThat(successors(SimulationStatus.FINISHED)).containsExactly(SimulationStatus.QUEUED);
     assertThat(successors(SimulationStatus.STOPPED)).containsExactly(SimulationStatus.QUEUED);
     assertThat(successors(SimulationStatus.INTERRUPTED)).containsExactly(SimulationStatus.QUEUED);
-    assertThat(successors(SimulationStatus.FAILED)).isEmpty();
+    assertThat(successors(SimulationStatus.FAILED)).containsExactly(SimulationStatus.QUEUED);
   }
 
   @Test

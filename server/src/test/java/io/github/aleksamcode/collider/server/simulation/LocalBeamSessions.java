@@ -30,6 +30,7 @@ public final class LocalBeamSessions implements BeamSessions {
   private boolean closingFails;
   private boolean deletingFails;
   private Runnable beforeDelete = () -> {};
+  private IntConsumer beforeSave = _ -> {};
   private int opened;
   private int closed;
 
@@ -45,6 +46,11 @@ public final class LocalBeamSessions implements BeamSessions {
   /** Makes removing a snapshot fail, as when the storage cannot be reached. */
   public void makeDeletingFail() {
     this.deletingFails = true;
+  }
+
+  /** Sets what happens just before a snapshot is saved; it is given the runs completed. */
+  void beforeSave(IntConsumer action) {
+    this.beforeSave = action;
   }
 
   /** Sets what happens while a snapshot is being removed, before it is gone. */
@@ -131,6 +137,7 @@ public final class LocalBeamSessions implements BeamSessions {
 
     @Override
     public void save(String location) {
+      beforeSave.accept(runner.completedRuns());
       saved.put(location, new Saved(runner.snapshot(), runner.completedRuns()));
       savedRuns.add(runner.completedRuns());
     }

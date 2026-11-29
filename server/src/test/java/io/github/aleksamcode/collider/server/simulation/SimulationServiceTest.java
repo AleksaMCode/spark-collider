@@ -16,6 +16,7 @@ import io.github.aleksamcode.collider.server.simulation.SimulationSpec.DecaySpec
 import io.github.aleksamcode.collider.server.simulation.SimulationSpec.ScalingSpec;
 import io.github.aleksamcode.collider.server.simulation.SimulationSpec.SelectionKind;
 import io.github.aleksamcode.collider.server.simulation.SimulationSpec.SourceSpec;
+import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -344,9 +345,78 @@ class SimulationServiceTest {
     assertThat(failed.completedRuns()).isEqualTo(2);
     assertThat(service.summaries(created.id())).isEqualTo(uninterrupted(2));
     assertThat(sessions.closed()).isEqualTo(1);
-    assertThatIllegalStateException()
-        .isThrownBy(() -> service.resume(created.id(), OptionalInt.empty()))
-        .withMessageContaining("FAILED");
+  }
+
+  @Test
+  void failedSimulationCanBeTriedAgainFromItsLastSnapshot() {
+    Simulation created = service.create(SPEC);
+    sessions.beforeRun(run -> {
+      if (run == 4) {
+        throw new IllegalStateException("the cluster went away");
+      }
+    });
+    runHandedOver();
+    assertThat(stored(created.id()).status()).isEqualTo(SimulationStatus.FAILED);
+    // The cluster is back.
+    sessions.beforeRun(_ -> {});
+
+    Optional<Simulation> resumed = service.resume(created.id(), OptionalInt.empty());
+
+    assertThat(resumed).map(Simulation::status).contains(SimulationStatus.QUEUED);
+    assertThat(resumed).map(Simulation::error).contains(Optional.empty());
+    runHandedOver();
+    Simulation finished = stored(created.id());
+    assertThat(finished.status()).isEqualTo(SimulationStatus.FINISHED);
+    assertThat(finished.error()).isEmpty();
+    assertThat(service.summaries(created.id())).isEqualTo(uninterrupted(RUNS));
+  }
+
+  @Test
+  void failureToSaveTheLastSnapshotDoesNotEndTheSimulationForGood() {
+    Simulation created = service.create(SPEC);
+    sessions.beforeSave(completed -> {
+      if (completed == RUNS) {
+        throw new UncheckedIOException(new IOException("the storage cannot be reached"));
+      }
+    });
+    runHandedOver();
+    // Every run was done and stored, but the simulation could not be saved after the last one.
+    Simulation failed = stored(created.id());
+    assertThat(failed.status()).isEqualTo(SimulationStatus.FAILED);
+    assertThat(failed.completedRuns()).isEqualTo(RUNS);
+    assertThat(service.latestSnapshot(created.id())).map(SnapshotRecord::run).contains(4);
+    // The storage is back.
+    sessions.beforeSave(_ -> {});
+
+    service.resume(created.id(), OptionalInt.empty());
+    runHandedOver();
+
+    // Run 5 was done again from the snapshot of run 4, and saved this time.
+    assertThat(stored(created.id()).status()).isEqualTo(SimulationStatus.FINISHED);
+    assertThat(service.summaries(created.id())).isEqualTo(uninterrupted(RUNS));
+    assertThat(sessions.savedRuns()).containsExactly(2, 4, 5);
+    assertThat(service.latestSnapshot(created.id())).map(SnapshotRecord::run).contains(RUNS);
+  }
+
+  @Test
+  void failureToSaveSnapshotDuringTheRunsCanBeRecoveredFromToo() {
+    Simulation created = service.create(SPEC);
+    sessions.beforeSave(completed -> {
+      if (completed == 4) {
+        throw new UncheckedIOException(new IOException("the storage cannot be reached"));
+      }
+    });
+    runHandedOver();
+    assertThat(stored(created.id()).status()).isEqualTo(SimulationStatus.FAILED);
+    assertThat(service.latestSnapshot(created.id())).map(SnapshotRecord::run).contains(2);
+    sessions.beforeSave(_ -> {});
+
+    service.resume(created.id(), OptionalInt.empty());
+    runHandedOver();
+
+    assertThat(stored(created.id()).status()).isEqualTo(SimulationStatus.FINISHED);
+    assertThat(service.summaries(created.id())).isEqualTo(uninterrupted(RUNS));
+    assertThat(sessions.savedRuns()).containsExactly(2, 4, 5);
   }
 
   @Test

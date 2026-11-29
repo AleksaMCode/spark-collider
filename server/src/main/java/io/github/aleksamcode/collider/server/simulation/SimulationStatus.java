@@ -12,15 +12,16 @@ public enum SimulationStatus {
   FINISHED,
   /** Stopped by the user before it finished. */
   STOPPED,
-  /** Ended by an error. */
+  /** Ended by an error. It can be tried again from its last snapshot. */
   FAILED,
   /** Was running when the server stopped. */
   INTERRUPTED;
 
   /**
    * Whether a simulation in this status may move to the given one. A simulation is queued again
-   * when it is continued, which is possible once it is no longer waiting or running, unless it
-   * failed.
+   * when it is continued, which is possible once it is no longer waiting or running. That includes
+   * one that failed: what made it fail, such as storage that could not be reached, may have passed,
+   * and everything up to its last snapshot is still good.
    */
   public boolean canBecome(SimulationStatus next) {
     return next != this && successors().contains(next);
@@ -30,8 +31,7 @@ public enum SimulationStatus {
     return switch (this) {
       case QUEUED -> Set.of(RUNNING, STOPPED);
       case RUNNING -> Set.of(FINISHED, STOPPED, FAILED, INTERRUPTED);
-      case FINISHED, STOPPED, INTERRUPTED -> Set.of(QUEUED);
-      case FAILED -> Set.of();
+      case FINISHED, STOPPED, FAILED, INTERRUPTED -> Set.of(QUEUED);
     };
   }
 

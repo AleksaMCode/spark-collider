@@ -155,15 +155,14 @@ public final class SimulationService {
    * Puts a simulation that has ended back in the queue, to continue from its last snapshot.
    *
    * <p>A simulation that finished or was stopped has a snapshot of its last run, so it needs a
-   * target above the runs it completed to have anything left to do. One that was interrupted may
-   * have been cut off after its last run was stored but before it was marked as finished, and its
-   * snapshot may be older than that run. It can therefore be continued with the target it has:
-   * whatever runs lie after its snapshot are done again, and then it finishes.
+   * target above the runs it completed to have anything left to do. One that was interrupted or
+   * failed was cut short: possibly after its last run was stored but before it was marked as
+   * finished, and with a snapshot older than that run. It can therefore be continued with the
+   * target it has: whatever runs lie after its snapshot are done again, and then it finishes.
    *
    * @param targetRuns the run to stop at from now on; empty to keep the current target
    * @return the simulation, or empty if there is none with this id
-   * @throws IllegalStateException if the simulation is waiting or running, failed, or is being
-   *     removed
+   * @throws IllegalStateException if the simulation is waiting or running, or is being removed
    * @throws IllegalArgumentException if the target leaves nothing to do, or is below the number of
    *     completed runs
    */
@@ -184,8 +183,11 @@ public final class SimulationService {
     Simulation queued = simulation.withStatus(SimulationStatus.QUEUED, clock.instant());
     int target = targetRuns.orElse(simulation.targetRuns());
     int completed = simulation.completedRuns();
-    // An interrupted simulation that reached its target still has to be finished; see resume.
-    boolean mayEqual = simulation.status() == SimulationStatus.INTERRUPTED;
+    // A simulation that was cut short after reaching its target still has to be finished; see
+    // resume.
+    boolean mayEqual =
+        simulation.status() == SimulationStatus.INTERRUPTED
+            || simulation.status() == SimulationStatus.FAILED;
     if (target < completed || (target == completed && !mayEqual)) {
       throw new IllegalArgumentException(
           "targetRuns must be "

@@ -102,8 +102,9 @@ public final class SimulationController {
   /**
    * Continue a simulation.
    *
-   * <p>Puts a simulation that finished, was stopped or was interrupted back in the queue. It
-   * continues from its last snapshot and gives the results it would have given without the pause.
+   * <p>Puts a simulation that finished, was stopped, was interrupted or failed back in the queue.
+   * It continues from its last snapshot and gives the results it would have given without the
+   * pause.
    *
    * @param id the id of the simulation
    * @param request how far to run; an empty object keeps the current target
@@ -118,7 +119,7 @@ public final class SimulationController {
   @OpenAPIResponse(responseCode = 404, description = NO_SUCH_SIMULATION, type = ApiError.class)
   @OpenAPIResponse(
       responseCode = 409,
-      description = "The simulation is waiting or running, or failed",
+      description = "The simulation is waiting or running, or is being removed",
       type = ApiError.class)
   public SimulationView resume(UUID id, ResumeRequest request) {
     Integer target = request.targetRuns();
