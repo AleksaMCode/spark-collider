@@ -55,7 +55,7 @@ Each share is then multiplied by a scaling factor before it is added to the part
 ```
 
 - **First term, the individual penalty.** The more highly charged this particle is (above the threshold $k_2$), the more of its share it loses.
-- **Second term, the collision penalty.** If the pair's combined charge is high (above $k_3$), both particles lose energy, like two strongly charged particles colliding violently.
+- **Second term, the collision penalty.** If the pair's combined charge is high (above $k_3$), the share of each particle is reduced, like two strongly charged particles colliding violently.
 - $k_1$ ($0$ to $1$) balances the two penalties.
 - $c_1$, $c_2$ control how sharply each sigmoid switches on.
 - Because the bracket is a weighted average of two sigmoids, it always lies between $0$ and $1$. The scaling factor is therefore always between $0$ and $1$, so energy can never decrease.
