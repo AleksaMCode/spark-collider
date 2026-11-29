@@ -112,6 +112,7 @@ public final class SparkBeamRunner extends AbstractBeamRunner implements AutoClo
     this.beam = savedBeam.persist(storageLevel);
     this.beamSize = beam.count();
     if (beamSize < 2) {
+      beam.unpersist(false);
       throw new IllegalArgumentException("A beam needs at least 2 particles");
     }
     this.partitions = sparkOptions.partitionsFor(beamSize);

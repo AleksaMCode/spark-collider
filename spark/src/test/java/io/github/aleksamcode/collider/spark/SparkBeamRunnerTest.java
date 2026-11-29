@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.spark.SparkConf;
+import org.apache.spark.api.java.JavaRDD;
 import org.apache.spark.api.java.JavaSparkContext;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -272,6 +273,29 @@ class SparkBeamRunnerTest {
             2)) {
       assertThat(resumed.beamSize()).isEqualTo(1_001);
       assertThat(resumed.run(2)).isEqualTo(expected);
+    }
+  }
+
+  @Test
+  void savedBeamNeedsAtLeastTwoParticles() {
+    SimulationConfig config = config().build();
+    SummaryOptions options = SummaryOptions.defaults();
+    JavaRDD<Particle> single = spark.parallelize(List.of(Particle.of(1.0, 0.5)), 1);
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> new SparkBeamRunner(spark, config, options, FOUR_PARTITIONS, single, 2))
+        .withMessageContaining("at least 2 particles");
+  }
+
+  @Test
+  void injectingNothingLeavesTheBeamUnchanged() {
+    try (SparkBeamRunner runner = runner(config().build())) {
+      List<Particle> before = runner.snapshot();
+
+      runner.inject(List.of());
+
+      assertThat(runner.beamSize()).isEqualTo(1_001);
+      assertThat(runner.snapshot()).isEqualTo(before);
     }
   }
 
