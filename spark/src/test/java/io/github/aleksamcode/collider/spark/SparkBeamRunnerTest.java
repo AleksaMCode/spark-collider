@@ -194,6 +194,33 @@ class SparkBeamRunnerTest {
   }
 
   @Test
+  void weightsWhoseSumOverflowsStillSelectInProportion() {
+    // Each weight is a valid double, but two of them already add up to infinity.
+    SelectionWeight hugeForLowCharge = particle -> particle.charge() < 0.1 ? 1e308 : 0.0;
+    SimulationConfig config =
+        config().selectionWeight(hugeForLowCharge).decay(new IdenticalDecay()).build();
+    try (SparkBeamRunner runner = runner(config)) {
+      runner.runOnce();
+
+      assertThat(runner.snapshot())
+          .hasSize(1_001)
+          .allSatisfy(particle -> assertThat(particle.charge()).isLessThan(0.1));
+    }
+  }
+
+  @Test
+  void equalHugeWeightsSelectUniformly() {
+    SimulationConfig config =
+        config().selectionWeight(particle -> 1e308).decay(new IdenticalDecay()).build();
+    try (SparkBeamRunner runner = runner(config)) {
+      runner.runOnce();
+
+      // 200 seeds drawn uniformly from 1,001 particles: many different ones survive.
+      assertThat(Set.copyOf(runner.snapshot())).hasSizeGreaterThan(100);
+    }
+  }
+
+  @Test
   void selectionIsUniformWhenNoParticleHasWeight() {
     SimulationConfig config =
         config().selectionWeight(particle -> 0.0).decay(new IdenticalDecay()).build();

@@ -171,7 +171,9 @@ public final class SparkBeamRunner extends AbstractBeamRunner implements AutoClo
    * probability proportional to the partitions' total weights.
    */
   private List<Integer> seedsPerPartition(int run) {
-    double[] weights = digests.stream().mapToDouble(PartitionDigest::weight).toArray();
+    // Totals are compared on a common scale, so large weights cannot overflow on the way.
+    double[] weights =
+        WeightTotal.onCommonScale(digests.stream().map(PartitionDigest::weight).toList());
     if (Arrays.stream(weights).allMatch(weight -> weight == 0.0)) {
       // No particle carries any weight, so every particle is equally likely: partitions are
       // then weighted by how many particles they hold.

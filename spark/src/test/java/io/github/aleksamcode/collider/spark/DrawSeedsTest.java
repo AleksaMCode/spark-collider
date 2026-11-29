@@ -23,7 +23,11 @@ class DrawSeedsTest {
   private static Iterator<PartitionResult> partition() {
     PartitionDigest digest =
         new PartitionDigest(
-            new RunStatistics(20), new Reservoir<>(0), new Reservoir<>(0), 6.0, PARTICLES.size());
+            new RunStatistics(20),
+            new Reservoir<>(0),
+            new Reservoir<>(0),
+            WeightTotal.of(1.0, 2.0, 3.0),
+            PARTICLES.size());
     return List.of(new PartitionResult(PARTICLES, digest)).iterator();
   }
 

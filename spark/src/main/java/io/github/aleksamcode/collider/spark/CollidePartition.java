@@ -62,14 +62,15 @@ record CollidePartition(
     RunStatistics statistics = new RunStatistics(options.histogramBins());
     Reservoir<Particle> sample = new Reservoir<>(options.sampleSize());
     RandomGenerator sampleRng = Rng.forStream(seed, run, samplingStream, index, 1);
-    double weight = 0.0;
-    for (Particle particle : particles) {
-      statistics.add(particle);
-      sample.add(particle, sampleRng);
-      weight += config.selectionWeight().weight(particle);
+    double[] weights = new double[particles.length];
+    for (int i = 0; i < particles.length; i++) {
+      statistics.add(particles[i]);
+      sample.add(particles[i], sampleRng);
+      weights[i] = config.selectionWeight().weight(particles[i]);
     }
     PartitionDigest digest =
-        new PartitionDigest(statistics, sample, collisions.reservoir(), weight, particles.length);
+        new PartitionDigest(
+            statistics, sample, collisions.reservoir(), WeightTotal.of(weights), particles.length);
     return List.of(new PartitionResult(Arrays.asList(particles), digest)).iterator();
   }
 }

@@ -13,13 +13,13 @@ import java.io.Serializable;
  * @param statistics statistics over the partition's particles
  * @param sample a uniform random sample of the partition's particles
  * @param collisions a uniform random sample of the partition's collisions
- * @param weight the sum of the partition's selection weights
+ * @param weight the total of the partition's selection weights
  * @param count the number of particles in the partition
  */
 record PartitionDigest(
     RunStatistics statistics,
     Reservoir<Particle> sample,
     Reservoir<CollisionEvent> collisions,
-    double weight,
+    WeightTotal weight,
     long count)
     implements Serializable {}
