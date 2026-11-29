@@ -6,8 +6,11 @@ import io.github.aleksamcode.collider.engine.RunSummary;
 import io.github.aleksamcode.collider.server.simulation.Simulation;
 import io.github.aleksamcode.collider.server.simulation.SimulationService;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
@@ -92,7 +95,30 @@ class SlowStreamTest {
           .isLessThan(Duration.ofSeconds(10));
       // And the slow one is given up on, not kept with a pile of news growing behind it.
       awaitOpenStreams(1);
-      assertThat(slow.isConnected()).isTrue();
+      // Its connection is closed, not left open and silent: that is what makes a browser
+      // connect again and start from the simulation as it is by then.
+      assertThat(readsToTheEnd(slow)).isTrue();
+    }
+  }
+
+  /**
+   * Reads whatever the server still sends on a connection, and says whether the server then closed
+   * it. A connection left open stops sending without ending, which shows as a timeout.
+   */
+  private static boolean readsToTheEnd(Socket connection) throws IOException {
+    connection.setSoTimeout(15_000);
+    byte[] buffer = new byte[64 * 1024];
+    try (InputStream incoming = connection.getInputStream()) {
+      while (incoming.read(buffer) >= 0) {
+        // Only the end is of interest.
+        Thread.onSpinWait();
+      }
+      return true;
+    } catch (SocketTimeoutException e) {
+      return false;
+    } catch (SocketException e) {
+      // The server closed the connection abruptly, which ends it all the same.
+      return true;
     }
   }
 }

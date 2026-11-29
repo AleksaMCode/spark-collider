@@ -34,9 +34,9 @@ import org.slf4j.LoggerFactory;
  *
  * <p>A browser that reads slowly, or not at all, therefore delays nobody but itself. Its line has
  * room for a fixed number of items. When news arrives and the line is full, the browser is not
- * keeping up, and its stream is closed: news is never left to pile up without limit, and never left
- * out of the middle of a stream. A browser that is cut off this way connects again and starts from
- * the simulation as it is then.
+ * keeping up, and its stream is closed, connection and all: news is never left to pile up without
+ * limit, and never left out of the middle of a stream. A browser that is cut off this way connects
+ * again and starts from the simulation as it is then.
  *
  * <p>The first item in the line of a stream is its beginning, put there before the stream can be
  * given any news. So a stream always begins with what it is meant to begin with, and nothing that
@@ -89,6 +89,9 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
     /** Set once the stream has been sent what it begins with. */
     private final AtomicBoolean started = new AtomicBoolean();
 
+    /** Set once the stream is to be written to no more. */
+    private final AtomicBoolean over = new AtomicBoolean();
+
     /** When the newest simulation this stream was sent last changed. Only the writer uses it. */
     private Instant newestSent = Instant.MIN;
 
@@ -109,6 +112,19 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
 
     void start() {
       started.set(true);
+    }
+
+    boolean isOver() {
+      return over.get();
+    }
+
+    /**
+     * Marks the stream as over.
+     *
+     * @return whether this call did; false if it was over already
+     */
+    boolean endNow() {
+      return over.compareAndSet(false, true);
     }
 
     boolean isAbout(UUID id) {
@@ -233,7 +249,7 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
   @SuppressWarnings("PMD.AvoidCatchingGenericException")
   private void write(Stream stream) {
     try {
-      while (!stream.client().terminated()) {
+      while (!stream.isOver() && !stream.client().terminated()) {
         stream.line.take().run();
       }
     } catch (InterruptedException e) {
@@ -252,10 +268,27 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
     stream.client().close();
   }
 
-  /** Stops writing to a stream whose browser closed it, or that is given up on. */
+  /**
+   * Ends a stream from outside its own thread: when its browser closed it, or when it is given up
+   * on. This never waits, because it is called by whoever brought the news.
+   *
+   * <p>The connection is closed here and not left to the thread of the stream. That thread may be
+   * in the middle of a write that the browser is not taking, and nothing says when, or whether,
+   * such a write notices that it was interrupted. A browser whose stream is ended must see its
+   * connection close, so that it connects again and starts from the simulation as it is then.
+   */
   private void forget(Stream stream) {
     streams.remove(stream);
+    if (!stream.endNow()) {
+      return;
+    }
+    // Whatever is waiting is not going to be written, and the thread of the stream is woken if
+    // it is waiting for more: it then finds the stream over and stops.
+    stream.line.clear();
+    stream.line.add(() -> {});
     stream.writer.interrupt();
+    // On a thread of its own, in case closing has to wait for the write that is under way.
+    Thread.ofVirtual().name("event-stream-close").start(stream.client()::close);
   }
 
   /** The number of streams that are open and have been sent what they begin with. */
