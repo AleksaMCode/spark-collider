@@ -10,20 +10,29 @@ endif
 # Version of the OSV-Scanner Docker image, shared with the Security workflow.
 OSV_SCANNER_VERSION := $(strip $(file < .osv-scanner-version))
 
-.PHONY: build test coverage format format-check lint analyze architecture fmt lock audit clean engine-test spark-test
+# Version of the Silo image (S3-compatible storage), passed on to Docker Compose.
+export SILO_VERSION := $(strip $(file < .silo-version))
 
-# Compiles everything and runs every check: format, lint, bug analysis, architecture and tests.
+.PHONY: build test integration-test coverage up down format format-check lint analyze architecture fmt lock audit clean engine-test spark-test
+
+# Compiles everything and runs every check that needs no Docker: format, lint, bug analysis,
+# architecture and unit tests.
 build:
 	$(GRADLE) build
 
-# Runs the tests of every module, except the architecture rules.
-# New modules are picked up automatically.
+# Runs the unit tests of every module. Architecture rules and integration tests have their own
+# targets. New modules are picked up automatically.
 test:
 	$(GRADLE) test
 
-# Runs the tests and writes a coverage report to build/reports/jacoco/test/html in each module.
+# Runs the integration tests, which start their own throwaway Docker containers. Needs Docker.
+integration-test:
+	$(GRADLE) integrationTest
+
+# Runs the unit and integration tests and writes a coverage report to
+# build/reports/jacoco/test/html in each module. Needs Docker.
 coverage:
-	$(GRADLE) test jacocoTestReport
+	$(GRADLE) test integrationTest jacocoTestReport
 
 # Formats all Java code with google-java-format.
 format:
@@ -61,6 +70,15 @@ lock:
 # Scans the locked dependencies for known vulnerabilities with OSV-Scanner. Needs Docker.
 audit:
 	docker run --rm -v "$(CURDIR):/src" ghcr.io/google/osv-scanner:$(OSV_SCANNER_VERSION) scan source --recursive /src
+
+# Starts the local development services (S3-compatible storage). Needs a .env file.
+up:
+	docker compose up --detach --wait silo
+	docker compose run --rm silo-init
+
+# Stops the local development services. Their data stays in a Docker volume.
+down:
+	docker compose down
 
 clean:
 	$(GRADLE) clean

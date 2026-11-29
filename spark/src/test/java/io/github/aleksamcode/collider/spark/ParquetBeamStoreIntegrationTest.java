@@ -1,0 +1,211 @@
+package io.github.aleksamcode.collider.spark;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+
+import io.github.aleksamcode.collider.engine.BeamSource;
+import io.github.aleksamcode.collider.engine.Particle;
+import io.github.aleksamcode.collider.engine.Rng;
+import io.github.aleksamcode.collider.engine.RunSummary;
+import io.github.aleksamcode.collider.engine.SimulationConfig;
+import io.github.aleksamcode.collider.engine.SummaryOptions;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.util.List;
+import org.apache.spark.SparkConf;
+import org.apache.spark.api.java.JavaRDD;
+import org.apache.spark.api.java.JavaSparkContext;
+import org.apache.spark.sql.SparkSession;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.testcontainers.containers.Container;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.utility.DockerImageName;
+
+/**
+ * Saves and loads beams against real S3-compatible storage: a Silo container that exists only for
+ * the duration of these tests. Needs Docker.
+ */
+@Tag("integration")
+class ParquetBeamStoreIntegrationTest {
+
+  private static final String ACCESS_KEY = "collider-test";
+  private static final String SECRET_KEY = "collider-test-secret";
+  private static final String BUCKET = "beams";
+  private static final int S3_PORT = 9000;
+  private static final SparkRunnerOptions FOUR_PARTITIONS = new SparkRunnerOptions(4);
+
+  private static GenericContainer<?> silo;
+  private static JavaSparkContext spark;
+  private static ParquetBeamStore store;
+
+  @BeforeAll
+  static void startStorageAndSpark() throws IOException, InterruptedException {
+    silo =
+        new GenericContainer<>(DockerImageName.parse(System.getProperty("collider.silo.image")))
+            .withEnv("MINIO_ROOT_USER", ACCESS_KEY)
+            .withEnv("MINIO_ROOT_PASSWORD", SECRET_KEY)
+            .withCommand("server", "/data")
+            .withExposedPorts(S3_PORT)
+            .waitingFor(Wait.forHttp("/minio/health/live").forPort(S3_PORT));
+    silo.start();
+    createBucket();
+
+    String loopback = InetAddress.getLoopbackAddress().getHostAddress();
+    String endpoint = "http://" + silo.getHost() + ":" + silo.getMappedPort(S3_PORT);
+    SparkConf conf =
+        new SparkConf()
+            .setMaster("local[2]")
+            .setAppName("spark-collider-integration-tests")
+            .set("spark.ui.enabled", "false")
+            .set("spark.driver.bindAddress", loopback)
+            .set("spark.driver.host", loopback)
+            .set("spark.hadoop.fs.s3a.endpoint", endpoint)
+            .set("spark.hadoop.fs.s3a.endpoint.region", "us-east-1")
+            .set("spark.hadoop.fs.s3a.access.key", ACCESS_KEY)
+            .set("spark.hadoop.fs.s3a.secret.key", SECRET_KEY)
+            .set("spark.hadoop.fs.s3a.path.style.access", "true")
+            .set("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
+            .set(
+                "spark.hadoop.fs.s3a.aws.credentials.provider",
+                "org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider")
+            // Buffers uploads in memory, so nothing is written to the local disk on the way.
+            .set("spark.hadoop.fs.s3a.fast.upload.buffer", "bytebuffer");
+    spark = new JavaSparkContext(conf);
+    store = new ParquetBeamStore(SparkSession.builder().sparkContext(spark.sc()).getOrCreate());
+  }
+
+  /** Creates the bucket with the client that ships inside the Silo image. */
+  private static void createBucket() throws IOException, InterruptedException {
+    Container.ExecResult result =
+        silo.execInContainer(
+            "sh",
+            "-c",
+            "MC_HOST_local=http://"
+                + ACCESS_KEY
+                + ":"
+                + SECRET_KEY
+                + "@127.0.0.1:"
+                + S3_PORT
+                + " mcli mb local/"
+                + BUCKET);
+    assertThat(result.getExitCode()).as(result.getStderr()).isZero();
+  }
+
+  @AfterAll
+  static void stopSparkAndStorage() {
+    if (spark != null) {
+      spark.close();
+    }
+    if (silo != null) {
+      silo.stop();
+    }
+  }
+
+  private static String location(String name) {
+    return "s3a://" + BUCKET + "/" + name;
+  }
+
+  private static SimulationConfig config() {
+    return SimulationConfig.builder()
+        .beamSize(1_001)
+        .numberOfSeeds(200)
+        .crossingsPerRun(10)
+        .seed(2026)
+        .build();
+  }
+
+  private static SparkBeamRunner runner() {
+    return new SparkBeamRunner(spark, config(), SummaryOptions.defaults(), FOUR_PARTITIONS);
+  }
+
+  @Test
+  void loadedBeamIsExactlyTheSavedBeam() {
+    try (SparkBeamRunner runner = runner()) {
+      runner.run(2);
+
+      store.save(runner.beam(), location("round-trip"));
+      JavaRDD<Particle> loaded = store.load(location("round-trip"));
+
+      assertThat(loaded.getNumPartitions()).isEqualTo(runner.beam().getNumPartitions());
+      assertThat(loaded.glom().collect()).isEqualTo(runner.beam().glom().collect());
+    }
+  }
+
+  @Test
+  void simulationContinuesFromSnapshotAsIfUninterrupted() {
+    List<RunSummary> expected;
+    try (SparkBeamRunner uninterrupted = runner()) {
+      expected = uninterrupted.run(4).subList(2, 4);
+    }
+    try (SparkBeamRunner firstHalf = runner()) {
+      firstHalf.run(2);
+      store.save(firstHalf.beam(), location("resume"));
+    }
+
+    try (SparkBeamRunner resumed =
+        new SparkBeamRunner(
+            spark,
+            config(),
+            SummaryOptions.defaults(),
+            FOUR_PARTITIONS,
+            store.load(location("resume")),
+            2)) {
+      assertThat(resumed.beamSize()).isEqualTo(1_001);
+      assertThat(resumed.run(2)).isEqualTo(expected);
+    }
+  }
+
+  @Test
+  void snapshotKeepsInjectedParticlesInPlace() {
+    try (SparkBeamRunner runner = runner()) {
+      runner.runOnce();
+      runner.inject(new BeamSource.Fixed(1.0, 0.5).create(99, Rng.create(1)));
+
+      store.save(runner.beam(), location("injected"));
+      JavaRDD<Particle> loaded = store.load(location("injected"));
+
+      assertThat(loaded.count()).isEqualTo(1_100);
+      assertThat(loaded.glom().collect()).isEqualTo(runner.beam().glom().collect());
+    }
+  }
+
+  @Test
+  void savingAgainReplacesTheSnapshot() {
+    JavaRDD<Particle> first = spark.parallelize(List.of(Particle.of(1.0, 0.1)), 1);
+    JavaRDD<Particle> second =
+        spark.parallelize(List.of(Particle.of(2.0, 0.2), Particle.of(3.0, 0.3)), 1);
+
+    store.save(first, location("replaced"));
+    store.save(second, location("replaced"));
+
+    assertThat(store.load(location("replaced")).collect())
+        .containsExactly(Particle.of(2.0, 0.2), Particle.of(3.0, 0.3));
+  }
+
+  @Test
+  void extremeValuesSurviveTheRoundTrip() {
+    List<Particle> particles =
+        List.of(
+            Particle.of(0.0, 0.0),
+            Particle.of(Double.MIN_VALUE, Math.nextDown(1.0)),
+            Particle.of(Double.MAX_VALUE, 1.0),
+            Particle.of(1.0 / 3.0, 2.0 / 3.0));
+
+    store.save(spark.parallelize(particles, 2), location("extremes"));
+
+    assertThat(store.load(location("extremes")).collect()).isEqualTo(particles);
+  }
+
+  @Test
+  void emptySnapshotIsRejected() {
+    store.save(spark.parallelize(List.<Particle>of(), 1), location("empty"));
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> store.load(location("empty")))
+        .withMessageContaining("holds no particles");
+  }
+}

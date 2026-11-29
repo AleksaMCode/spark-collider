@@ -19,6 +19,9 @@ allprojects {
 // The Java version lives in .java-version, which CI and version managers read too.
 val javaVersion = file(".java-version").readText().trim()
 
+// The version of the Silo image (S3-compatible storage), shared with Docker Compose.
+val siloVersion = file(".silo-version").readText().trim()
+
 subprojects {
     plugins.withId("java") {
         configure<JavaPluginExtension> {
@@ -116,8 +119,11 @@ subprojects {
         }
     }
 
-    // Tests run on the JUnit Platform. Architecture rules (tests tagged "architecture") are kept
-    // out of "test" and run in their own task, "architectureTest", which is part of "check".
+    // Tests run on the JUnit Platform. Two kinds of test are kept out of "test" and run in their
+    // own tasks:
+    //  - architecture rules (tagged "architecture") run in "architectureTest", part of "check"
+    //  - integration tests (tagged "integration") run in "integrationTest". They start Docker
+    //    containers, so they are not part of "check" and have to be asked for.
     plugins.withId("java") {
         tasks.withType<Test>().configureEach {
             testLogging {
@@ -126,7 +132,7 @@ subprojects {
             }
         }
         tasks.named<Test>("test") {
-            useJUnitPlatform { excludeTags("architecture") }
+            useJUnitPlatform { excludeTags("architecture", "integration") }
         }
         val testSourceSet = extensions.getByType<SourceSetContainer>()["test"]
         val architectureTest =
@@ -140,6 +146,18 @@ subprojects {
                 failOnNoDiscoveredTests = false
             }
         tasks.named("check") { dependsOn(architectureTest) }
+        tasks.register<Test>("integrationTest") {
+            description = "Runs the integration tests (tagged \"integration\"). Needs Docker."
+            group = "verification"
+            testClassesDirs = testSourceSet.output.classesDirs
+            classpath = testSourceSet.runtimeClasspath
+            useJUnitPlatform { includeTags("integration") }
+            // A module without integration tests is fine.
+            failOnNoDiscoveredTests = false
+            shouldRunAfter(tasks.named("test"))
+            // The image of the S3-compatible storage the tests start; see .silo-version.
+            systemProperty("collider.silo.image", "pgsty/silo:$siloVersion")
+        }
     }
 
     // The exact version of every dependency, including transitive ones, is pinned in each
@@ -180,8 +198,18 @@ subprojects {
     plugins.withId("java") {
         apply(plugin = "jacoco")
         configure<JacocoPluginExtension> { toolVersion = libs.versions.jacoco.get() }
+        // Coverage counts whichever test tasks have run: unit tests always, and integration
+        // tests when they were run as well.
+        val coverageData =
+            files(
+                    layout.buildDirectory.file("jacoco/test.exec"),
+                    layout.buildDirectory.file("jacoco/integrationTest.exec"),
+                )
+                .filter { it.exists() }
         tasks.named<JacocoReport>("jacocoTestReport") {
             dependsOn(tasks.named("test"))
+            mustRunAfter(tasks.named("integrationTest"))
+            executionData.setFrom(coverageData)
             reports {
                 xml.required = true
                 html.required = true
@@ -191,6 +219,8 @@ subprojects {
         // of "check" yet, so nothing enforces it until it is run explicitly.
         tasks.named<JacocoCoverageVerification>("jacocoTestCoverageVerification") {
             dependsOn(tasks.named("test"))
+            mustRunAfter(tasks.named("integrationTest"))
+            executionData.setFrom(coverageData)
             violationRules {
                 rule {
                     limit {

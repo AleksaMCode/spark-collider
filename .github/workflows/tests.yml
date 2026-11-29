@@ -28,9 +28,16 @@ jobs:
 
       # Runs the tests of every module; new modules are picked up automatically.
       # Architecture rules run in the Code quality workflow instead.
-      # Coverage is recorded during the same run and written as a JaCoCo XML report.
-      - name: Run tests with coverage
-        run: ./gradlew test jacocoTestReport
+      - name: Run unit tests
+        run: ./gradlew test
+
+      # These start their own throwaway containers; Docker is preinstalled on the runner.
+      - name: Run integration tests
+        run: ./gradlew integrationTest
+
+      # Coverage was recorded during both runs and is written as a JaCoCo XML report.
+      - name: Write coverage report
+        run: ./gradlew jacocoTestReport
 
       # Fails if a module is below 90% line or 85% branch coverage.
       - name: Check coverage threshold
