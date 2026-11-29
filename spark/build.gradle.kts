@@ -9,6 +9,9 @@ dependencies {
     compileOnly(libs.spark.core)
     // Parquet support lives in Spark SQL.
     compileOnly(libs.spark.sql)
+    // The logging API the module writes its few warnings to. Spark brings it at run time, along
+    // with the logging system behind it.
+    compileOnly(libs.slf4j.api)
 
     // Spark 4.3.0 pins some libraries at versions with known vulnerabilities. These raise them to
     // patched releases wherever Spark is on a classpath. A constraint or platform adds nothing by
@@ -24,6 +27,7 @@ dependencies {
 
     testImplementation(libs.spark.core)
     testImplementation(libs.spark.sql)
+    testImplementation(libs.slf4j.api)
     // The integration tests store snapshots in a throwaway S3-compatible container.
     testImplementation(libs.testcontainers)
     // Lets Spark read and write s3a:// locations.
