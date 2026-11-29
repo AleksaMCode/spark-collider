@@ -170,11 +170,13 @@ Both effects shrink as partitions grow, since the extra collisions are at most o
 
 A beam can be saved and loaded again, so a simulation can be continued later, or have particles injected into it, after the program that ran it has stopped.
 
-A snapshot is a folder of [Parquet](https://parquet.apache.org/) files. The executors write and read their own parts, so the beam never passes through the driver. The location is a URI, such as `s3a://beams/simulation-12/run-50` for S3-compatible storage.
+A snapshot is a folder holding [Parquet](https://parquet.apache.org/) files with the particles and a small manifest file. The executors write and read their own parts, so the beam never passes through the driver. The location is a URI, such as `s3a://beams/simulation-12/run-50` for S3-compatible storage.
 
 Each particle is saved with its partition and its position in that partition, and loading puts every particle back in the same place. A simulation continued from a snapshot therefore gives exactly the results it would have given without the interruption, provided it is continued with the configuration and runner options it was started with.
 
 Those two decide how many partitions the particles collide in, and that number has to stay the same. It is taken from the configured beam size, not from the size of the saved beam, so it does not change when particles have been injected.
+
+Saving to a location that already holds a snapshot writes the new particles to a separate folder first and then replaces the manifest, which is a single file and so changes in one step. Nothing is moved or overwritten in place, so a save that fails or is interrupted leaves the previous snapshot intact, also on object storage, where moving a folder is not a single step.
 
 > [!NOTE]
 > Saving and loading are available as a component. Deciding when to take a snapshot belongs to the server, so a simulation is not yet saved automatically.

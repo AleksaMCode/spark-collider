@@ -38,6 +38,10 @@ import scala.Tuple2;
  * ones. A simulation continued from a snapshot therefore gives exactly the results it would have
  * given without the interruption.
  *
+ * <p>A snapshot holds the particles and their layout only. To continue a simulation exactly, the
+ * caller also has to keep the number of runs it had completed, {@link
+ * SparkBeamRunner#completedRuns()}, and pass it back when creating the runner that continues it.
+ *
  * <p>A location holds a small manifest file and, next to it, a folder with the particles. Saving
  * again writes a new folder and then replaces the manifest. The manifest is a single file, so it
  * changes in one step, also on object storage, where moving a folder does not. Until that step the

@@ -104,13 +104,17 @@ public final class SparkBeamRunner extends AbstractBeamRunner implements AutoClo
 
   /**
    * Continues a simulation from a saved beam. Given the configuration and options the simulation
-   * was started with, and a beam restored in the layout it was saved in, the continued simulation
-   * gives exactly the results it would have given without the interruption.
+   * was started with, a beam restored in the layout it was saved in, and the number of runs it had
+   * completed when the beam was saved, the continued simulation gives exactly the results it would
+   * have given without the interruption.
    *
    * @param savedBeam the beam to continue with. The runner caches it, unless the caller already
    *     has: a storage level chosen by the caller is kept, and that cache is left for the caller to
    *     release.
-   * @param completedRuns number of runs the simulation has already completed
+   * @param completedRuns number of runs the simulation had completed when the beam was saved, that
+   *     is {@link #completedRuns()} at that moment. The next run is numbered one higher, and its
+   *     random streams depend on that number, so a different value gives different results. A saved
+   *     beam does not carry this number: keep it alongside the beam.
    */
   public SparkBeamRunner(
       JavaSparkContext spark,
