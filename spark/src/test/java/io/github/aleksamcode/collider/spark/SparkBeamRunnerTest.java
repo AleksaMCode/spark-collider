@@ -2,6 +2,7 @@ package io.github.aleksamcode.collider.spark;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
 import io.github.aleksamcode.collider.engine.BeamSource;
@@ -15,13 +16,12 @@ import io.github.aleksamcode.collider.engine.RunSummary;
 import io.github.aleksamcode.collider.engine.SelectionWeight;
 import io.github.aleksamcode.collider.engine.SimulationConfig;
 import io.github.aleksamcode.collider.engine.SummaryOptions;
-import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
-import org.apache.spark.SparkConf;
 import org.apache.spark.api.java.JavaRDD;
 import org.apache.spark.api.java.JavaSparkContext;
 import org.apache.spark.storage.StorageLevel;
@@ -36,20 +36,14 @@ class SparkBeamRunnerTest {
 
   private static final SparkRunnerOptions FOUR_PARTITIONS = new SparkRunnerOptions(4);
 
+  /** Switched on by one test to make code running on the executors fail. */
+  private static final AtomicBoolean FAIL_ON_EXECUTORS = new AtomicBoolean();
+
   private static JavaSparkContext spark;
 
   @BeforeAll
   static void startSpark() {
-    // Keeps Spark on the loopback interface, so tests do not depend on the machine's network.
-    String loopback = InetAddress.getLoopbackAddress().getHostAddress();
-    SparkConf conf =
-        new SparkConf()
-            .setMaster("local[2]")
-            .setAppName("spark-collider-tests")
-            .set("spark.ui.enabled", "false")
-            .set("spark.driver.bindAddress", loopback)
-            .set("spark.driver.host", loopback);
-    spark = new JavaSparkContext(conf);
+    spark = LocalSpark.start("spark-collider-tests");
   }
 
   @AfterAll
@@ -303,6 +297,36 @@ class SparkBeamRunnerTest {
             2)) {
       assertThat(resumed.beamSize()).isEqualTo(1_001);
       assertThat(resumed.run(2)).isEqualTo(expected);
+    }
+  }
+
+  @Test
+  void runCanBeRetriedAfterFailureOnTheExecutors() {
+    SelectionWeight sometimesFailing =
+        particle -> {
+          if (FAIL_ON_EXECUTORS.get()) {
+            throw new IllegalStateException("executor failed on purpose");
+          }
+          return particle.energy();
+        };
+    SimulationConfig config = config().selectionWeight(sometimesFailing).build();
+    RunSummary expected;
+    try (SparkBeamRunner undisturbed = runner(config)) {
+      expected = undisturbed.runOnce();
+    }
+
+    try (SparkBeamRunner runner = runner(config)) {
+      FAIL_ON_EXECUTORS.set(true);
+      try {
+        assertThatThrownBy(runner::runOnce).hasMessageContaining("executor failed on purpose");
+      } finally {
+        FAIL_ON_EXECUTORS.set(false);
+      }
+      assertThat(runner.completedRuns()).isZero();
+      assertThat(runner.beamSize()).isEqualTo(1_001);
+
+      // The beam was left as it was, so the same run gives the result it would have given.
+      assertThat(runner.runOnce()).isEqualTo(expected);
     }
   }
 

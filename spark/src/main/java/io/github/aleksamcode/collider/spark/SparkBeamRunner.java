@@ -123,10 +123,14 @@ public final class SparkBeamRunner extends AbstractBeamRunner implements AutoClo
     this.collided = spark.emptyRDD();
     // Spark refuses to change the storage level of an RDD that already has one.
     this.beamCachedHere = savedBeam.getStorageLevel().equals(StorageLevel.NONE());
-    this.beam = beamCachedHere ? savedBeam.persist(storageLevel) : savedBeam;
-    this.beamSize = beam.count();
+    this.beam = savedBeam;
+    this.beamSize =
+        beamCachedHere
+            ? Staging.cacheAndCount(savedBeam, storageLevel, () -> seeds.destroy(false))
+            : savedBeam.count();
     if (beamSize < 2) {
       releaseBeam();
+      seeds.destroy(false);
       throw new IllegalArgumentException("A beam needs at least 2 particles");
     }
     this.partitions = sparkOptions.partitionsFor(beamSize);
@@ -134,6 +138,8 @@ public final class SparkBeamRunner extends AbstractBeamRunner implements AutoClo
 
   @Override
   protected void runCrossings(int run) {
+    // Left over only if an earlier attempt at this run failed after its crossings.
+    collided.unpersist(false);
     JavaRDD<Particle> mixed =
         JavaPairRDD.fromJavaRDD(
                 beam.mapPartitionsWithIndex(
@@ -207,12 +213,14 @@ public final class SparkBeamRunner extends AbstractBeamRunner implements AutoClo
             .mapPartitionsWithIndex(
                 new DecayPartition(
                     decay, nextSeeds, beamSize, partitions, config.seed(), run, STREAM_DECAY),
-                true)
-            .persist(storageLevel);
+                true);
     // Creating the next beam now, while the seeds are at hand, lets everything from this run go.
     // The new beam depends only on its seeds, never on earlier beams, so its lineage stays short
     // however many runs a simulation has.
-    next.count();
+    //
+    // If creating it fails, what was prepared for it is released and the current beam and its
+    // seeds are left as they were, so the run can be tried again.
+    Staging.cacheAndCount(next, storageLevel, () -> nextSeeds.destroy(false));
     release();
     beam = next;
     beamCachedHere = true;
@@ -256,9 +264,9 @@ public final class SparkBeamRunner extends AbstractBeamRunner implements AutoClo
     if (particles.isEmpty()) {
       return;
     }
-    JavaRDD<Particle> grown =
-        beam.union(spark.parallelize(new ArrayList<>(particles), 1)).persist(storageLevel);
-    beamSize = grown.count();
+    JavaRDD<Particle> grown = beam.union(spark.parallelize(new ArrayList<>(particles), 1));
+    // If this fails, the beam is left as it was.
+    beamSize = Staging.cacheAndCount(grown, storageLevel, () -> {});
     releaseBeam();
     beam = grown;
     beamCachedHere = true;
