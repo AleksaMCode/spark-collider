@@ -1,0 +1,17 @@
+.git
+.github
+.gradle
+.idea
+.vscode
+
+# Build output
+**/build
+**/node_modules
+
+# Local settings and secrets
+.env
+.env.*
+!.env.example
+
+# Not part of the project
+example

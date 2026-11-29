@@ -1,0 +1,49 @@
+name: spark-collider
+
+services:
+  # S3-compatible object storage for beam snapshots. Silo is a maintained fork of MinIO and keeps
+  # its API and settings, which is why the variables are still named MINIO_*.
+  silo:
+    image: pgsty/silo:${SILO_VERSION:?Run through "make up", or set SILO_VERSION to the contents of .silo-version}
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY in .env (see .env.example)}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?Set S3_SECRET_KEY in .env (see .env.example)}
+      # Lets the bundled client reach this server under the name "local", for the health check.
+      # The check needs no credentials, so none are put in this URL.
+      MC_HOST_local: http://127.0.0.1:9000
+    ports:
+      # Reachable from this machine only. 9000 is the S3 API, 9001 the web console.
+      - "127.0.0.1:${S3_PORT:-9000}:9000"
+      - "127.0.0.1:${S3_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - silo-data:/data
+    healthcheck:
+      test: ["CMD", "mcli", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # Creates the snapshot bucket once the storage is up, then exits.
+  silo-init:
+    image: pgsty/silo:${SILO_VERSION:?Run through "make up", or set SILO_VERSION to the contents of .silo-version}
+    depends_on:
+      silo:
+        condition: service_healthy
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET:-beams}
+    # The credentials are passed to the client as separate, quoted arguments, so they may contain
+    # any characters. "$$" leaves the variable for the shell in the container to fill in.
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        mcli alias set local http://silo:9000 "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" &&
+        mcli mb --ignore-existing "local/$$S3_BUCKET"
+    restart: "no"
+
+volumes:
+  silo-data:

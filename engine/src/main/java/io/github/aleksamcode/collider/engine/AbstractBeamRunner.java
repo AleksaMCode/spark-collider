@@ -31,6 +31,7 @@ public abstract class AbstractBeamRunner implements BeamRunner {
   protected static final long STREAM_DECAY = 4;
   protected static final long STREAM_DECAY_MODE = 5;
   protected static final long STREAM_INJECTION = 6;
+  protected static final long STREAM_SHUFFLE = 7;
 
   protected final SimulationConfig config;
   protected final SummaryOptions options;
