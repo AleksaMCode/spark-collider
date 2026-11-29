@@ -172,9 +172,10 @@ A beam can be saved and loaded again, so a simulation can be continued later, or
 
 A snapshot is a folder holding [Parquet](https://parquet.apache.org/) files with the particles and a small manifest file. The executors write and read their own parts, so the beam never passes through the driver. The location is a URI, such as `s3a://beams/simulation-12/run-50` for S3-compatible storage.
 
-Each particle is saved with its partition and its position in that partition, and loading puts every particle back in the same place. A simulation continued from a snapshot therefore gives exactly the results it would have given without the interruption, provided it is continued with the configuration and runner options it was started with.
+Each particle is saved with its partition and its position in that partition, and loading puts every particle back in the same place. A simulation continued from a snapshot therefore gives exactly the results it would have given without the interruption, provided it is continued with three things unchanged:
 
-Those two decide how many partitions the particles collide in, and that number has to stay the same. It is taken from the configured beam size, not from the size of the saved beam, so it does not change when particles have been injected.
+- **The configuration and the runner options it was started with.** Those two decide how many partitions the particles collide in, and that number has to stay the same. It is taken from the configured beam size, not from the size of the saved beam, so it does not change when particles have been injected.
+- **The number of runs it had completed.** A snapshot holds the particles and their layout, not this number, so it has to be kept alongside the snapshot and passed back in when continuing. The random streams of a run depend on the run's number: a snapshot taken after two runs and continued as if none had completed would repeat run 1 instead of carrying on with run 3.
 
 Saving to a location that already holds a snapshot writes the new particles to a separate folder first and then replaces the manifest, which is a single file and so changes in one step. Nothing is moved or overwritten in place, so a save that fails or is interrupted leaves the previous snapshot intact, also on object storage, where moving a folder is not a single step.
 
