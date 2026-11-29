@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Semaphore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -136,28 +137,38 @@ class EventStreamTest {
   @Test
   void streamOpenedInTheMiddleOfRunsStillStartsWithTheSimulation()
       throws InterruptedException, JsonProcessingException {
+    int streamsToOpen = 30;
     Simulation created = service.create(ApiFixture.SPEC);
     api.runHandedOver();
-    // Many runs, on a thread of their own, so that streams are opened while runs complete.
-    service.resume(created.id(), OptionalInt.of(600));
+    // The worker does one run for every permit it is given, and no more. So it is certain to be
+    // in the middle of its runs whenever a stream is opened, and it cannot get so far ahead of a
+    // stream that the stream is closed for not keeping up, which is not what is tested here.
+    Semaphore runsAllowed = new Semaphore(0);
+    api.sessions().beforeRun(_ -> runsAllowed.acquireUninterruptibly());
+    service.resume(created.id(), OptionalInt.of(ApiFixture.RUNS + streamsToOpen + 1));
     Thread worker = new Thread(api::runHandedOver, "worker");
     worker.start();
 
     List<StreamListener.Event> firstEvents = new ArrayList<>();
-    while (worker.isAlive() && firstEvents.size() < 60) {
+    for (int i = 0; i < streamsToOpen; i++) {
+      // A run completes and tells of itself while the stream is being opened.
+      runsAllowed.release();
       StreamListener listener =
           new StreamListener(client, URI.create(api.address() + one(created.id())));
       listeners.add(listener);
       firstEvents.add(listener.next());
     }
+    assertThat(worker.isAlive()).isTrue();
+    runsAllowed.release(streamsToOpen);
     worker.join();
 
     // Whatever was going on when a stream was opened, it began with the simulation itself.
-    assertThat(firstEvents).isNotEmpty();
     assertThat(firstEvents)
+        .hasSize(streamsToOpen)
         .extracting(StreamListener.Event::name)
         .containsOnly(EventStreams.SIMULATION);
     assertThat(data(firstEvents.getFirst()).get(ID).asText()).isEqualTo(created.id().toString());
+    assertThat(streams.open()).isEqualTo(streamsToOpen);
   }
 
   @Test
