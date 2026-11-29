@@ -16,6 +16,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.eclipse.microprofile.config.Config;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class ServerConfigTest {
 
@@ -185,10 +187,29 @@ class ServerConfigTest {
     String url = "jdbc:postgresql://localhost:5432/collider";
 
     assertThat(new DatabaseSettings(url, DB_USER, SECRET).urlWithoutSecrets()).isEqualTo(url);
-    // An at sign that is not in front of the host is not taken for a user.
-    assertThat(
-            new DatabaseSettings("jdbc:postgresql://host/data@base", "u", "p").urlWithoutSecrets())
-        .isEqualTo("jdbc:postgresql://host/data@base");
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    // More than one at sign: where the user ends cannot be told.
+    "jdbc:postgresql://ops@example.com:database-password@db/collider, jdbc:postgresql://****",
+    "jdbc:postgresql://user:data@base-password@db.example:5432/collider, jdbc:postgresql://****",
+    // An at sign after a slash: a password with a slash in it looks the same.
+    "jdbc:postgresql://user:database/password@db/collider, jdbc:postgresql://****",
+    "jdbc:postgresql://host/data@base, jdbc:postgresql://****",
+    // No scheme://host form at all.
+    "jdbc:oracle:thin:user/database-password@db:1521/collider, ****",
+    // Parameters are left out as before, whatever the rest looks like.
+    "jdbc:postgresql://a@b:database-password@db/collider?ssl=true, jdbc:postgresql://****?****",
+    "jdbc:postgresql://u:database-password@db/c?ssl=true, jdbc:postgresql://****@db/c?****"
+  })
+  void addressWhoseUserCannotBeToldApartIsNotShownAtAll(String url, String shown) {
+    DatabaseSettings settings = new DatabaseSettings(url, DB_USER, "unused");
+
+    assertThat(settings.urlWithoutSecrets()).isEqualTo(shown);
+    assertThat(settings.toString()).doesNotContain("password@").doesNotContain(SECRET);
+    // The URL that is connected to is the one that was given.
+    assertThat(settings.url()).isEqualTo(url);
   }
 
   @Test
