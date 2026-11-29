@@ -127,6 +127,20 @@ class ArchitectureTest {
         .check(SPARK_MODULE);
   }
 
+  /**
+   * See {@link #nothingWritesToStandardStreams()}. ArchUnit's ready-made rule for this only notices
+   * a logger stored in a field, so any use of the package is checked here instead.
+   */
+  @Test
+  void nothingUsesJavaUtilLogging() {
+    noClasses()
+        .should()
+        .dependOnClassesThat()
+        .resideInAPackage("java.util.logging..")
+        .because("the runner reports through summaries and listeners")
+        .check(SPARK_MODULE);
+  }
+
   @Test
   void rulesSeeTheSparkModuleClasses() {
     // Guards against the rules passing only because no classes were found.
