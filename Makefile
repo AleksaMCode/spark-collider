@@ -15,11 +15,14 @@ endif
 # Version of the OSV-Scanner Docker image, shared with the Security workflow.
 OSV_SCANNER_VERSION := $(strip $(file < .osv-scanner-version))
 
+# Version of the Gitleaks Docker image, shared with the Security workflow.
+GITLEAKS_VERSION := $(strip $(file < .gitleaks-version))
+
 # Versions of the images of the local services, passed on to Docker Compose.
 export SILO_VERSION := $(strip $(file < .silo-version))
 export POSTGRES_VERSION := $(strip $(file < .postgres-version))
 
-.PHONY: build test test-all test-fresh integration-test coverage up down format format-check lint analyze architecture fmt lock audit clean jooq migrate migration run engine-test spark-test server-test
+.PHONY: build test test-all test-fresh integration-test coverage up down format format-check lint analyze architecture fmt lock audit secrets clean jooq migrate migration run engine-test spark-test server-test
 
 # Compiles everything and runs every check that needs no Docker: format, lint, bug analysis,
 # architecture and unit tests.
@@ -100,6 +103,12 @@ migration:
 # Scans the locked dependencies for known vulnerabilities with OSV-Scanner. Needs Docker.
 audit:
 	docker run --rm -v "$(CURDIR):/src" ghcr.io/google/osv-scanner:$(OSV_SCANNER_VERSION) scan source --recursive /src
+
+# Looks through every commit for passwords, keys and tokens with Gitleaks, and shows where it
+# found one without showing the secret itself. Only what is committed is looked at, so a .env
+# file that git ignores is not. Needs Docker.
+secrets:
+	docker run --rm -v "$(CURDIR):/repo" ghcr.io/gitleaks/gitleaks:$(GITLEAKS_VERSION) git /repo --redact --no-banner
 
 # Starts the local development services: the database and the S3-compatible storage.
 # Needs a .env file.
