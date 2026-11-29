@@ -103,7 +103,9 @@ public final class SparkBeamRunner extends AbstractBeamRunner implements AutoClo
   }
 
   /**
-   * Continues a simulation from a saved beam.
+   * Continues a simulation from a saved beam. Given the configuration and options the simulation
+   * was started with, and a beam restored in the layout it was saved in, the continued simulation
+   * gives exactly the results it would have given without the interruption.
    *
    * @param savedBeam the beam to continue with. The runner caches it, unless the caller already
    *     has: a storage level chosen by the caller is kept, and that cache is left for the caller to
@@ -133,7 +135,10 @@ public final class SparkBeamRunner extends AbstractBeamRunner implements AutoClo
       seeds.destroy(false);
       throw new IllegalArgumentException("A beam needs at least 2 particles");
     }
-    this.partitions = sparkOptions.partitionsFor(beamSize);
+    // The same number a new simulation with this configuration uses, whatever the size of the
+    // saved beam: injected particles do not change it, so a continued simulation collides in
+    // the same layout as the one it continues.
+    this.partitions = sparkOptions.partitionsFor(config.beamSize());
   }
 
   @Override

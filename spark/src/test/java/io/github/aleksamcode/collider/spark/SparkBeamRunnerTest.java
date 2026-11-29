@@ -331,6 +331,41 @@ class SparkBeamRunnerTest {
   }
 
   @Test
+  void injectedSimulationContinuesInTheSameLayout() {
+    // 200 particles fill two of the four partitions asked for. Injecting 200 more must not
+    // change that when the simulation is continued from a saved beam.
+    SimulationConfig config = config().beamSize(200).numberOfSeeds(50).build();
+    List<Particle> injected = new BeamSource.Fixed(1.0, 0.5).create(200, Rng.create(1));
+    RunSummary expected;
+    try (SparkBeamRunner uninterrupted = runner(config)) {
+      uninterrupted.runOnce();
+      uninterrupted.inject(injected);
+      expected = uninterrupted.runOnce();
+    }
+    JavaRDD<Particle> saved;
+    try (SparkBeamRunner firstPart = runner(config)) {
+      firstPart.runOnce();
+      firstPart.inject(injected);
+      saved = inSameLayout(firstPart.beam().glom().collect());
+    }
+
+    try (SparkBeamRunner resumed =
+        new SparkBeamRunner(spark, config, SummaryOptions.defaults(), FOUR_PARTITIONS, saved, 1)) {
+      assertThat(resumed.beamSize()).isEqualTo(400);
+      assertThat(resumed.runOnce()).isEqualTo(expected);
+    }
+  }
+
+  /** Rebuilds a beam with the same particles in the same partitions. */
+  private static JavaRDD<Particle> inSameLayout(List<List<Particle>> partitions) {
+    JavaRDD<Particle> beam = spark.parallelize(partitions.get(0), 1);
+    for (List<Particle> partition : partitions.subList(1, partitions.size())) {
+      beam = beam.union(spark.parallelize(partition, 1));
+    }
+    return beam;
+  }
+
+  @Test
   void savedBeamMayAlreadyBeCached() {
     List<RunSummary> expected;
     try (SparkBeamRunner uninterrupted = runner(config().build())) {

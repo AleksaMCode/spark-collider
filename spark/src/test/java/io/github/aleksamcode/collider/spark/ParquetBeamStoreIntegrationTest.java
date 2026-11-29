@@ -160,6 +160,39 @@ class ParquetBeamStoreIntegrationTest {
   }
 
   @Test
+  void injectedSimulationContinuesFromSnapshotAsIfUninterrupted() {
+    // 200 particles fill two of the four partitions asked for; injecting 200 more must not
+    // change the layout the continued simulation collides in.
+    SimulationConfig small =
+        SimulationConfig.builder().beamSize(200).numberOfSeeds(50).seed(2026).build();
+    List<Particle> injected = new BeamSource.Fixed(1.0, 0.5).create(200, Rng.create(1));
+    RunSummary expected;
+    try (SparkBeamRunner uninterrupted =
+        new SparkBeamRunner(spark, small, SummaryOptions.defaults(), FOUR_PARTITIONS)) {
+      uninterrupted.runOnce();
+      uninterrupted.inject(injected);
+      expected = uninterrupted.runOnce();
+    }
+    try (SparkBeamRunner firstPart =
+        new SparkBeamRunner(spark, small, SummaryOptions.defaults(), FOUR_PARTITIONS)) {
+      firstPart.runOnce();
+      firstPart.inject(injected);
+      store.save(firstPart.beam(), location("injected-resume"));
+    }
+
+    try (SparkBeamRunner resumed =
+        new SparkBeamRunner(
+            spark,
+            small,
+            SummaryOptions.defaults(),
+            FOUR_PARTITIONS,
+            store.load(location("injected-resume")),
+            1)) {
+      assertThat(resumed.runOnce()).isEqualTo(expected);
+    }
+  }
+
+  @Test
   void snapshotKeepsInjectedParticlesInPlace() {
     try (SparkBeamRunner runner = runner()) {
       runner.runOnce();
