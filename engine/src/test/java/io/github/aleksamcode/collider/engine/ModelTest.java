@@ -55,7 +55,7 @@ class ModelTest {
 
     assertThat(config.beamSize()).isEqualTo(50);
     assertThat(config.numberOfSeeds()).isEqualTo(20);
-    assertThat(config.selector()).isEqualTo(new EnergySelector());
+    assertThat(config.selectionWeight()).isEqualTo(new EnergyWeight());
     assertThat(config.decay()).isEqualTo(new MixedDecay(0.1));
     assertThat(config.scaling()).isEqualTo(ScalingParameters.defaults());
     assertThat(config.toBuilder().build()).isEqualTo(config);
@@ -78,7 +78,7 @@ class ModelTest {
     assertThatNullPointerException()
         .isThrownBy(() -> SimulationConfig.builder().decay(null).build());
     assertThatNullPointerException()
-        .isThrownBy(() -> SimulationConfig.builder().selector(null).build());
+        .isThrownBy(() -> SimulationConfig.builder().selectionWeight(null).build());
   }
 
   @Test

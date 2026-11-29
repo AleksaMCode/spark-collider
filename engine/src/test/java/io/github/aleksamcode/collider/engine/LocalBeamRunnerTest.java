@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.within;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -238,17 +237,19 @@ class LocalBeamRunnerTest {
   }
 
   @Test
-  void runnerUsesTheConfiguredSelector() {
-    // A selector that always chooses the first particle. With identical decay, the whole of the
-    // next beam is then copies of that one particle.
-    Selector firstOnly = (beam, count, rng) -> Collections.nCopies(count, beam.getFirst());
-    SimulationConfig config = config().selector(firstOnly).decay(new IdenticalDecay()).build();
+  void runnerUsesTheConfiguredSelectionWeight() {
+    // Only particles with a low charge carry any weight, so only they can seed the next run.
+    SelectionWeight lowChargeOnly = particle -> particle.charge() < 0.1 ? 1.0 : 0.0;
+    SimulationConfig config =
+        config().selectionWeight(lowChargeOnly).decay(new IdenticalDecay()).build();
     LocalBeamRunner runner = new LocalBeamRunner(config);
+    assertThat(runner.snapshot()).anyMatch(particle -> particle.charge() >= 0.1);
 
     runner.runOnce();
 
-    assertThat(runner.snapshot()).hasSize(501);
-    assertThat(Set.copyOf(runner.snapshot())).hasSize(1);
+    assertThat(runner.snapshot())
+        .hasSize(501)
+        .allSatisfy(particle -> assertThat(particle.charge()).isLessThan(0.1));
   }
 
   @Test

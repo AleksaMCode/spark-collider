@@ -58,9 +58,11 @@ public final class LocalBeamRunner extends AbstractBeamRunner {
 
   @Override
   protected List<Particle> selectSeeds(int run) {
-    return config
-        .selector()
-        .select(Arrays.asList(beam), config.numberOfSeeds(), rng(run, STREAM_SELECTION));
+    return WeightedSelection.draw(
+        Arrays.asList(beam),
+        config.selectionWeight(),
+        config.numberOfSeeds(),
+        rng(run, STREAM_SELECTION));
   }
 
   @Override

@@ -164,11 +164,11 @@ class SelectionTest {
   }
 
   @Test
-  void selectorDrawsWithReplacementAndOnlyFromTheBeam() {
+  void drawsWithReplacementAndOnlyFromTheBeam() {
     List<Particle> beam =
         List.of(Particle.of(1.0, 0.1), Particle.of(1000.0, 0.5), Particle.of(1.0, 0.9));
 
-    List<Particle> seeds = new EnergySelector().select(beam, 300, Rng.create(8));
+    List<Particle> seeds = WeightedSelection.draw(beam, new EnergyWeight(), 300, Rng.create(8));
 
     assertThat(seeds).hasSize(300).isSubsetOf(beam);
     // The dominant particle is selected many times over: selection is with replacement.
@@ -179,8 +179,46 @@ class SelectionTest {
   void selectionDoesNotChangeEnergies() {
     List<Particle> beam = List.of(Particle.of(0.1, 0.1), Particle.of(0.9, 0.9));
 
-    List<Particle> seeds = new EnergySelector().select(beam, 50, Rng.create(9));
+    List<Particle> seeds = WeightedSelection.draw(beam, new EnergyWeight(), 50, Rng.create(9));
 
     assertThat(seeds).extracting(Particle::energy).containsOnly(0.1, 0.9);
+  }
+
+  @Test
+  void energyWeightIsTheParticlesEnergy() {
+    assertThat(new EnergyWeight().weight(Particle.of(7.5, 0.2))).isEqualTo(7.5);
+  }
+
+  @Test
+  void selectionFollowsTheWeightNotTheEnergy() {
+    // Equal weights: the particle with almost all the energy is drawn about a third of the time.
+    List<Particle> beam =
+        List.of(Particle.of(1.0, 0.1), Particle.of(1000.0, 0.5), Particle.of(1.0, 0.9));
+    SelectionWeight uniform = particle -> 1.0;
+
+    List<Particle> drawn = WeightedSelection.draw(beam, uniform, 30_000, Rng.create(10));
+
+    assertThat(drawn.stream().filter(beam.get(1)::equals)).hasSizeBetween(9_500, 10_500);
+  }
+
+  @Test
+  void particlesWithZeroWeightAreNeverDrawn() {
+    List<Particle> beam =
+        List.of(Particle.of(5.0, 0.1), Particle.of(5.0, 0.5), Particle.of(5.0, 0.9));
+    SelectionWeight highChargeOnly = particle -> particle.charge() > 0.8 ? 1.0 : 0.0;
+
+    List<Particle> drawn = WeightedSelection.draw(beam, highChargeOnly, 500, Rng.create(11));
+
+    assertThat(drawn).containsOnly(beam.get(2));
+  }
+
+  @Test
+  void invalidWeightsAreRejected() {
+    List<Particle> beam = List.of(Particle.of(1.0, 0.1), Particle.of(2.0, 0.5));
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> WeightedSelection.draw(beam, particle -> -1.0, 1, Rng.create(1)));
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> WeightedSelection.draw(beam, particle -> Double.NaN, 1, Rng.create(1)));
   }
 }
