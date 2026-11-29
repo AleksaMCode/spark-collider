@@ -271,7 +271,7 @@ class ParquetBeamStoreIntegrationTest {
 
     assertThatThrownBy(() -> store.save(failing, 0, kept))
         .hasStackTraceContaining("task failed on purpose");
-    assertThat(entriesAt(kept)).containsExactlyInAnyOrder("_snapshot", "data-1");
+    assertThat(entriesAt(kept)).containsExactlyInAnyOrder("_snapshot-1", "data-1");
 
     assertThat(store.load(kept).beam().collect()).isEqualTo(particles);
     // Nothing is left behind from the failed attempt, so the next save starts clean.
@@ -315,15 +315,46 @@ class ParquetBeamStoreIntegrationTest {
   }
 
   @Test
-  void malformedManifestIsRejected() throws IOException {
+  void snapshotWithOnlyDamagedManifestIsNotLoaded() throws IOException {
     String damaged = location("damaged");
     store.save(spark.parallelize(List.of(Particle.of(1.0, 0.1)), 1), 0, damaged);
 
-    writeFile(damaged + "/_snapshot", "version=not-a-number\n");
+    writeFile(damaged + "/_snapshot-1", "version=not-a-number\ncomplete=true\n");
 
     assertThatIllegalArgumentException()
         .isThrownBy(() -> store.load(damaged))
-        .withMessageContaining("malformed");
+        .withMessageContaining("There is no beam snapshot");
+  }
+
+  @Test
+  void emptyNewerManifestIsPassedOver() throws IOException {
+    List<Particle> particles = List.of(Particle.of(1.0, 0.1), Particle.of(2.0, 0.2));
+    String truncated = location("truncated");
+    store.save(spark.parallelize(particles, 1), 7, truncated);
+    // What a file system shows of a manifest whose writing was cut short at the very start.
+    writeFile(truncated + "/_snapshot-2", "");
+
+    BeamSnapshot loaded = store.load(truncated);
+
+    assertThat(loaded.beam().collect()).isEqualTo(particles);
+    assertThat(loaded.completedRuns()).isEqualTo(7);
+  }
+
+  @Test
+  void partlyWrittenNewerManifestIsPassedOver() throws IOException {
+    List<Particle> particles = List.of(Particle.of(1.0, 0.1), Particle.of(2.0, 0.2));
+    String partial = location("partial");
+    store.save(spark.parallelize(particles, 1), 7, partial);
+    // Cut short in the middle of a number: without the closing line, the 1 that is left of a
+    // larger partition count must not be believed.
+    writeFile(partial + "/_snapshot-2", "version=2\npartitions=1");
+    writeFile(partial + "/_snapshot-3", "version=3\npartitions=4\ncompletedRuns=9\ncomplete=tr");
+    writeFile(partial + "/_snapshot-notes", "not a manifest at all");
+
+    BeamSnapshot loaded = store.load(partial);
+
+    assertThat(loaded.beam().collect()).isEqualTo(particles);
+    assertThat(loaded.completedRuns()).isEqualTo(7);
   }
 
   @Test
@@ -335,7 +366,7 @@ class ParquetBeamStoreIntegrationTest {
     }
 
     assertThat(store.load(repeated).beam().collect()).containsExactly(Particle.of(3.0, 0.5));
-    assertThat(entriesAt(repeated)).containsExactlyInAnyOrder("_snapshot", "data-3");
+    assertThat(entriesAt(repeated)).containsExactlyInAnyOrder("_snapshot-3", "data-3");
   }
 
   @Test
@@ -345,12 +376,13 @@ class ParquetBeamStoreIntegrationTest {
     store.save(spark.parallelize(particles, 1), 0, interrupted);
     // What a save leaves behind if it stops after writing particles but before the manifest.
     writeFile(interrupted + "/data-2/part-00000.parquet", "not a complete file");
+    writeFile(interrupted + "/_snapshot-2", "version=2\npartitions=1\n");
 
     assertThat(store.load(interrupted).beam().collect()).isEqualTo(particles);
 
     store.save(spark.parallelize(List.of(Particle.of(5.0, 0.5)), 1), 0, interrupted);
     assertThat(store.load(interrupted).beam().collect()).containsExactly(Particle.of(5.0, 0.5));
-    assertThat(entriesAt(interrupted)).containsExactlyInAnyOrder("_snapshot", "data-2");
+    assertThat(entriesAt(interrupted)).containsExactlyInAnyOrder("_snapshot-2", "data-2");
   }
 
   /** The names of the files and folders directly inside a location. */
