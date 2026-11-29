@@ -16,8 +16,9 @@ import org.apache.spark.sql.Row;
 import org.apache.spark.sql.RowFactory;
 import org.apache.spark.sql.SaveMode;
 import org.apache.spark.sql.SparkSession;
-import org.apache.spark.sql.functions;
 import org.apache.spark.sql.types.DataTypes;
+import org.apache.spark.sql.types.Metadata;
+import org.apache.spark.sql.types.MetadataBuilder;
 import org.apache.spark.sql.types.StructType;
 import scala.Tuple2;
 
@@ -29,20 +30,25 @@ import scala.Tuple2;
  * through the driver.
  *
  * <p>A snapshot records where every particle was: its partition and its position in it. Loading
- * puts each particle back in the same place. A simulation continued from a snapshot therefore gives
- * exactly the results it would have given without the interruption.
+ * puts each particle back in the same place, in the same number of partitions, including empty
+ * ones. A simulation continued from a snapshot therefore gives exactly the results it would have
+ * given without the interruption.
  */
 public final class ParquetBeamStore {
 
   private static final String PARTITION = "partition";
   private static final String POSITION = "position";
 
-  private static final StructType SCHEMA =
-      new StructType()
-          .add(PARTITION, DataTypes.IntegerType, false)
-          .add(POSITION, DataTypes.LongType, false)
-          .add("energy", DataTypes.DoubleType, false)
-          .add("charge", DataTypes.DoubleType, false);
+  private static final String ENERGY = "energy";
+  private static final String CHARGE = "charge";
+
+  /**
+   * Name of the snapshot's own piece of information: how many partitions the beam had. It is kept
+   * in the files' schema, attached to the partition column, so it is saved and replaced together
+   * with the particles. It cannot be worked out from the particles, because partitions may be
+   * empty.
+   */
+  private static final String PARTITION_COUNT = "beamPartitions";
 
   /** Positions use the low bits of a sort key and the partition the bits above them. */
   private static final int POSITION_BITS = 40;
@@ -92,7 +98,7 @@ public final class ParquetBeamStore {
     boolean written = false;
     try {
       spark
-          .createDataFrame(rows, SCHEMA)
+          .createDataFrame(rows, schema(beam.getNumPartitions()))
           .write()
           .mode(SaveMode.Overwrite)
           .parquet(staging.toString());
@@ -136,19 +142,40 @@ public final class ParquetBeamStore {
    * Loads a saved beam in the layout it was saved in.
    *
    * @param location the URI of the folder a beam was saved to
-   * @throws IllegalArgumentException if the snapshot holds no particles
+   * @throws IllegalArgumentException if the location does not hold a snapshot saved by this class,
+   *     or the snapshot holds no particles
    */
   public JavaRDD<Particle> load(String location) {
-    Dataset<Row> rows = spark.read().schema(SCHEMA).parquet(location);
-    Row last = rows.agg(functions.max(PARTITION)).first();
-    if (last.isNullAt(0)) {
+    Dataset<Row> rows = spark.read().parquet(location);
+    int partitions = partitionCount(rows.schema(), location);
+    if (rows.isEmpty()) {
       throw new IllegalArgumentException("The snapshot at " + location + " holds no particles");
     }
-    int partitions = last.getInt(0) + 1;
-    return rows.javaRDD()
+    return rows.select(PARTITION, POSITION, ENERGY, CHARGE)
+        .javaRDD()
         .mapToPair(new ToKeyedParticle())
         .repartitionAndSortWithinPartitions(new SavedLayout(partitions))
         .values();
+  }
+
+  /** The layout of the files, with the beam's partition count recorded in it. */
+  private static StructType schema(int partitions) {
+    Metadata count = new MetadataBuilder().putLong(PARTITION_COUNT, partitions).build();
+    return new StructType()
+        .add(PARTITION, DataTypes.IntegerType, false, count)
+        .add(POSITION, DataTypes.LongType, false)
+        .add(ENERGY, DataTypes.DoubleType, false)
+        .add(CHARGE, DataTypes.DoubleType, false);
+  }
+
+  /** Reads the beam's partition count back from the files' schema. */
+  private static int partitionCount(StructType schema, String location) {
+    if (schema.getFieldIndex(PARTITION).isEmpty()
+        || !schema.apply(PARTITION).metadata().contains(PARTITION_COUNT)) {
+      throw new IllegalArgumentException(
+          "The files at " + location + " are not a beam snapshot saved by this version");
+    }
+    return Math.toIntExact(schema.apply(PARTITION).metadata().getLong(PARTITION_COUNT));
   }
 
   private static long sortKey(int partition, long position) {

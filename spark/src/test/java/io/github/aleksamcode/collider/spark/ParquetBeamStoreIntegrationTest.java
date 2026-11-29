@@ -16,6 +16,7 @@ import java.util.List;
 import org.apache.spark.SparkConf;
 import org.apache.spark.api.java.JavaRDD;
 import org.apache.spark.api.java.JavaSparkContext;
+import org.apache.spark.sql.SaveMode;
 import org.apache.spark.sql.SparkSession;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -41,6 +42,7 @@ class ParquetBeamStoreIntegrationTest {
 
   private static GenericContainer<?> silo;
   private static JavaSparkContext spark;
+  private static SparkSession session;
   private static ParquetBeamStore store;
 
   @BeforeAll
@@ -76,7 +78,8 @@ class ParquetBeamStoreIntegrationTest {
             // Buffers uploads in memory, so nothing is written to the local disk on the way.
             .set("spark.hadoop.fs.s3a.fast.upload.buffer", "bytebuffer");
     spark = new JavaSparkContext(conf);
-    store = new ParquetBeamStore(SparkSession.builder().sparkContext(spark.sc()).getOrCreate());
+    session = SparkSession.builder().sparkContext(spark.sc()).getOrCreate();
+    store = new ParquetBeamStore(session);
   }
 
   /** Creates the bucket with the client that ships inside the Silo image. */
@@ -252,6 +255,48 @@ class ParquetBeamStoreIntegrationTest {
     // Nothing is left behind from the failed attempt, so the next save starts clean.
     store.save(spark.parallelize(List.of(Particle.of(5.0, 0.5)), 1), kept);
     assertThat(store.load(kept).collect()).containsExactly(Particle.of(5.0, 0.5));
+  }
+
+  @Test
+  void emptyPartitionsAreRestored() {
+    Particle first = Particle.of(1.0, 0.1);
+    Particle second = Particle.of(2.0, 0.2);
+    JavaRDD<Particle> empty = spark.parallelize(List.<Particle>of(), 1);
+    // Partitions: none, [first], none, [second], none.
+    JavaRDD<Particle> beam =
+        empty
+            .union(spark.parallelize(List.of(first), 1))
+            .union(empty)
+            .union(spark.parallelize(List.of(second), 1))
+            .union(empty);
+
+    store.save(beam, location("gaps"));
+    JavaRDD<Particle> loaded = store.load(location("gaps"));
+
+    assertThat(loaded.getNumPartitions()).isEqualTo(5);
+    assertThat(loaded.glom().collect())
+        .containsExactly(List.of(), List.of(first), List.of(), List.of(second), List.of());
+  }
+
+  @Test
+  void filesThatAreNotSnapshotAreRejected() {
+    String unrelated = location("unrelated");
+    String lookalike = location("lookalike");
+    session.range(3).write().mode(SaveMode.Overwrite).parquet(unrelated);
+    // Has a column with the right name, but not the partition count a snapshot records with it.
+    session
+        .range(3)
+        .withColumnRenamed("id", "partition")
+        .write()
+        .mode(SaveMode.Overwrite)
+        .parquet(lookalike);
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> store.load(unrelated))
+        .withMessageContaining("not a beam snapshot");
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> store.load(lookalike))
+        .withMessageContaining("not a beam snapshot");
   }
 
   @Test
