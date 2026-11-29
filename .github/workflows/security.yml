@@ -31,6 +31,24 @@ jobs:
           version="$(cat .osv-scanner-version)"
           docker run --rm -v "$PWD:/src" "ghcr.io/google/osv-scanner:$version" scan source --recursive /src
 
+  secrets:
+    name: Committed secrets
+    runs-on: ubuntu-26.04
+    steps:
+      # Every commit, not only the newest: a secret stays readable in the history after the
+      # file that held it is changed or removed.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Looks through the history for passwords, keys and tokens, and fails if it finds one. What
+      # it prints says where, without the secret itself. Run locally with "make secrets".
+      # The version comes from .gitleaks-version, which "make secrets" reads too.
+      - name: Run Gitleaks
+        run: |
+          version="$(cat .gitleaks-version)"
+          docker run --rm -v "$PWD:/repo" "ghcr.io/gitleaks/gitleaks:$version" git /repo --redact --no-banner
+
   code-scanning:
     name: Code scanning (CodeQL)
     runs-on: ubuntu-26.04
