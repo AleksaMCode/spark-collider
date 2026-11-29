@@ -74,12 +74,12 @@ class ApiIntegrationTest {
     return JSON.readTree(response.body());
   }
 
-  /** Asks for the simulation until it has the given status, and returns it. */
-  private static JsonNode awaitStatus(String id, String status)
+  /** Asks for the simulation at an address until it has the given status, and returns it. */
+  private static JsonNode awaitStatus(String address, String status)
       throws IOException, InterruptedException {
     long deadline = System.nanoTime() + PATIENCE.toNanos();
     while (true) {
-      JsonNode simulation = get(SIMULATIONS + "/" + id);
+      JsonNode simulation = get(address);
       if (status.equals(simulation.get(STATUS).asText())) {
         return simulation;
       }
@@ -107,7 +107,7 @@ class ApiIntegrationTest {
     assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
     String id = JSON.readTree(created.body()).get("id").asText();
     String simulation = SIMULATIONS + "/" + id;
-    assertThat(awaitStatus(id, "FINISHED").get("completedRuns").asInt()).isEqualTo(2);
+    assertThat(awaitStatus(simulation, "FINISHED").get("completedRuns").asInt()).isEqualTo(2);
     assertThat(get(simulation + "/runs")).hasSize(2);
     assertThat(get(simulation + "/runs/2").get("sample")).hasSize(50);
     assertThat(get(simulation + "/snapshot").get("run").asInt()).isEqualTo(2);
@@ -141,38 +141,55 @@ class ApiIntegrationTest {
                 .beamSize(1_000)
                 .numberOfSeeds(200)
                 .crossingsPerRun(10)
-                .runs(3)
+                // Far more than it can do before it is stopped just below.
+                .runs(10_000)
                 .seed(2026)
                 .build(),
             4);
     HttpResponse<String> created = send(posting(SIMULATIONS, JSON.writeValueAsString(spec)));
-    String id = JSON.readTree(created.body()).get("id").asText();
+    String simulation = SIMULATIONS + "/" + JSON.readTree(created.body()).get("id").asText();
+    // The simulation is stopped first and continued only once the stream is open. Listening to
+    // one that is already running would be a race: the runs could be over before the stream is
+    // there, and a stream does not repeat what happened before it was opened.
+    send(posting(simulation + "/stop", ""));
+    int done = awaitStatus(simulation, "STOPPED").get("completedRuns").asInt();
     BlockingQueue<String> lines = new LinkedBlockingQueue<>();
 
     // Read as a browser reads it: the request stays open, and lines arrive as things happen.
     CompletableFuture<Void> stream =
         client
             .sendAsync(
-                to(SIMULATIONS + "/" + id + "/events")
+                to(simulation + "/events")
                     // What a browser sends when it opens an event stream.
                     .header("Accept", "text/event-stream")
                     .build(),
                 HttpResponse.BodyHandlers.ofLines())
             .thenAccept(response -> response.body().forEach(lines::add));
-
-    List<String> received = new ArrayList<>();
-    while (received.stream().noneMatch(line -> line.contains("\"status\":\"FINISHED\""))) {
-      String line = lines.poll(PATIENCE.toSeconds(), TimeUnit.SECONDS);
-      assertThat(line).as("a line of the stream; so far: %s", received).isNotNull();
-      received.add(line);
-    }
+    // The stream starts with the simulation as it is, which shows that it is open.
+    List<String> before = linesUntilStatus(lines, "STOPPED");
+    send(posting(simulation + "/resume", "{\"targetRuns\": " + (done + 2) + "}"));
+    List<String> received = linesUntilStatus(lines, "FINISHED");
     stream.cancel(true);
+
+    assertThat(before).contains("event: simulation").doesNotContain("event: run");
     assertThat(received).contains("event: simulation", "event: run");
     assertThat(received)
         .filteredOn(line -> line.startsWith("data:") && line.contains("\"particleCount\""))
         .extracting(line -> JSON.readTree(line.substring("data:".length())).get("run").asInt())
-        .containsSubsequence(3)
-        .isSorted();
+        .containsExactly(done + 1, done + 2);
+  }
+
+  /** Takes lines of a stream until one carries a simulation in the given status. */
+  private static List<String> linesUntilStatus(BlockingQueue<String> lines, String status)
+      throws InterruptedException {
+    List<String> received = new ArrayList<>();
+    String marker = "\"status\":\"" + status + "\"";
+    while (received.stream().noneMatch(line -> line.contains(marker))) {
+      String line = lines.poll(PATIENCE.toSeconds(), TimeUnit.SECONDS);
+      assertThat(line).as("a line of the stream; so far: %s", received).isNotNull();
+      received.add(line);
+    }
+    return received;
   }
 
   @Test
