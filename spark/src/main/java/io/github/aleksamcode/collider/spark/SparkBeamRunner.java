@@ -39,8 +39,12 @@ import org.apache.spark.storage.StorageLevel;
  * </ol>
  *
  * <p>A simulation is reproducible: the same configuration, seed and number of partitions give the
- * same results on any cluster. The results differ from those of the single-threaded runner, which
- * pairs particles across the whole beam, but follow the same distribution.
+ * same results on any cluster.
+ *
+ * <p>The results are close to those of the single-threaded runner but not statistically identical.
+ * That runner pairs particles across the whole beam, while this one pairs them within partitions.
+ * The rule that one particle collides twice when the count is odd also applies to every partition
+ * separately here, so a crossing can have up to one extra collision per partition.
  *
  * <p>The seed particles of a run pass through the driver, so {@code numberOfSeeds} of them must fit
  * in its memory. The beam itself never does. The runner does not own the Spark context; closing the

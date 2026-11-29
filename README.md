@@ -159,7 +159,12 @@ Every new beam is created from its broadcast seeds alone, never from the previou
 
 Every random choice is derived from the simulation seed, with an independent stream for each run, step and partition. A shuffle delivers particles in no fixed order, so each partition sorts its particles before colliding them. The same configuration, seed and number of partitions therefore give exactly the same results on any cluster.
 
-The single-threaded runner pairs particles across the whole beam, while the Spark runner pairs them within partitions. Their results follow the same distribution but are not identical run for run.
+The two runners give close but not statistically identical results, for two reasons:
+
+- **Pairing.** The single-threaded runner pairs particles across the whole beam in every crossing. The Spark runner pairs them within partitions, and a particle stays in the same partition for all crossings of a run.
+- **Collision count.** With an odd number of particles, one particle collides twice in a crossing. The single-threaded runner applies that rule once, to the whole beam. The Spark runner applies it to every partition with an odd number of particles, so it can perform up to one extra collision per partition in each crossing. Partition sizes are random, so that number varies from run to run.
+
+Both effects shrink as partitions grow, since the extra collisions are at most one per partition among all of that partition's collisions.
 
 ### Snapshots
 

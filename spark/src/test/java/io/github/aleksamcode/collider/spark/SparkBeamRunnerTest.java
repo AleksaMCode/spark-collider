@@ -159,7 +159,9 @@ class SparkBeamRunnerTest {
   }
 
   @Test
-  void resultsFollowTheSameDistributionAsTheLocalRunner() {
+  void resultsStayCloseToTheLocalRunner() {
+    // The runners pair particles differently and can differ slightly in collision count, so
+    // their results are compared loosely, not expected to match.
     SimulationConfig config =
         config()
             .beamSize(4_000)
