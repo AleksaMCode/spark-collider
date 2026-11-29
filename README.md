@@ -344,7 +344,7 @@ The tables are created and changed by migrations in `server/src/main/resources/d
 
 To change the schema:
 
-1. Run `make migration name=add_simulation_name`. It creates the next numbered file, here `V2__add_simulation_name.sql`, for you to fill with SQL. Do not edit a migration that has already been applied to a database you want to keep.
+1. Run `make migration name=add_simulation_name`. It creates the next numbered file, such as `V3__add_simulation_name.sql`, for you to fill with SQL. Do not edit a migration that has already been applied to a database you want to keep.
 2. Run `make jooq` to regenerate the Java classes. That needs Docker.
 3. Run `make integration-test`.
 4. Commit the migration and the regenerated classes together.
@@ -361,7 +361,7 @@ The server reads its settings from environment variables, or from a `.env` file 
 | `SERVER_PORT` | `8080` | The port the server listens on. |
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | none | The PostgreSQL database. |
 | `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | none | The bucket snapshots are kept in, and the key to sign in with. |
-| `S3_ENDPOINT` | Amazon S3 | The address of the storage, such as `http://localhost:9000` for the local Silo. |
+| `S3_ENDPOINT` | Amazon S3 | The address of the storage, such as `http://localhost:9000` for the local Silo. The connection is encrypted unless the address starts with `http:`. |
 | `S3_REGION` | `us-east-1` | The region of the bucket. |
 | `SPARK_MASTER` | `local[*]` | Where Spark runs: inside the server on every core, or on a cluster such as `spark://host:7077`. |
 | `SIMULATION_MAX_CONCURRENT` | `1` | How many simulations run at the same time. |
