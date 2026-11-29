@@ -29,7 +29,8 @@ public enum SimulationStatus {
 
   private Set<SimulationStatus> successors() {
     return switch (this) {
-      case QUEUED -> Set.of(RUNNING, STOPPED);
+      // FAILED: when it cannot even be started, for example because the database is down.
+      case QUEUED -> Set.of(RUNNING, STOPPED, FAILED);
       case RUNNING -> Set.of(FINISHED, STOPPED, FAILED, INTERRUPTED);
       case FINISHED, STOPPED, FAILED, INTERRUPTED -> Set.of(QUEUED);
     };

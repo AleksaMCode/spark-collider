@@ -9,12 +9,15 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** The three repositories kept in memory, behaving as the database ones do. */
 public final class InMemoryStore
     implements SimulationRepository, RunSummaryRepository, SnapshotRepository {
 
   private final Map<UUID, Simulation> simulations = new ConcurrentHashMap<>();
+  private final AtomicInteger failingFinds = new AtomicInteger();
+  private final AtomicInteger failingUpdates = new AtomicInteger();
   private final Map<UUID, Map<Integer, RunSummary>> summaries = new ConcurrentHashMap<>();
   private final Map<UUID, Map<Integer, SnapshotRecord>> snapshots = new ConcurrentHashMap<>();
 
@@ -25,11 +28,13 @@ public final class InMemoryStore
 
   @Override
   public boolean update(Simulation simulation) {
+    failIfAsked(failingUpdates);
     return simulations.replace(simulation.id(), simulation) != null;
   }
 
   @Override
   public Optional<Simulation> find(UUID id) {
+    failIfAsked(failingFinds);
     return Optional.ofNullable(simulations.get(id));
   }
 
@@ -85,6 +90,22 @@ public final class InMemoryStore
   @Override
   public void deleteBefore(UUID simulationId, int run) {
     snapshots.getOrDefault(simulationId, Map.of()).keySet().removeIf(saved -> saved < run);
+  }
+
+  /** Makes the next attempts to find a simulation fail, as when the database is down. */
+  void failNextFinds(int count) {
+    failingFinds.set(count);
+  }
+
+  /** Makes the next attempts to update a simulation fail, as when the database is down. */
+  void failNextUpdates(int count) {
+    failingUpdates.set(count);
+  }
+
+  private static void failIfAsked(AtomicInteger remaining) {
+    if (remaining.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
+      throw new IllegalStateException("the database cannot be reached");
+    }
   }
 
   /** Every snapshot record kept for a simulation, in run order. */

@@ -100,20 +100,37 @@ final class SimulationExecution {
    * Runs a simulation that is waiting for its turn. Nothing happens if it is no longer waiting,
    * because it was stopped or removed in the meantime, or if the server is shutting down.
    */
-  // Whatever goes wrong while a simulation runs has to end up as its stored status, not as the
-  // death of a worker thread.
+  // Whatever goes wrong with a simulation, from the moment a worker takes it, has to end up as
+  // its stored status, not as the death of a worker thread.
   @SuppressWarnings("PMD.AvoidCatchingGenericException")
   void run(UUID id) {
-    Optional<Simulation> started = start(id);
-    if (started.isEmpty()) {
-      return;
-    }
     try {
-      advance(started.get());
+      // Starting is inside the handling too: if it fails, no worker holds the simulation any
+      // more, and it must not be left looking as if it were still waiting for one.
+      Optional<Simulation> started = start(id);
+      if (started.isPresent()) {
+        advance(started.get());
+      }
     } catch (RuntimeException e) {
-      abandon(id, e);
+      recordFailure(id, e);
     } finally {
       pauses.forgetStop(id);
+    }
+  }
+
+  /**
+   * Stores that a simulation ended with an error. If that cannot be stored either, which is what
+   * happens when the database is the problem, the failure is logged and the simulation keeps the
+   * status it has: the next start of the server puts one that is waiting back in the queue, and
+   * marks one that is running as interrupted.
+   */
+  @SuppressWarnings("PMD.AvoidCatchingGenericException")
+  private void recordFailure(UUID id, RuntimeException failure) {
+    try {
+      abandon(id, failure);
+    } catch (RuntimeException e) {
+      e.addSuppressed(failure);
+      LOG.error("Simulation {} failed, and that could not be stored", id, e);
     }
   }
 
@@ -205,23 +222,27 @@ final class SimulationExecution {
     }
   }
 
-  /** Records that a running simulation ended with an error. */
+  /**
+   * Records that a simulation a worker had taken ended with an error. It is running, or still
+   * waiting if the error came while it was being started.
+   */
   private void abandon(UUID id, RuntimeException failure) {
     lock.lock();
     try {
-      Optional<Simulation> running =
-          simulations
-              .find(id)
-              .filter(simulation -> simulation.status() == SimulationStatus.RUNNING);
-      if (running.isEmpty()) {
+      Optional<Simulation> taken =
+          simulations.find(id).filter(simulation -> simulation.status().isActive());
+      if (taken.isEmpty()) {
         LOG.error("Simulation {} failed after it had ended", id, failure);
-      } else if (pauses.isShuttingDown()) {
+      } else if (!pauses.isShuttingDown()) {
+        LOG.error("Simulation {} failed", id, failure);
+        store(taken.get().failed(describe(failure), clock.instant()));
+      } else if (taken.get().status() == SimulationStatus.RUNNING) {
         // Shutting down cuts a run short; that is not the simulation's fault.
         LOG.warn("Simulation {} was interrupted by the server shutting down", id, failure);
-        store(running.get().withStatus(SimulationStatus.INTERRUPTED, clock.instant()));
+        store(taken.get().withStatus(SimulationStatus.INTERRUPTED, clock.instant()));
       } else {
-        LOG.error("Simulation {} failed", id, failure);
-        store(running.get().failed(describe(failure), clock.instant()));
+        // It never started, so it keeps its place in the queue for the next start of the server.
+        LOG.warn("Simulation {} could not be started while the server shut down", id, failure);
       }
     } finally {
       lock.unlock();

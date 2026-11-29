@@ -48,6 +48,7 @@ class SimulationServiceTest {
 
   private static final StorageSettings STORAGE =
       new StorageSettings("beams", Optional.empty(), "us-east-1", "key", "secret");
+  private static final String CLUSTER_GONE = "the cluster went away";
   private static final Instant START = Instant.parse("2026-11-29T10:00:00Z");
 
   private final InMemoryStore store = new InMemoryStore();
@@ -333,7 +334,7 @@ class SimulationServiceTest {
     Simulation created = service.create(SPEC);
     sessions.beforeRun(run -> {
       if (run == 3) {
-        throw new IllegalStateException("the cluster went away");
+        throw new IllegalStateException(CLUSTER_GONE);
       }
     });
 
@@ -341,10 +342,75 @@ class SimulationServiceTest {
 
     Simulation failed = stored(created.id());
     assertThat(failed.status()).isEqualTo(SimulationStatus.FAILED);
-    assertThat(failed.error()).contains("the cluster went away");
+    assertThat(failed.error()).contains(CLUSTER_GONE);
     assertThat(failed.completedRuns()).isEqualTo(2);
     assertThat(service.summaries(created.id())).isEqualTo(uninterrupted(2));
     assertThat(sessions.closed()).isEqualTo(1);
+  }
+
+  @Test
+  void simulationThatCannotBeStartedIsNotLeftWaitingForWorkerThatIsGone() {
+    UUID created = service.create(SPEC).id();
+    // The database fails just as the worker looks the simulation up to start it.
+    store.failNextFinds(1);
+
+    runHandedOver();
+
+    Simulation failed = stored(created);
+    assertThat(failed.status()).isEqualTo(SimulationStatus.FAILED);
+    assertThat(failed.error()).contains("the database cannot be reached");
+    assertThat(sessions.opened()).isZero();
+    // The database is back: it can be tried again, and runs from its first run.
+    service.resume(created, OptionalInt.empty());
+    runHandedOver();
+    assertThat(statusOf(created)).isEqualTo(SimulationStatus.FINISHED);
+    assertThat(service.summaries(created)).isEqualTo(uninterrupted(RUNS));
+  }
+
+  @Test
+  void simulationWhoseStartCannotBeStoredIsNotLeftWaitingEither() {
+    UUID created = service.create(SPEC).id();
+    store.failNextUpdates(1);
+
+    runHandedOver();
+
+    assertThat(statusOf(created)).isEqualTo(SimulationStatus.FAILED);
+    assertThat(sessions.opened()).isZero();
+  }
+
+  @Test
+  void failureThatCannotBeStoredLeavesTheSimulationForTheNextStartOfTheServer() {
+    UUID created = service.create(SPEC).id();
+    // The database is down for the start and for the attempt to store that it failed.
+    store.failNextFinds(2);
+
+    // The worker survives, which it would not if the failure escaped it.
+    runHandedOver();
+
+    assertThat(statusOf(created)).isEqualTo(SimulationStatus.QUEUED);
+    // When the server starts again, the simulation is put back in the queue.
+    service.recover();
+    runHandedOver();
+    assertThat(statusOf(created)).isEqualTo(SimulationStatus.FINISHED);
+  }
+
+  @Test
+  void failureDuringTheRunsThatCannotBeStoredDoesNotEscapeTheWorker() {
+    UUID created = service.create(SPEC).id();
+    sessions.beforeRun(run -> {
+      if (run == 2) {
+        // The run fails, and the database is down when that is to be stored.
+        store.failNextFinds(1);
+        throw new IllegalStateException(CLUSTER_GONE);
+      }
+    });
+
+    runHandedOver();
+
+    // Still stored as running; the next start of the server marks it as interrupted.
+    assertThat(statusOf(created)).isEqualTo(SimulationStatus.RUNNING);
+    service.recover();
+    assertThat(statusOf(created)).isEqualTo(SimulationStatus.INTERRUPTED);
   }
 
   @Test
@@ -352,7 +418,7 @@ class SimulationServiceTest {
     Simulation created = service.create(SPEC);
     sessions.beforeRun(run -> {
       if (run == 4) {
-        throw new IllegalStateException("the cluster went away");
+        throw new IllegalStateException(CLUSTER_GONE);
       }
     });
     runHandedOver();

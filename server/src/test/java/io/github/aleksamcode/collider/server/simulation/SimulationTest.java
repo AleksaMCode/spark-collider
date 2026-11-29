@@ -111,7 +111,8 @@ class SimulationTest {
   @Test
   void transitionsMatchSimulationLifecycle() {
     assertThat(successors(SimulationStatus.QUEUED))
-        .containsExactlyInAnyOrder(SimulationStatus.RUNNING, SimulationStatus.STOPPED);
+        .containsExactlyInAnyOrder(
+            SimulationStatus.RUNNING, SimulationStatus.STOPPED, SimulationStatus.FAILED);
     assertThat(successors(SimulationStatus.RUNNING))
         .containsExactlyInAnyOrder(
             SimulationStatus.FINISHED,
