@@ -19,7 +19,7 @@ public final class MigrateDatabase {
   /** Applies the migrations that the database in the settings has not had yet. */
   public static void main(String[] args) {
     DatabaseSettings settings = ServerConfig.loadDatabase();
-    LOG.info("Migrating {}", settings.url());
+    LOG.info("Migrating {}", settings.urlWithoutSecrets());
     // Opening the database applies the migrations; there is nothing else to do with it.
     try (Database _ = new Database(settings)) {
       LOG.info("The database is up to date");

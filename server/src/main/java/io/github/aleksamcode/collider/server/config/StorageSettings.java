@@ -34,13 +34,16 @@ public record StorageSettings(
     return "s3a://" + bucket + "/simulations/" + simulationId;
   }
 
-  /** Leaves the secret out, so that logging the settings cannot leak it. */
+  /**
+   * Leaves out the secret, and whatever in the endpoint could be one, so that logging the settings
+   * cannot leak it.
+   */
   @Override
   public String toString() {
     return "StorageSettings[bucket="
         + bucket
         + ", endpoint="
-        + endpoint.orElse("Amazon S3")
+        + endpoint.map(Redaction::url).orElse("Amazon S3")
         + ", region="
         + region
         + ", accessKey="

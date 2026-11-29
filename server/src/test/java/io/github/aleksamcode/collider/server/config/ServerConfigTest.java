@@ -26,6 +26,8 @@ class ServerConfigTest {
   private static final String ACCESS_KEY = "s3.access.key";
   private static final String SECRET_KEY = "s3.secret.key";
   private static final String BEAMS = "beams";
+  private static final String REGION = "us-east-1";
+  private static final String DB_USER = "user";
   private static final String ANY_ADDRESS = "all.interfaces.example";
   private static final String KEY = "key";
   private static final String SECRET = "database-password";
@@ -139,12 +141,11 @@ class ServerConfigTest {
 
   @Test
   void secretsAreLeftOutOfTheTextForm() {
-    DatabaseSettings database = new DatabaseSettings("jdbc:postgresql://host/db", "user", SECRET);
+    DatabaseSettings database = new DatabaseSettings("jdbc:postgresql://host/db", DB_USER, SECRET);
     StorageSettings storage =
-        new StorageSettings(
-            BEAMS, Optional.of("http://storage:9000"), "us-east-1", KEY, STORAGE_SECRET);
+        new StorageSettings(BEAMS, Optional.of("http://storage:9000"), REGION, KEY, STORAGE_SECRET);
     StorageSettings amazon =
-        new StorageSettings(BEAMS, Optional.empty(), "us-east-1", KEY, STORAGE_SECRET);
+        new StorageSettings(BEAMS, Optional.empty(), REGION, KEY, STORAGE_SECRET);
     ServerConfig config =
         new ServerConfig(
             HttpSettings.defaults(),
@@ -153,7 +154,7 @@ class ServerConfigTest {
             SparkSettings.defaults(),
             SimulationSettings.defaults());
 
-    assertThat(database.toString()).contains("host/db", "user").doesNotContain(SECRET);
+    assertThat(database.toString()).contains("host/db", DB_USER).doesNotContain(SECRET);
     assertThat(storage.toString())
         .contains(BEAMS, "http://storage:9000", KEY)
         .doesNotContain(STORAGE_SECRET);
@@ -162,9 +163,56 @@ class ServerConfigTest {
   }
 
   @Test
+  void passwordWrittenIntoTheDatabaseUrlIsLeftOutOfTheTextForm() {
+    String url = "jdbc:postgresql://db.example:5432/collider?ssl=true&password=" + SECRET;
+    DatabaseSettings inParameters = new DatabaseSettings(url, DB_USER, "unused");
+    DatabaseSettings inFrontOfHost =
+        new DatabaseSettings("jdbc:postgresql://user:" + SECRET + "@db.example/collider", "u", "p");
+
+    assertThat(inParameters.toString())
+        .contains("jdbc:postgresql://db.example:5432/collider?****")
+        .doesNotContain(SECRET);
+    assertThat(inParameters.urlWithoutSecrets())
+        .isEqualTo("jdbc:postgresql://db.example:5432/collider?****");
+    assertThat(inFrontOfHost.urlWithoutSecrets())
+        .isEqualTo("jdbc:postgresql://****@db.example/collider");
+    // The URL that is connected to is the one that was given.
+    assertThat(inParameters.url()).isEqualTo(url);
+  }
+
+  @Test
+  void urlWithoutCredentialsIsShownAsItIs() {
+    String url = "jdbc:postgresql://localhost:5432/collider";
+
+    assertThat(new DatabaseSettings(url, DB_USER, SECRET).urlWithoutSecrets()).isEqualTo(url);
+    // An at sign that is not in front of the host is not taken for a user.
+    assertThat(
+            new DatabaseSettings("jdbc:postgresql://host/data@base", "u", "p").urlWithoutSecrets())
+        .isEqualTo("jdbc:postgresql://host/data@base");
+  }
+
+  @Test
+  void credentialsWrittenIntoTheStorageEndpointAreLeftOutOfTheTextForm() {
+    StorageSettings storage =
+        new StorageSettings(
+            BEAMS,
+            Optional.of(
+                "https://admin:" + STORAGE_SECRET + "@storage.example:9000?token=" + SECRET),
+            REGION,
+            KEY,
+            "unused");
+
+    assertThat(storage.toString())
+        .contains("https://****@storage.example:9000?****")
+        .doesNotContain(STORAGE_SECRET)
+        .doesNotContain(SECRET);
+    assertThat(storage.endpoint().orElseThrow()).contains(STORAGE_SECRET);
+  }
+
+  @Test
   void eachSimulationHasItsOwnSnapshotLocation() {
     StorageSettings storage =
-        new StorageSettings(BEAMS, Optional.empty(), "us-east-1", KEY, STORAGE_SECRET);
+        new StorageSettings(BEAMS, Optional.empty(), REGION, KEY, STORAGE_SECRET);
     UUID id = UUID.fromString("00000000-0000-0000-0000-00000000002a");
 
     assertThat(storage.snapshotLocation(id))
