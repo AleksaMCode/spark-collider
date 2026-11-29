@@ -194,7 +194,7 @@ The server is the Spark driver. It keeps one Spark session open and runs simulat
 | `FINISHED` | Ran all the runs it was asked for. |
 | `STOPPED` | Stopped on request. |
 | `INTERRUPTED` | Was running when the server stopped. |
-| `FAILED` | Ended by an error, which is stored with it. It can be tried again from its last snapshot. |
+| `FAILED` | Ended by an error. What kind of error is stored with it, in general terms; the details are in the server log. It can be tried again from its last snapshot. |
 
 - **Queue.** The queue is the set of simulations stored as `QUEUED`, so it survives a restart. One simulation runs at a time unless `SIMULATION_MAX_CONCURRENT` says otherwise.
 - **Snapshots.** The beam is saved after every 10 runs (`SIMULATION_SNAPSHOT_EVERY_RUNS`), and whenever a simulation stops or finishes. Each simulation has one snapshot location, and a new snapshot replaces the previous one.
