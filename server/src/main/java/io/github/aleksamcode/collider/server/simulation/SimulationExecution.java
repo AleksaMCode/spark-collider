@@ -8,6 +8,7 @@ import java.io.UncheckedIOException;
 import java.time.InstantSource;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
@@ -112,15 +113,24 @@ final class SimulationExecution {
   // its stored status, not as the death of a worker thread.
   @SuppressWarnings("PMD.AvoidCatchingGenericException")
   void run(UUID id) {
+    // Set once this attempt has stored how it ended. From then on the simulation is no longer
+    // this attempt's: it may already have been continued by another worker.
+    AtomicBoolean ended = new AtomicBoolean();
     try {
       // Starting is inside the handling too: if it fails, no worker holds the simulation any
       // more, and it must not be left looking as if it were still waiting for one.
       Optional<Simulation> started = start(id);
       if (started.isPresent()) {
-        advance(started.get());
+        advance(started.get(), ended);
       }
     } catch (RuntimeException e) {
-      recordFailure(id, e);
+      if (ended.get()) {
+        // Closing the beam session failed after the end was stored. The status of the
+        // simulation, and any request to stop it, belong to whoever has it now.
+        LOG.error("Simulation {} failed after its attempt had ended", id, e);
+      } else {
+        recordFailure(id, e);
+      }
     }
     // A request to stop is not cleared here. That is done where the status of this attempt is
     // stored, under the lock. By the time this line is reached the simulation may have been
@@ -161,7 +171,7 @@ final class SimulationExecution {
     }
   }
 
-  private void advance(Simulation started) {
+  private void advance(Simulation started, AtomicBoolean ended) {
     UUID id = started.id();
     SimulationConfig config = configOf(started.spec());
     Optional<String> snapshot = snapshots.latest(id).map(SnapshotRecord::location);
@@ -191,7 +201,7 @@ final class SimulationExecution {
       if (savedRun != session.completedRuns()) {
         save(session, id);
       }
-      finish(simulation);
+      finish(simulation, ended);
     }
   }
 
@@ -229,7 +239,7 @@ final class SimulationExecution {
     snapshots.deleteBefore(id, run);
   }
 
-  private void finish(Simulation simulation) {
+  private void finish(Simulation simulation, AtomicBoolean ended) {
     lock.lock();
     try {
       // Cleared however the attempt ends, also when the simulation finished before the request
@@ -244,6 +254,8 @@ final class SimulationExecution {
         end = SimulationStatus.INTERRUPTED;
       }
       store(simulation.withStatus(end, clock.instant()));
+      // Under the lock, so that it is set before anyone can continue the simulation.
+      ended.set(true);
       LOG.info(
           "Simulation {} is {} after {} runs", simulation.id(), end, simulation.completedRuns());
     } finally {
@@ -253,7 +265,8 @@ final class SimulationExecution {
 
   /**
    * Records that a simulation a worker had taken ended with an error. It is running, or still
-   * waiting if the error came while it was being started.
+   * waiting if the error came while it was being started. Only called for an attempt that has not
+   * stored its end yet, so the simulation is still that attempt's.
    */
   private void abandon(UUID id, RuntimeException failure) {
     lock.lock();
