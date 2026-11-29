@@ -369,7 +369,8 @@ class SimulationServiceTest {
 
     Simulation failed = stored(created.id());
     assertThat(failed.status()).isEqualTo(SimulationStatus.FAILED);
-    assertThat(failed.error()).contains(CLUSTER_GONE);
+    // What is stored says that it failed, not what the failure said: that is for the log.
+    assertThat(failed.error()).contains(SimulationExecution.FAILED_UNEXPECTEDLY);
     assertThat(failed.completedRuns()).isEqualTo(2);
     assertThat(service.summaries(created.id())).isEqualTo(uninterrupted(2));
     assertThat(sessions.closed()).isEqualTo(1);
@@ -385,7 +386,7 @@ class SimulationServiceTest {
 
     Simulation failed = stored(created);
     assertThat(failed.status()).isEqualTo(SimulationStatus.FAILED);
-    assertThat(failed.error()).contains("the database cannot be reached");
+    assertThat(failed.error()).contains(SimulationExecution.FAILED_UNEXPECTEDLY);
     assertThat(sessions.opened()).isZero();
     // The database is back: it can be tried again, and runs from its first run.
     service.resume(created, OptionalInt.empty());
@@ -513,15 +514,60 @@ class SimulationServiceTest {
   }
 
   @Test
-  void failureWithoutMessageIsNamedAfterItsKind() {
+  void storedErrorSaysNothingOfHowTheServerIsSetUp() {
     Simulation created = service.create(SPEC);
-    sessions.beforeRun(_ -> {
-      throw new UnsupportedOperationException();
+    String location = STORAGE.snapshotLocation(created.id());
+    sessions.beforeSave(_ -> {
+      throw new UncheckedIOException(
+          "Could not save the snapshot at " + location, new IOException("connection refused"));
     });
 
     runHandedOver();
 
-    assertThat(stored(created.id()).error()).contains("UnsupportedOperationException");
+    Simulation failed = stored(created.id());
+    assertThat(failed.status()).isEqualTo(SimulationStatus.FAILED);
+    assertThat(failed.error()).contains(SimulationExecution.STORAGE_FAILED);
+    assertThat(failed.error().orElseThrow())
+        .doesNotContain("s3a://")
+        .doesNotContain("beams")
+        .doesNotContain("connection refused");
+  }
+
+  @Test
+  void settingsThatAreNotValidAreNamedInTheStoredError() {
+    // Stored with a number of partitions that is not allowed, as an old row might be.
+    Simulation broken =
+        Simulation.queued(
+            UUID.randomUUID(), SimulationSpec.from(SPEC.toConfig(), 0), clock.instant());
+    store.insert(broken);
+
+    service.recover();
+    runHandedOver();
+
+    Simulation failed = stored(broken.id());
+    assertThat(failed.status()).isEqualTo(SimulationStatus.FAILED);
+    assertThat(failed.error().orElseThrow())
+        .startsWith("The settings of the simulation are not valid")
+        .contains("partitions");
+    assertThat(sessions.opened()).isZero();
+  }
+
+  @Test
+  void snapshotThatIsGoneIsReportedWithoutSayingWhereItWas() {
+    Simulation created = service.create(SPEC);
+    stopBeforeRun(created.id(), 2);
+    runHandedOver();
+    sessions.beforeRun(_ -> {});
+    // The snapshot disappears from storage while the simulation is stopped.
+    sessions.saved().clear();
+
+    service.resume(created.id(), OptionalInt.empty());
+    runHandedOver();
+
+    Simulation failed = stored(created.id());
+    assertThat(failed.status()).isEqualTo(SimulationStatus.FAILED);
+    assertThat(failed.error()).contains("The snapshot to continue from is missing or incomplete");
+    assertThat(failed.error().orElseThrow()).doesNotContain("s3a://");
   }
 
   @Test

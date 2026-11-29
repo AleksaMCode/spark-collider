@@ -1,8 +1,10 @@
 package io.github.aleksamcode.collider.server.simulation;
 
 import io.github.aleksamcode.collider.engine.RunSummary;
+import io.github.aleksamcode.collider.engine.SimulationConfig;
 import io.github.aleksamcode.collider.server.config.SimulationSettings;
 import io.github.aleksamcode.collider.server.config.StorageSettings;
+import java.io.UncheckedIOException;
 import java.time.InstantSource;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,6 +24,12 @@ import org.slf4j.LoggerFactory;
 final class SimulationExecution {
 
   private static final Logger LOG = LoggerFactory.getLogger(SimulationExecution.class);
+
+  static final String STORAGE_FAILED =
+      "The storage for snapshots could not be read or written. The cause is in the server log.";
+
+  static final String FAILED_UNEXPECTEDLY =
+      "The simulation failed unexpectedly. The cause is in the server log.";
 
   /** The run of the last snapshot when there is none. */
   private static final int NOT_SAVED = -1;
@@ -155,13 +163,9 @@ final class SimulationExecution {
 
   private void advance(Simulation started) {
     UUID id = started.id();
+    SimulationConfig config = configOf(started.spec());
     Optional<String> snapshot = snapshots.latest(id).map(SnapshotRecord::location);
-    try (BeamSession session =
-        sessions.open(
-            started.spec().toConfig(),
-            settings.summaryOptions(),
-            started.spec().partitions(),
-            snapshot)) {
+    try (BeamSession session = open(config, started.spec().partitions(), snapshot)) {
       int savedRun = snapshot.isPresent() ? session.completedRuns() : NOT_SAVED;
       // A simulation continues from its snapshot, which may be older than the last run it
       // reported before it was interrupted. Those runs are done again, with the same results.
@@ -188,6 +192,27 @@ final class SimulationExecution {
         save(session, id);
       }
       finish(simulation);
+    }
+  }
+
+  private static SimulationConfig configOf(SimulationSpec spec) {
+    try {
+      return spec.toConfig();
+    } catch (IllegalArgumentException e) {
+      // The message names a setting and its value, which the caller gave in the first place.
+      throw new DescribedFailure(
+          "The settings of the simulation are not valid: " + e.getMessage(), e);
+    }
+  }
+
+  private BeamSession open(SimulationConfig config, int partitions, Optional<String> snapshot) {
+    try {
+      return sessions.open(config, settings.summaryOptions(), partitions, snapshot);
+    } catch (IllegalArgumentException e) {
+      if (snapshot.isEmpty()) {
+        throw e;
+      }
+      throw new DescribedFailure("The snapshot to continue from is missing or incomplete", e);
     }
   }
 
@@ -256,9 +281,17 @@ final class SimulationExecution {
     }
   }
 
+  /**
+   * What is stored with a failed simulation, and shown to whoever asks for it through the API. The
+   * message of the failure itself is not used: it is written for the log, and can name files,
+   * addresses and classes. The log has the whole failure, with the id of the simulation.
+   */
   private static String describe(RuntimeException failure) {
-    String message = failure.getMessage();
-    return message == null ? failure.getClass().getSimpleName() : message;
+    return switch (failure) {
+      case DescribedFailure described -> described.description();
+      case UncheckedIOException _ -> STORAGE_FAILED;
+      default -> FAILED_UNEXPECTEDLY;
+    };
   }
 
   private Simulation store(Simulation simulation) {
