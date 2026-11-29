@@ -103,6 +103,21 @@ public final class SparkBeamRunner extends AbstractBeamRunner implements AutoClo
   }
 
   /**
+   * Continues a simulation from a snapshot loaded with {@link ParquetBeamStore#load(String)}. The
+   * snapshot carries the number of completed runs, so nothing else has to be remembered. Given the
+   * configuration and options the simulation was started with, the continued simulation gives
+   * exactly the results it would have given without the interruption.
+   */
+  public SparkBeamRunner(
+      JavaSparkContext spark,
+      SimulationConfig config,
+      SummaryOptions options,
+      SparkRunnerOptions sparkOptions,
+      BeamSnapshot snapshot) {
+    this(spark, config, options, sparkOptions, snapshot.beam(), snapshot.completedRuns());
+  }
+
+  /**
    * Continues a simulation from a saved beam. Given the configuration and options the simulation
    * was started with, a beam restored in the layout it was saved in, and the number of runs it had
    * completed when the beam was saved, the continued simulation gives exactly the results it would
@@ -113,8 +128,8 @@ public final class SparkBeamRunner extends AbstractBeamRunner implements AutoClo
    *     release.
    * @param completedRuns number of runs the simulation had completed when the beam was saved, that
    *     is {@link #completedRuns()} at that moment. The next run is numbered one higher, and its
-   *     random streams depend on that number, so a different value gives different results. A saved
-   *     beam does not carry this number: keep it alongside the beam.
+   *     random streams depend on that number, so a different value gives different results. A beam
+   *     loaded as a {@link BeamSnapshot} brings this number with it.
    */
   public SparkBeamRunner(
       JavaSparkContext spark,

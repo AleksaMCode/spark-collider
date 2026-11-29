@@ -420,6 +420,16 @@ class SparkBeamRunnerTest {
   }
 
   @Test
+  void snapshotRejectsNegativeRunCount() {
+    JavaRDD<Particle> beam = spark.parallelize(List.of(Particle.of(1.0, 0.5)), 1);
+
+    assertThat(new BeamSnapshot(beam, 4).completedRuns()).isEqualTo(4);
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> new BeamSnapshot(beam, -1))
+        .withMessageContaining("completedRuns");
+  }
+
+  @Test
   void savedBeamNeedsAtLeastTwoParticles() {
     SimulationConfig config = config().build();
     SummaryOptions options = SummaryOptions.defaults();

@@ -136,8 +136,8 @@ class ParquetBeamStoreIntegrationTest {
     try (SparkBeamRunner runner = runner()) {
       runner.run(2);
 
-      store.save(runner.beam(), location("round-trip"));
-      JavaRDD<Particle> loaded = store.load(location("round-trip"));
+      store.save(runner, location("round-trip"));
+      JavaRDD<Particle> loaded = store.load(location("round-trip")).beam();
 
       assertThat(loaded.getNumPartitions()).isEqualTo(runner.beam().getNumPartitions());
       assertThat(loaded.glom().collect()).isEqualTo(runner.beam().glom().collect());
@@ -152,7 +152,7 @@ class ParquetBeamStoreIntegrationTest {
     }
     try (SparkBeamRunner firstHalf = runner()) {
       firstHalf.run(2);
-      store.save(firstHalf.beam(), location("resume"));
+      store.save(firstHalf, location("resume"));
     }
 
     try (SparkBeamRunner resumed =
@@ -161,8 +161,9 @@ class ParquetBeamStoreIntegrationTest {
             config(),
             SummaryOptions.defaults(),
             FOUR_PARTITIONS,
-            store.load(location("resume")),
-            2)) {
+            store.load(location("resume")))) {
+      // The snapshot brought the run count with it: nothing was passed in by hand.
+      assertThat(resumed.completedRuns()).isEqualTo(2);
       assertThat(resumed.beamSize()).isEqualTo(1_001);
       assertThat(resumed.run(2)).isEqualTo(expected);
     }
@@ -186,7 +187,7 @@ class ParquetBeamStoreIntegrationTest {
         new SparkBeamRunner(spark, small, SummaryOptions.defaults(), FOUR_PARTITIONS)) {
       firstPart.runOnce();
       firstPart.inject(injected);
-      store.save(firstPart.beam(), location("injected-resume"));
+      store.save(firstPart, location("injected-resume"));
     }
 
     try (SparkBeamRunner resumed =
@@ -195,8 +196,7 @@ class ParquetBeamStoreIntegrationTest {
             small,
             SummaryOptions.defaults(),
             FOUR_PARTITIONS,
-            store.load(location("injected-resume")),
-            1)) {
+            store.load(location("injected-resume")))) {
       assertThat(resumed.runOnce()).isEqualTo(expected);
     }
   }
@@ -207,12 +207,28 @@ class ParquetBeamStoreIntegrationTest {
       runner.runOnce();
       runner.inject(new BeamSource.Fixed(1.0, 0.5).create(99, Rng.create(1)));
 
-      store.save(runner.beam(), location("injected"));
-      JavaRDD<Particle> loaded = store.load(location("injected"));
+      store.save(runner, location("injected"));
+      JavaRDD<Particle> loaded = store.load(location("injected")).beam();
 
       assertThat(loaded.count()).isEqualTo(1_100);
       assertThat(loaded.glom().collect()).isEqualTo(runner.beam().glom().collect());
     }
+  }
+
+  @Test
+  void snapshotRecordsTheNumberOfCompletedRuns() {
+    String counted = location("runs");
+    try (SparkBeamRunner runner = runner()) {
+      store.save(runner, counted);
+      assertThat(store.load(counted).completedRuns()).isZero();
+
+      runner.run(3);
+      store.save(runner, counted);
+      assertThat(store.load(counted).completedRuns()).isEqualTo(3);
+    }
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> store.save(spark.parallelize(List.of(Particle.of(1.0, 0.1))), -1, "x"))
+        .withMessageContaining("completedRuns");
   }
 
   @Test
@@ -221,10 +237,10 @@ class ParquetBeamStoreIntegrationTest {
     JavaRDD<Particle> second =
         spark.parallelize(List.of(Particle.of(2.0, 0.2), Particle.of(3.0, 0.3)), 1);
 
-    store.save(first, location("replaced"));
-    store.save(second, location("replaced"));
+    store.save(first, 0, location("replaced"));
+    store.save(second, 0, location("replaced"));
 
-    assertThat(store.load(location("replaced")).collect())
+    assertThat(store.load(location("replaced")).beam().collect())
         .containsExactly(Particle.of(2.0, 0.2), Particle.of(3.0, 0.3));
   }
 
@@ -233,19 +249,19 @@ class ParquetBeamStoreIntegrationTest {
     List<Particle> particles =
         List.of(Particle.of(1.0, 0.1), Particle.of(2.0, 0.2), Particle.of(3.0, 0.3));
     String inPlace = location("in-place");
-    store.save(spark.parallelize(particles, 2), inPlace);
+    store.save(spark.parallelize(particles, 2), 0, inPlace);
 
     // The beam being saved is still read from the files this save replaces.
-    store.save(store.load(inPlace), inPlace);
+    store.save(store.load(inPlace).beam(), 0, inPlace);
 
-    assertThat(store.load(inPlace).collect()).isEqualTo(particles);
+    assertThat(store.load(inPlace).beam().collect()).isEqualTo(particles);
   }
 
   @Test
   void failedSaveKeepsThePreviousSnapshot() throws IOException {
     List<Particle> particles = List.of(Particle.of(1.0, 0.1), Particle.of(2.0, 0.2));
     String kept = location("kept");
-    store.save(spark.parallelize(particles, 1), kept);
+    store.save(spark.parallelize(particles, 1), 0, kept);
     JavaRDD<Particle> failing =
         spark
             .parallelize(List.of(Particle.of(9.0, 0.9)), 1)
@@ -253,14 +269,14 @@ class ParquetBeamStoreIntegrationTest {
               throw new IllegalStateException("task failed on purpose");
             });
 
-    assertThatThrownBy(() -> store.save(failing, kept))
+    assertThatThrownBy(() -> store.save(failing, 0, kept))
         .hasStackTraceContaining("task failed on purpose");
     assertThat(entriesAt(kept)).containsExactlyInAnyOrder("_snapshot", "data-1");
 
-    assertThat(store.load(kept).collect()).isEqualTo(particles);
+    assertThat(store.load(kept).beam().collect()).isEqualTo(particles);
     // Nothing is left behind from the failed attempt, so the next save starts clean.
-    store.save(spark.parallelize(List.of(Particle.of(5.0, 0.5)), 1), kept);
-    assertThat(store.load(kept).collect()).containsExactly(Particle.of(5.0, 0.5));
+    store.save(spark.parallelize(List.of(Particle.of(5.0, 0.5)), 1), 0, kept);
+    assertThat(store.load(kept).beam().collect()).containsExactly(Particle.of(5.0, 0.5));
   }
 
   @Test
@@ -276,8 +292,8 @@ class ParquetBeamStoreIntegrationTest {
             .union(spark.parallelize(List.of(second), 1))
             .union(empty);
 
-    store.save(beam, location("gaps"));
-    JavaRDD<Particle> loaded = store.load(location("gaps"));
+    store.save(beam, 0, location("gaps"));
+    JavaRDD<Particle> loaded = store.load(location("gaps")).beam();
 
     assertThat(loaded.getNumPartitions()).isEqualTo(5);
     assertThat(loaded.glom().collect())
@@ -301,7 +317,7 @@ class ParquetBeamStoreIntegrationTest {
   @Test
   void malformedManifestIsRejected() throws IOException {
     String damaged = location("damaged");
-    store.save(spark.parallelize(List.of(Particle.of(1.0, 0.1)), 1), damaged);
+    store.save(spark.parallelize(List.of(Particle.of(1.0, 0.1)), 1), 0, damaged);
 
     writeFile(damaged + "/_snapshot", "version=not-a-number\n");
 
@@ -315,10 +331,10 @@ class ParquetBeamStoreIntegrationTest {
     String repeated = location("repeated");
 
     for (int round = 1; round <= 3; round++) {
-      store.save(spark.parallelize(List.of(Particle.of(round, 0.5)), 1), repeated);
+      store.save(spark.parallelize(List.of(Particle.of(round, 0.5)), 1), 0, repeated);
     }
 
-    assertThat(store.load(repeated).collect()).containsExactly(Particle.of(3.0, 0.5));
+    assertThat(store.load(repeated).beam().collect()).containsExactly(Particle.of(3.0, 0.5));
     assertThat(entriesAt(repeated)).containsExactlyInAnyOrder("_snapshot", "data-3");
   }
 
@@ -326,14 +342,14 @@ class ParquetBeamStoreIntegrationTest {
   void leftoverOfInterruptedSaveIsIgnoredAndLaterRemoved() throws IOException {
     List<Particle> particles = List.of(Particle.of(1.0, 0.1), Particle.of(2.0, 0.2));
     String interrupted = location("interrupted");
-    store.save(spark.parallelize(particles, 1), interrupted);
+    store.save(spark.parallelize(particles, 1), 0, interrupted);
     // What a save leaves behind if it stops after writing particles but before the manifest.
     writeFile(interrupted + "/data-2/part-00000.parquet", "not a complete file");
 
-    assertThat(store.load(interrupted).collect()).isEqualTo(particles);
+    assertThat(store.load(interrupted).beam().collect()).isEqualTo(particles);
 
-    store.save(spark.parallelize(List.of(Particle.of(5.0, 0.5)), 1), interrupted);
-    assertThat(store.load(interrupted).collect()).containsExactly(Particle.of(5.0, 0.5));
+    store.save(spark.parallelize(List.of(Particle.of(5.0, 0.5)), 1), 0, interrupted);
+    assertThat(store.load(interrupted).beam().collect()).containsExactly(Particle.of(5.0, 0.5));
     assertThat(entriesAt(interrupted)).containsExactlyInAnyOrder("_snapshot", "data-2");
   }
 
@@ -365,14 +381,14 @@ class ParquetBeamStoreIntegrationTest {
             Particle.of(Double.MAX_VALUE, 1.0),
             Particle.of(1.0 / 3.0, 2.0 / 3.0));
 
-    store.save(spark.parallelize(particles, 2), location("extremes"));
+    store.save(spark.parallelize(particles, 2), 0, location("extremes"));
 
-    assertThat(store.load(location("extremes")).collect()).isEqualTo(particles);
+    assertThat(store.load(location("extremes")).beam().collect()).isEqualTo(particles);
   }
 
   @Test
   void emptySnapshotIsRejected() {
-    store.save(spark.parallelize(List.<Particle>of(), 1), location("empty"));
+    store.save(spark.parallelize(List.<Particle>of(), 1), 0, location("empty"));
 
     assertThatIllegalArgumentException()
         .isThrownBy(() -> store.load(location("empty")))

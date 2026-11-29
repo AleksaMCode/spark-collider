@@ -38,9 +38,9 @@ import scala.Tuple2;
  * ones. A simulation continued from a snapshot therefore gives exactly the results it would have
  * given without the interruption.
  *
- * <p>A snapshot holds the particles and their layout only. To continue a simulation exactly, the
- * caller also has to keep the number of runs it had completed, {@link
- * SparkBeamRunner#completedRuns()}, and pass it back when creating the runner that continues it.
+ * <p>A snapshot also records how many runs the simulation had completed, because the next run is
+ * numbered from it and draws its random streams by that number. Loading returns it together with
+ * the beam, so a runner created from a loaded snapshot carries on where the saved one stopped.
  *
  * <p>A location holds a small manifest file and, next to it, a folder with the particles. Saving
  * again writes a new folder and then replaces the manifest. The manifest is a single file, so it
@@ -71,12 +71,21 @@ public final class ParquetBeamStore {
 
   private static final String VERSION_KEY = "version";
   private static final String PARTITIONS_KEY = "partitions";
+  private static final String COMPLETED_RUNS_KEY = "completedRuns";
 
   private final SparkSession spark;
 
   /** Creates a store that reads and writes through the given Spark session. */
   public ParquetBeamStore(SparkSession spark) {
     this.spark = Objects.requireNonNull(spark, "spark");
+  }
+
+  /**
+   * Saves the current beam of a runner, with the number of runs it has completed, replacing any
+   * snapshot already at the location. See {@link #save(JavaRDD, int, String)}.
+   */
+  public void save(SparkBeamRunner runner, String location) {
+    save(runner.beam(), runner.completedRuns(), location);
   }
 
   /**
@@ -90,21 +99,25 @@ public final class ParquetBeamStore {
    * again after a new snapshot has been saved there. Saving to one location from two places at the
    * same time is not supported.
    *
-   * @param beam the beam to save, for example {@link SparkBeamRunner#beam()}
+   * @param beam the beam to save
+   * @param completedRuns number of runs the simulation has completed, at least 0
    * @param location the URI of the folder to keep the snapshot in
    * @throws UncheckedIOException if the storage cannot be read or written
    */
   // Hadoop hands out one shared FileSystem per storage, which Spark uses too. Closing it would
   // break every later read and write, so it is deliberately left open.
   @SuppressWarnings("PMD.CloseResource")
-  public void save(JavaRDD<Particle> beam, String location) {
+  public void save(JavaRDD<Particle> beam, int completedRuns, String location) {
+    if (completedRuns < 0) {
+      throw new IllegalArgumentException("completedRuns must be >= 0 but was " + completedRuns);
+    }
     Path root = new Path(location);
     try {
       FileSystem files = root.getFileSystem(spark.sparkContext().hadoopConfiguration());
       long version = readManifest(files, root).map(Manifest::version).orElse(0L) + 1;
       write(beam, dataFolder(root, version), files);
       // The one step that makes the new snapshot the current one.
-      writeManifest(files, root, new Manifest(version, beam.getNumPartitions()));
+      writeManifest(files, root, new Manifest(version, beam.getNumPartitions(), completedRuns));
       removeOtherVersions(files, root, version);
     } catch (IOException e) {
       throw new UncheckedIOException("Could not save the snapshot at " + location, e);
@@ -112,7 +125,8 @@ public final class ParquetBeamStore {
   }
 
   /**
-   * Loads a saved beam in the layout it was saved in.
+   * Loads a saved beam in the layout it was saved in, with the number of runs its simulation had
+   * completed.
    *
    * @param location the URI of the folder a beam was saved to
    * @throws IllegalArgumentException if there is no snapshot at the location, its manifest cannot
@@ -121,7 +135,7 @@ public final class ParquetBeamStore {
    */
   // See save: the shared FileSystem is deliberately left open.
   @SuppressWarnings("PMD.CloseResource")
-  public JavaRDD<Particle> load(String location) {
+  public BeamSnapshot load(String location) {
     Path root = new Path(location);
     Manifest manifest;
     try {
@@ -138,10 +152,12 @@ public final class ParquetBeamStore {
     if (rows.isEmpty()) {
       throw new IllegalArgumentException("The snapshot at " + location + " holds no particles");
     }
-    return rows.javaRDD()
-        .mapToPair(new ToKeyedParticle())
-        .repartitionAndSortWithinPartitions(new SavedLayout(manifest.partitions()))
-        .values();
+    JavaRDD<Particle> beam =
+        rows.javaRDD()
+            .mapToPair(new ToKeyedParticle())
+            .repartitionAndSortWithinPartitions(new SavedLayout(manifest.partitions()))
+            .values();
+    return new BeamSnapshot(beam, manifest.completedRuns());
   }
 
   private static Path dataFolder(Path root, long version) {
@@ -181,7 +197,8 @@ public final class ParquetBeamStore {
       return Optional.of(
           new Manifest(
               Long.parseLong(properties.getProperty(VERSION_KEY, "")),
-              Integer.parseInt(properties.getProperty(PARTITIONS_KEY, ""))));
+              Integer.parseInt(properties.getProperty(PARTITIONS_KEY, "")),
+              Integer.parseInt(properties.getProperty(COMPLETED_RUNS_KEY, ""))));
     } catch (NumberFormatException e) {
       throw new IllegalArgumentException("The snapshot manifest at " + file + " is malformed", e);
     }
@@ -193,6 +210,7 @@ public final class ParquetBeamStore {
     Properties properties = new Properties();
     properties.setProperty(VERSION_KEY, Long.toString(manifest.version()));
     properties.setProperty(PARTITIONS_KEY, Integer.toString(manifest.partitions()));
+    properties.setProperty(COMPLETED_RUNS_KEY, Integer.toString(manifest.completedRuns()));
     try (OutputStream out = files.create(new Path(root, MANIFEST), true)) {
       properties.store(out, "Spark Collider beam snapshot");
     }
@@ -219,8 +237,10 @@ public final class ParquetBeamStore {
    *
    * @param version number of the snapshot, which names the folder holding its particles
    * @param partitions number of partitions the saved beam had, including empty ones
+   * @param completedRuns number of runs the simulation had completed when it was saved
    */
-  private record Manifest(long version, int partitions) implements Serializable {}
+  private record Manifest(long version, int partitions, int completedRuns)
+      implements Serializable {}
 
   /** Turns the particles of a partition into rows that record where each one was. */
   private record ToRows() implements Function2<Integer, Iterator<Particle>, Iterator<Row>> {
