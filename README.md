@@ -296,6 +296,19 @@ curl http://localhost:8080/api/simulations
 
 The API can be explored and tried at `http://localhost:8080/docs`.
 
+### Tests
+
+| Command | What it runs | Needs Docker |
+| --- | --- | --- |
+| `make test` | The unit tests of every module. | No |
+| `make architecture` | The architecture rules. | No |
+| `make integration-test` | The integration tests, against throwaway PostgreSQL and Silo containers. | Yes |
+| `make test-all` | All three of the above. | Yes |
+| `make test-fresh` | The same as `make test-all`, but runs every test even if nothing has changed. | Yes |
+| `make build` | Format check, lint, bug analysis, architecture rules and unit tests. | No |
+
+Gradle skips tests whose code has not changed since they last passed. `make test-fresh` is the way to run them regardless.
+
 ### Database
 
 The tables are created and changed by migrations in `server/src/main/resources/db/migration`. The Java classes used to query the tables are generated from the migrations and committed, so building needs no database.
