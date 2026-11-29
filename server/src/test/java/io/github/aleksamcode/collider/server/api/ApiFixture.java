@@ -72,7 +72,7 @@ final class ApiFixture implements AutoCloseable {
 
   /** The address the API is served at, without a path. */
   String address() {
-    return "http://" + LOOPBACK + ":" + server.port();
+    return server.address();
   }
 
   SimulationService service() {

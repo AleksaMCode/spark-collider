@@ -9,6 +9,8 @@ import io.github.aleksamcode.collider.server.config.HttpSettings;
 import io.javalin.Javalin;
 import io.javalin.json.JavalinJackson;
 import io.javalin.openapi.plugin.swagger.SwaggerPlugin;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Objects;
 import org.slf4j.Logger;
@@ -66,7 +68,27 @@ public final class WebServer implements AutoCloseable {
   /** Starts listening for requests. */
   public void start() {
     javalin.start(settings.host(), settings.port());
-    LOG.info("Listening on http://{}:{}", settings.host(), port());
+    LOG.info("Listening on {}", address());
+  }
+
+  /**
+   * The address the server is reached at, without a path, such as {@code http://127.0.0.1:8080}.
+   * Only valid once the server has started.
+   */
+  public String address() {
+    return address(settings.host(), port());
+  }
+
+  /**
+   * Writes an address for a host and a port. A host given as an IPv6 address, such as {@code ::1},
+   * has to be put in brackets to be told apart from the port: {@code http://[::1]:8080}.
+   */
+  static String address(String host, int port) {
+    try {
+      return new URI("http", null, host, port, null, null, null).toString();
+    } catch (URISyntaxException e) {
+      throw new IllegalArgumentException("Not a host an address can be written for: " + host, e);
+    }
   }
 
   /** The port the server listens on, which was chosen at start if the settings said 0. */

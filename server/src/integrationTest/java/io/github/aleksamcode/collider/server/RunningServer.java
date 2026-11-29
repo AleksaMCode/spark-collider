@@ -132,10 +132,7 @@ final class RunningServer {
 
   /** The address the API is served from. */
   String address() {
-    return "http://"
-        + InetAddress.getLoopbackAddress().getHostAddress()
-        + ":"
-        + beans.get(WebServer.class).port();
+    return beans.get(WebServer.class).address();
   }
 
   /** Lists the files kept in storage for a simulation, one per line; blank if there are none. */

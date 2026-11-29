@@ -1,6 +1,7 @@
 package io.github.aleksamcode.collider.server.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -179,6 +180,21 @@ class ApiDescriptionTest {
                 .isTrue());
   }
 
+  // How addresses of each kind are written is what is being tested, so they are spelled out.
+  @SuppressWarnings("PMD.AvoidUsingHardCodedIP")
+  @Test
+  void addressOfTheServerIsWrittenSoThatItCanBeUsed() {
+    assertThat(WebServer.address("127.0.0.1", 8080)).isEqualTo("http://127.0.0.1:8080");
+    assertThat(WebServer.address("localhost", 80)).isEqualTo("http://localhost:80");
+    // An IPv6 host goes in brackets, or its colons could not be told from the one of the port.
+    assertThat(WebServer.address("::1", 8080)).isEqualTo("http://[::1]:8080");
+    assertThat(WebServer.address("0:0:0:0:0:0:0:1", 12_345))
+        .isEqualTo("http://[0:0:0:0:0:0:0:1]:12345");
+    assertThat(URI.create(WebServer.address("0:0:0:0:0:0:0:1", 12_345)).getPort())
+        .isEqualTo(12_345);
+    assertThatIllegalArgumentException().isThrownBy(() -> WebServer.address("not a host", 80));
+  }
+
   @Test
   void pageThatShowsTheDescriptionIsServed() throws IOException, InterruptedException {
     String loopback = InetAddress.getLoopbackAddress().getHostAddress();
@@ -187,7 +203,7 @@ class ApiDescriptionTest {
                 new HttpSettings(loopback, 0), List.of(new OpenApiController$Route(controller)));
         HttpClient client = HttpClient.newHttpClient()) {
       server.start();
-      String address = "http://" + loopback + ":" + server.port();
+      String address = server.address();
 
       HttpResponse<String> page =
           client.send(
