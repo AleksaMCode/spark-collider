@@ -98,7 +98,7 @@ A random value of $0.30$ lies between $0.24$ and $0.52$, so particle $2$ is sele
 | --- | --- |
 | `engine` | The simulation itself in plain Java, with no dependencies: particles, collisions, selection, decay, and a single-threaded runner that serves as the baseline. |
 | `spark` | A runner that executes the same simulation on Apache Spark, reusing the engine's collision, selection and decay code. |
-| `server` | Keeps track of simulations: their settings, status and run summaries in PostgreSQL, and where their snapshots are. The API on top of it is in development. |
+| `server` | Runs simulations on Spark one after another from a queue, and keeps their settings, status and run summaries in PostgreSQL and their snapshots in S3-compatible storage. The API on top of it is in development. |
 
 Both runners follow the same fixed order for a run: bunch crossings, measuring the beam, selecting the seeds, and decay of the seeds into the next beam.
 
@@ -183,6 +183,26 @@ Saving to a location that already holds a snapshot writes the new particles to a
 > [!NOTE]
 > Saving and loading are available as a component. Deciding when to take a snapshot belongs to the server, so a simulation is not yet saved automatically.
 
+### Simulations on the server
+
+The server is the Spark driver. It keeps one Spark session open and runs simulations on it, each through these statuses:
+
+| Status | Meaning |
+| --- | --- |
+| `QUEUED` | Waiting for its turn. Simulations run in the order they were created. |
+| `RUNNING` | Being run. After every run its summary is stored, with a sample of the beam for plotting. |
+| `FINISHED` | Ran all the runs it was asked for. |
+| `STOPPED` | Stopped on request. |
+| `INTERRUPTED` | Was running when the server stopped. |
+| `FAILED` | Ended by an error, which is stored with it. |
+
+- **Queue.** The queue is the set of simulations stored as `QUEUED`, so it survives a restart. One simulation runs at a time unless `SIMULATION_MAX_CONCURRENT` says otherwise.
+- **Snapshots.** The beam is saved after every 10 runs (`SIMULATION_SNAPSHOT_EVERY_RUNS`), and whenever a simulation stops or finishes. Each simulation has one snapshot location, and a new snapshot replaces the previous one.
+- **Stopping.** A running simulation finishes its current run and saves a snapshot before it stops, so it can always be continued.
+- **Continuing.** A simulation that finished, was stopped or was interrupted can be continued from its snapshot, optionally with a higher number of runs. The continued simulation gives the same results as one that was never interrupted.
+- **Restarting the server.** Simulations that were running become `INTERRUPTED` and wait to be continued by hand. If the last snapshot is older than the last stored run, the runs after it are done again, with the same results.
+- **Removing.** Removing a simulation also removes its run summaries and its snapshot. A simulation that is waiting or running has to be stopped first.
+
 ### Limits
 
 - The seeds of a run pass through the driver, so `numberOfSeeds` particles must fit in its memory. The beam itself never does.
@@ -204,7 +224,35 @@ Saving to a location that already holds a snapshot writes the new particles to a
 
 ### Database
 
-The tables are created and changed by migrations in `server/src/main/resources/db/migration`, which are applied when the server connects. The Java classes used to query the tables are generated from the migrations and committed, so building needs no database. After adding or changing a migration, run `make jooq` to regenerate them. That needs Docker.
+The tables are created and changed by migrations in `server/src/main/resources/db/migration`. The Java classes used to query the tables are generated from the migrations and committed, so building needs no database.
+
+To change the schema:
+
+1. Run `make migration name=add_simulation_name`. It creates the next numbered file, here `V2__add_simulation_name.sql`, for you to fill with SQL. Do not edit a migration that has already been applied to a database you want to keep.
+2. Run `make jooq` to regenerate the Java classes. That needs Docker.
+3. Run `make integration-test`.
+4. Commit the migration and the regenerated classes together.
+
+The server applies the migrations it has not applied yet whenever it connects. `make migrate` does the same without starting the server, on the database in `.env`.
+
+### Server settings
+
+The server reads its settings from environment variables, or from a `.env` file in the directory it runs in. `.env.example` lists them all.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | none | The PostgreSQL database. |
+| `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | none | The bucket snapshots are kept in, and the key to sign in with. |
+| `S3_ENDPOINT` | Amazon S3 | The address of the storage, such as `http://localhost:9000` for the local Silo. |
+| `S3_REGION` | `us-east-1` | The region of the bucket. |
+| `SPARK_MASTER` | `local[*]` | Where Spark runs: inside the server on every core, or on a cluster such as `spark://host:7077`. |
+| `SIMULATION_MAX_CONCURRENT` | `1` | How many simulations run at the same time. |
+| `SIMULATION_SNAPSHOT_EVERY_RUNS` | `10` | How many runs pass between snapshots. |
+| `SIMULATION_SAMPLE_SIZE` | `500` | How many particles each run summary keeps for plotting. |
+| `SIMULATION_PARTITIONS` | `8` | How many partitions a beam is split into. |
+
+> [!NOTE]
+> The number of partitions decides which particles can meet, so it is part of what makes a simulation reproducible. Changing `SIMULATION_PARTITIONS` changes the results of simulations that are continued afterwards.
 
 ### Local storage
 
