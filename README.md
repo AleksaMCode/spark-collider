@@ -89,3 +89,79 @@ A random value of $0.30$ lies between $0.24$ and $0.52$, so particle $2$ is sele
 
 > [!NOTE]
 > If every particle in the beam has zero energy, the total is zero and there is nothing to normalise by. In that case every particle is equally likely to be selected. A particle with zero energy is otherwise never selected.
+
+## Implementation
+
+### Modules
+
+| Module | Contents |
+| --- | --- |
+| `engine` | The simulation itself in plain Java, with no dependencies: particles, collisions, selection, decay, and a single-threaded runner that serves as the baseline. |
+| `spark` | A runner that executes the same simulation on Apache Spark, reusing the engine's collision, selection and decay code. |
+
+Both runners follow the same fixed order for a run: bunch crossings, measuring the beam, selecting the seeds, and decay of the seeds into the next beam.
+
+### Data model
+
+A particle is a small serialisable record, not a nested Scala tuple:
+
+```java
+record Particle(double energy, double charge) implements Serializable {}
+
+JavaRDD<Particle> beam;
+```
+
+> [!NOTE]
+> Particles carry no id, because nothing in the algorithm looks one up.
+
+### Collisions at scale
+
+Processesing the whole beam in bulk:
+
+1. **One shuffle per run.** At the start of each run, every particle is sent to a randomly chosen partition.
+2. **Collisions inside partitions.** Each partition runs *all* bunch crossings of the run among its own particles, pairing them at random in every crossing.
+3. **Mixing across runs.** Because the beam is redistributed before every run, particles meet different partners over time.
+
+```java
+collided = beam
+    .mapPartitionsWithIndex(assignRandomPartition)   // key every particle with a random partition
+    .partitionBy(new HashPartitioner(partitions))    // the one shuffle of the run
+    .values()
+    .mapPartitionsWithIndex(collidePartition)        // all bunch crossings, inside the partition
+    .persist(StorageLevel.MEMORY_AND_DISK());
+```
+
+> [!NOTE]
+> This reduces the number of shuffles from one per collision to one per run.
+
+### Measuring a run
+
+While it runs the bunch crossings, each partition also builds a small digest of its particles: statistics, a random sample of particles, a random sample of collisions, and the sum of its selection weights. The digests are the only thing sent to the driver, which merges them into the summary of the run. Their size does not depend on the size of the beam.
+
+### Selection at scale
+
+A selection strategy only gives each particle a weight. By default the weight is the particle's energy. The drawing is then done in two steps that together select in proportion to weight across the whole beam:
+
+1. **Between partitions.** The driver knows the total weight of each partition from the digests. For every seed it draws a partition with probability proportional to those totals, which gives the number of seeds each partition supplies.
+2. **Inside partitions.** Each partition draws its share of seeds in proportion to its particles' own weights, by binary search over their cumulative sums.
+
+Because a weight depends on one particle only, the same strategy runs unchanged on the single-threaded runner and on Spark.
+
+### Decay at scale
+
+The selected seeds are collected to the driver and broadcast to every executor. Each partition then creates its part of the next beam from them, using the same decay code as the single-threaded runner.
+
+### Lineage and caching
+
+Every new beam is created from its broadcast seeds alone, never from the previous beam. Its lineage therefore has the same short length after any number of runs, and no checkpointing is needed. The beam is cached on the executors, and everything cached for a run is released as soon as the next beam exists.
+
+### Reproducibility
+
+Every random choice is derived from the simulation seed, with an independent stream for each run, step and partition. A shuffle delivers particles in no fixed order, so each partition sorts its particles before colliding them. The same configuration, seed and number of partitions therefore give exactly the same results on any cluster.
+
+The single-threaded runner pairs particles across the whole beam, while the Spark runner pairs them within partitions. Their results follow the same distribution but are not identical run for run.
+
+### Limits
+
+- The seeds of a run pass through the driver, so `numberOfSeeds` particles must fit in its memory. The beam itself never does.
+- Particles are assigned to partitions at random, so partition sizes vary. A partition with fewer than two particles could not collide, so the runner keeps the average at 100 particles or more, using fewer partitions for a small beam.
