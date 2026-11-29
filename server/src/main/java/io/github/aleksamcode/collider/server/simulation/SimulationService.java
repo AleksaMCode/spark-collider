@@ -153,11 +153,17 @@ public final class SimulationService {
   /**
    * Puts a simulation that has ended back in the queue, to continue from its last snapshot.
    *
-   * @param targetRuns the run to stop at from now on; empty to keep the current target. A
-   *     simulation that finished needs a higher target to have anything left to do.
+   * <p>A simulation that finished or was stopped has a snapshot of its last run, so it needs a
+   * target above the runs it completed to have anything left to do. One that was interrupted may
+   * have been cut off after its last run was stored but before it was marked as finished, and its
+   * snapshot may be older than that run. It can therefore be continued with the target it has:
+   * whatever runs lie after its snapshot are done again, and then it finishes.
+   *
+   * @param targetRuns the run to stop at from now on; empty to keep the current target
    * @return the simulation, or empty if there is none with this id
    * @throws IllegalStateException if the simulation is waiting or running, or failed
-   * @throws IllegalArgumentException if the target is not above the number of completed runs
+   * @throws IllegalArgumentException if the target leaves nothing to do, or is below the number of
+   *     completed runs
    */
   public Optional<Simulation> resume(UUID id, OptionalInt targetRuns) {
     Optional<Simulation> queued =
@@ -172,10 +178,15 @@ public final class SimulationService {
     // target came with the request.
     Simulation queued = simulation.withStatus(SimulationStatus.QUEUED, clock.instant());
     int target = targetRuns.orElse(simulation.targetRuns());
-    if (target <= simulation.completedRuns()) {
+    int completed = simulation.completedRuns();
+    // An interrupted simulation that reached its target still has to be finished; see resume.
+    boolean mayEqual = simulation.status() == SimulationStatus.INTERRUPTED;
+    if (target < completed || (target == completed && !mayEqual)) {
       throw new IllegalArgumentException(
-          "targetRuns must be above the "
-              + simulation.completedRuns()
+          "targetRuns must be "
+              + (mayEqual ? "at least" : "above")
+              + " the "
+              + completed
               + " runs already completed but was "
               + target);
     }

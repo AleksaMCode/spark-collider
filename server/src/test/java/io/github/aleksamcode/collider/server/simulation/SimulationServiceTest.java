@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -49,10 +48,10 @@ class SimulationServiceTest {
   private final InMemoryStore store = new InMemoryStore();
   private final LocalBeamSessions sessions = new LocalBeamSessions();
   private final Deque<Runnable> handedOver = new ArrayDeque<>();
-  private final AtomicLong seconds = new AtomicLong();
+  private long seconds;
 
   /** A clock that moves on a second every time it is read. */
-  private final InstantSource clock = () -> START.plusSeconds(seconds.getAndIncrement());
+  private final InstantSource clock = this::nextSecond;
 
   private final SimulationEvents events = new SimulationEvents();
   private final SimulationService service =
@@ -64,6 +63,12 @@ class SimulationServiceTest {
     while (!handedOver.isEmpty()) {
       handedOver.remove().run();
     }
+  }
+
+  private Instant nextSecond() {
+    Instant now = START.plusSeconds(seconds);
+    seconds += 1;
+    return now;
   }
 
   private Simulation stored(UUID id) {
@@ -444,17 +449,7 @@ class SimulationServiceTest {
     runHandedOver();
     sessions.beforeRun(_ -> {});
     // As if the server had been cut off two runs after the snapshot taken at run 2.
-    Simulation stopped = stored(created.id());
-    store.update(
-        new Simulation(
-            stopped.id(),
-            stopped.spec(),
-            SimulationStatus.INTERRUPTED,
-            4,
-            stopped.targetRuns(),
-            Optional.empty(),
-            stopped.createdAt(),
-            stopped.updatedAt()));
+    interruptAt(created.id(), 4);
 
     service.resume(created.id(), OptionalInt.empty());
     handedOver.remove().run();
@@ -462,6 +457,75 @@ class SimulationServiceTest {
     assertThat(stored(created.id()).status()).isEqualTo(SimulationStatus.FINISHED);
     assertThat(service.summaries(created.id())).isEqualTo(uninterrupted(RUNS));
     assertThat(sessions.savedRuns()).containsExactly(2, 4, 5);
+  }
+
+  /** Stores the simulation as if the server had been cut off after it completed that many runs. */
+  private void interruptAt(UUID id, int completedRuns) {
+    Simulation current = stored(id);
+    store.update(
+        new Simulation(
+            current.id(),
+            current.spec(),
+            SimulationStatus.INTERRUPTED,
+            completedRuns,
+            current.targetRuns(),
+            Optional.empty(),
+            current.createdAt(),
+            current.updatedAt()));
+  }
+
+  @Test
+  void simulationCutOffAfterItsLastRunButBeforeItsLastSnapshotCanBeFinished() {
+    Simulation created = service.create(SPEC);
+    stopBeforeRun(created.id(), 4);
+    runHandedOver();
+    sessions.beforeRun(_ -> {});
+    // The last run was stored, but the server went down before the snapshot of it was saved
+    // and before the simulation was marked as finished. The newest snapshot is that of run 4.
+    interruptAt(created.id(), RUNS);
+
+    Optional<Simulation> resumed = service.resume(created.id(), OptionalInt.empty());
+
+    assertThat(resumed).map(Simulation::status).contains(SimulationStatus.QUEUED);
+    runHandedOver();
+    Simulation finished = stored(created.id());
+    assertThat(finished.status()).isEqualTo(SimulationStatus.FINISHED);
+    assertThat(finished.completedRuns()).isEqualTo(RUNS);
+    // Run 5 was done again from the snapshot of run 4, with the same result, and saved this time.
+    assertThat(service.summaries(created.id())).isEqualTo(uninterrupted(RUNS));
+    assertThat(sessions.savedRuns()).containsExactly(2, 4, 5);
+  }
+
+  @Test
+  void simulationCutOffAfterItsLastSnapshotIsFinishedWithoutRunningAnything() {
+    Simulation created = service.create(SPEC);
+    runHandedOver();
+    // Everything was done and saved; only marking it as finished was missed.
+    interruptAt(created.id(), RUNS);
+    List<Integer> runsStarted = new ArrayList<>();
+    sessions.beforeRun(runsStarted::add);
+
+    service.resume(created.id(), OptionalInt.empty());
+    runHandedOver();
+
+    assertThat(stored(created.id()).status()).isEqualTo(SimulationStatus.FINISHED);
+    assertThat(runsStarted).isEmpty();
+    assertThat(sessions.savedRuns()).containsExactly(2, 4, 5);
+    assertThat(service.summaries(created.id())).isEqualTo(uninterrupted(RUNS));
+  }
+
+  @Test
+  void interruptedSimulationCannotBeContinuedToTargetBelowWhatItCompleted() {
+    Simulation created = service.create(SPEC);
+    runHandedOver();
+    interruptAt(created.id(), RUNS);
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> service.resume(created.id(), OptionalInt.of(RUNS - 1)))
+        .withMessageContaining("at least the 5 runs already completed");
+
+    assertThat(stored(created.id()).status()).isEqualTo(SimulationStatus.INTERRUPTED);
+    assertThat(handedOver).isEmpty();
   }
 
   @Test
