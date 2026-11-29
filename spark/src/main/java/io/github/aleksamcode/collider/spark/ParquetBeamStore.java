@@ -2,9 +2,15 @@ package io.github.aleksamcode.collider.spark;
 
 import io.github.aleksamcode.collider.engine.Particle;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.Serializable;
 import java.io.UncheckedIOException;
 import java.util.Iterator;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Properties;
+import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
 import org.apache.spark.Partitioner;
@@ -17,8 +23,6 @@ import org.apache.spark.sql.RowFactory;
 import org.apache.spark.sql.SaveMode;
 import org.apache.spark.sql.SparkSession;
 import org.apache.spark.sql.types.DataTypes;
-import org.apache.spark.sql.types.Metadata;
-import org.apache.spark.sql.types.MetadataBuilder;
 import org.apache.spark.sql.types.StructType;
 import scala.Tuple2;
 
@@ -33,25 +37,36 @@ import scala.Tuple2;
  * puts each particle back in the same place, in the same number of partitions, including empty
  * ones. A simulation continued from a snapshot therefore gives exactly the results it would have
  * given without the interruption.
+ *
+ * <p>A location holds a small manifest file and, next to it, a folder with the particles. Saving
+ * again writes a new folder and then replaces the manifest. The manifest is a single file, so it
+ * changes in one step, also on object storage, where moving a folder does not. Until that step the
+ * previous snapshot is complete and current, and after it the new one is. Nothing is ever moved, so
+ * a save that fails or is cut short at any point leaves a snapshot that can be loaded.
  */
 public final class ParquetBeamStore {
 
   private static final String PARTITION = "partition";
   private static final String POSITION = "position";
 
-  private static final String ENERGY = "energy";
-  private static final String CHARGE = "charge";
-
-  /**
-   * Name of the snapshot's own piece of information: how many partitions the beam had. It is kept
-   * in the files' schema, attached to the partition column, so it is saved and replaced together
-   * with the particles. It cannot be worked out from the particles, because partitions may be
-   * empty.
-   */
-  private static final String PARTITION_COUNT = "beamPartitions";
+  private static final StructType SCHEMA =
+      new StructType()
+          .add(PARTITION, DataTypes.IntegerType, false)
+          .add(POSITION, DataTypes.LongType, false)
+          .add("energy", DataTypes.DoubleType, false)
+          .add("charge", DataTypes.DoubleType, false);
 
   /** Positions use the low bits of a sort key and the partition the bits above them. */
   private static final int POSITION_BITS = 40;
+
+  /** Name of the manifest file. Spark ignores files with names that start with an underscore. */
+  private static final String MANIFEST = "_snapshot";
+
+  /** Start of the name of a folder of particles. The version number of the snapshot follows. */
+  private static final String DATA_PREFIX = "data-";
+
+  private static final String VERSION_KEY = "version";
+  private static final String PARTITIONS_KEY = "partitions";
 
   private final SparkSession spark;
 
@@ -63,78 +78,32 @@ public final class ParquetBeamStore {
   /**
    * Saves a beam, replacing any snapshot already at the location.
    *
-   * <p>The new snapshot is first written in full next to the location, and only then put in its
-   * place. A snapshot already there is therefore still readable while the new one is written, which
-   * makes it safe to save a beam that was loaded from the same location, and it is kept if the save
-   * fails.
+   * <p>The snapshot already there stays complete and current until the new one has been written in
+   * full. That makes it safe to save a beam that was loaded from the same location, and the
+   * previous snapshot is kept if the save fails.
    *
    * <p>An RDD loaded from the location reads its files when it is computed, so it must not be used
-   * again after a new snapshot has been saved there.
+   * again after a new snapshot has been saved there. Saving to one location from two places at the
+   * same time is not supported.
    *
    * @param beam the beam to save, for example {@link SparkBeamRunner#beam()}
-   * @param location the URI of the folder to write. The names {@code location.staging} and {@code
-   *     location.previous} next to it are used while saving.
-   * @throws UncheckedIOException if the storage cannot be reached or the snapshot cannot be put in
-   *     place
+   * @param location the URI of the folder to keep the snapshot in
+   * @throws UncheckedIOException if the storage cannot be read or written
    */
-  // Hadoop hands out one shared FileSystem per storage, which Spark uses too. Closing it here
-  // would break every later read and write, so it is deliberately left open.
+  // Hadoop hands out one shared FileSystem per storage, which Spark uses too. Closing it would
+  // break every later read and write, so it is deliberately left open.
   @SuppressWarnings("PMD.CloseResource")
   public void save(JavaRDD<Particle> beam, String location) {
-    Path target = new Path(location);
-    Path staging = target.suffix(".staging");
+    Path root = new Path(location);
     try {
-      FileSystem files = target.getFileSystem(spark.sparkContext().hadoopConfiguration());
-      write(beam, staging, files);
-      replace(files, staging, target);
+      FileSystem files = root.getFileSystem(spark.sparkContext().hadoopConfiguration());
+      long version = readManifest(files, root).map(Manifest::version).orElse(0L) + 1;
+      write(beam, dataFolder(root, version), files);
+      // The one step that makes the new snapshot the current one.
+      writeManifest(files, root, new Manifest(version, beam.getNumPartitions()));
+      removeOtherVersions(files, root, version);
     } catch (IOException e) {
       throw new UncheckedIOException("Could not save the snapshot at " + location, e);
-    }
-  }
-
-  /** Writes a complete snapshot to the staging location, removing it again if that fails. */
-  private void write(JavaRDD<Particle> beam, Path staging, FileSystem files) throws IOException {
-    JavaRDD<Row> rows = beam.mapPartitionsWithIndex(new ToRows(), true);
-    boolean written = false;
-    try {
-      spark
-          .createDataFrame(rows, schema(beam.getNumPartitions()))
-          .write()
-          .mode(SaveMode.Overwrite)
-          .parquet(staging.toString());
-      written = true;
-    } finally {
-      if (!written) {
-        files.delete(staging, true);
-      }
-    }
-  }
-
-  /**
-   * Puts the staged snapshot in place. A snapshot already there is moved aside first and only
-   * deleted once the new one is in place; if that fails, it is moved back.
-   */
-  private static void replace(FileSystem files, Path staging, Path target) throws IOException {
-    Path previous = target.suffix(".previous");
-    files.delete(previous, true);
-    boolean hadPrevious = files.exists(target);
-    if (hadPrevious) {
-      move(files, target, previous);
-    }
-    try {
-      move(files, staging, target);
-    } catch (IOException e) {
-      if (hadPrevious) {
-        move(files, previous, target);
-      }
-      throw e;
-    }
-    files.delete(previous, true);
-  }
-
-  private static void move(FileSystem files, Path from, Path to) throws IOException {
-    if (!files.rename(from, to)) {
-      throw new IOException("Could not move " + from + " to " + to);
     }
   }
 
@@ -142,45 +111,112 @@ public final class ParquetBeamStore {
    * Loads a saved beam in the layout it was saved in.
    *
    * @param location the URI of the folder a beam was saved to
-   * @throws IllegalArgumentException if the location does not hold a snapshot saved by this class,
-   *     or the snapshot holds no particles
+   * @throws IllegalArgumentException if there is no snapshot at the location, its manifest cannot
+   *     be understood, or it holds no particles
+   * @throws UncheckedIOException if the storage cannot be read
    */
+  // See save: the shared FileSystem is deliberately left open.
+  @SuppressWarnings("PMD.CloseResource")
   public JavaRDD<Particle> load(String location) {
-    Dataset<Row> rows = spark.read().parquet(location);
-    int partitions = partitionCount(rows.schema(), location);
+    Path root = new Path(location);
+    Manifest manifest;
+    try {
+      FileSystem files = root.getFileSystem(spark.sparkContext().hadoopConfiguration());
+      manifest =
+          readManifest(files, root)
+              .orElseThrow(
+                  () -> new IllegalArgumentException("There is no beam snapshot at " + location));
+    } catch (IOException e) {
+      throw new UncheckedIOException("Could not read the snapshot at " + location, e);
+    }
+    Dataset<Row> rows =
+        spark.read().schema(SCHEMA).parquet(dataFolder(root, manifest.version()).toString());
     if (rows.isEmpty()) {
       throw new IllegalArgumentException("The snapshot at " + location + " holds no particles");
     }
-    return rows.select(PARTITION, POSITION, ENERGY, CHARGE)
-        .javaRDD()
+    return rows.javaRDD()
         .mapToPair(new ToKeyedParticle())
-        .repartitionAndSortWithinPartitions(new SavedLayout(partitions))
+        .repartitionAndSortWithinPartitions(new SavedLayout(manifest.partitions()))
         .values();
   }
 
-  /** The layout of the files, with the beam's partition count recorded in it. */
-  private static StructType schema(int partitions) {
-    Metadata count = new MetadataBuilder().putLong(PARTITION_COUNT, partitions).build();
-    return new StructType()
-        .add(PARTITION, DataTypes.IntegerType, false, count)
-        .add(POSITION, DataTypes.LongType, false)
-        .add(ENERGY, DataTypes.DoubleType, false)
-        .add(CHARGE, DataTypes.DoubleType, false);
+  private static Path dataFolder(Path root, long version) {
+    return new Path(root, DATA_PREFIX + version);
   }
 
-  /** Reads the beam's partition count back from the files' schema. */
-  private static int partitionCount(StructType schema, String location) {
-    if (schema.getFieldIndex(PARTITION).isEmpty()
-        || !schema.apply(PARTITION).metadata().contains(PARTITION_COUNT)) {
-      throw new IllegalArgumentException(
-          "The files at " + location + " are not a beam snapshot saved by this version");
+  /** Writes the particles to a folder, removing it again if that fails. */
+  private void write(JavaRDD<Particle> beam, Path folder, FileSystem files) throws IOException {
+    JavaRDD<Row> rows = beam.mapPartitionsWithIndex(new ToRows(), true);
+    boolean written = false;
+    try {
+      // Overwriting clears anything a failed earlier attempt may have left in this folder.
+      spark
+          .createDataFrame(rows, SCHEMA)
+          .write()
+          .mode(SaveMode.Overwrite)
+          .parquet(folder.toString());
+      written = true;
+    } finally {
+      if (!written) {
+        files.delete(folder, true);
+      }
     }
-    return Math.toIntExact(schema.apply(PARTITION).metadata().getLong(PARTITION_COUNT));
+  }
+
+  /** Reads the manifest, if the location has one. */
+  private static Optional<Manifest> readManifest(FileSystem files, Path root) throws IOException {
+    Path file = new Path(root, MANIFEST);
+    if (!files.exists(file)) {
+      return Optional.empty();
+    }
+    Properties properties = new Properties();
+    try (InputStream in = files.open(file)) {
+      properties.load(in);
+    }
+    try {
+      return Optional.of(
+          new Manifest(
+              Long.parseLong(properties.getProperty(VERSION_KEY, "")),
+              Integer.parseInt(properties.getProperty(PARTITIONS_KEY, ""))));
+    } catch (NumberFormatException e) {
+      throw new IllegalArgumentException("The snapshot manifest at " + file + " is malformed", e);
+    }
+  }
+
+  /** Replaces the manifest. Creating a file with overwrite is a single step on object storage. */
+  private static void writeManifest(FileSystem files, Path root, Manifest manifest)
+      throws IOException {
+    Properties properties = new Properties();
+    properties.setProperty(VERSION_KEY, Long.toString(manifest.version()));
+    properties.setProperty(PARTITIONS_KEY, Integer.toString(manifest.partitions()));
+    try (OutputStream out = files.create(new Path(root, MANIFEST), true)) {
+      properties.store(out, "Spark Collider beam snapshot");
+    }
+  }
+
+  /** Deletes the particle folders of every version but the given one. */
+  private static void removeOtherVersions(FileSystem files, Path root, long version)
+      throws IOException {
+    String current = DATA_PREFIX + version;
+    for (FileStatus entry : files.listStatus(root)) {
+      String name = entry.getPath().getName();
+      if (name.startsWith(DATA_PREFIX) && !name.equals(current)) {
+        files.delete(entry.getPath(), true);
+      }
+    }
   }
 
   private static long sortKey(int partition, long position) {
     return ((long) partition << POSITION_BITS) | position;
   }
+
+  /**
+   * What a location says about its snapshot.
+   *
+   * @param version number of the snapshot, which names the folder holding its particles
+   * @param partitions number of partitions the saved beam had, including empty ones
+   */
+  private record Manifest(long version, int partitions) implements Serializable {}
 
   /** Turns the particles of a partition into rows that record where each one was. */
   private record ToRows() implements Function2<Integer, Iterator<Particle>, Iterator<Row>> {

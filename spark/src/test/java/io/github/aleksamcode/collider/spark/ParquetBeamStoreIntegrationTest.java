@@ -12,7 +12,10 @@ import io.github.aleksamcode.collider.engine.SimulationConfig;
 import io.github.aleksamcode.collider.engine.SummaryOptions;
 import java.io.IOException;
 import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import org.apache.hadoop.fs.FileSystem;
+import org.apache.hadoop.fs.Path;
 import org.apache.spark.SparkConf;
 import org.apache.spark.api.java.JavaRDD;
 import org.apache.spark.api.java.JavaSparkContext;
@@ -239,7 +242,7 @@ class ParquetBeamStoreIntegrationTest {
   }
 
   @Test
-  void failedSaveKeepsThePreviousSnapshot() {
+  void failedSaveKeepsThePreviousSnapshot() throws IOException {
     List<Particle> particles = List.of(Particle.of(1.0, 0.1), Particle.of(2.0, 0.2));
     String kept = location("kept");
     store.save(spark.parallelize(particles, 1), kept);
@@ -252,6 +255,7 @@ class ParquetBeamStoreIntegrationTest {
 
     assertThatThrownBy(() -> store.save(failing, kept))
         .hasStackTraceContaining("task failed on purpose");
+    assertThat(entriesAt(kept)).containsExactlyInAnyOrder("_snapshot", "data-1");
 
     assertThat(store.load(kept).collect()).isEqualTo(particles);
     // Nothing is left behind from the failed attempt, so the next save starts clean.
@@ -281,24 +285,75 @@ class ParquetBeamStoreIntegrationTest {
   }
 
   @Test
-  void filesThatAreNotSnapshotAreRejected() {
+  void locationWithoutSnapshotIsRejected() {
     String unrelated = location("unrelated");
-    String lookalike = location("lookalike");
+    // Parquet files, but not saved by the store, so there is no manifest.
     session.range(3).write().mode(SaveMode.Overwrite).parquet(unrelated);
-    // Has a column with the right name, but not the partition count a snapshot records with it.
-    session
-        .range(3)
-        .withColumnRenamed("id", "partition")
-        .write()
-        .mode(SaveMode.Overwrite)
-        .parquet(lookalike);
 
     assertThatIllegalArgumentException()
         .isThrownBy(() -> store.load(unrelated))
-        .withMessageContaining("not a beam snapshot");
+        .withMessageContaining("There is no beam snapshot");
     assertThatIllegalArgumentException()
-        .isThrownBy(() -> store.load(lookalike))
-        .withMessageContaining("not a beam snapshot");
+        .isThrownBy(() -> store.load(location("never-written")))
+        .withMessageContaining("There is no beam snapshot");
+  }
+
+  @Test
+  void malformedManifestIsRejected() throws IOException {
+    String damaged = location("damaged");
+    store.save(spark.parallelize(List.of(Particle.of(1.0, 0.1)), 1), damaged);
+
+    writeFile(damaged + "/_snapshot", "version=not-a-number\n");
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> store.load(damaged))
+        .withMessageContaining("malformed");
+  }
+
+  @Test
+  void savingRepeatedlyKeepsOnlyTheLatestParticles() throws IOException {
+    String repeated = location("repeated");
+
+    for (int round = 1; round <= 3; round++) {
+      store.save(spark.parallelize(List.of(Particle.of(round, 0.5)), 1), repeated);
+    }
+
+    assertThat(store.load(repeated).collect()).containsExactly(Particle.of(3.0, 0.5));
+    assertThat(entriesAt(repeated)).containsExactlyInAnyOrder("_snapshot", "data-3");
+  }
+
+  @Test
+  void leftoverOfInterruptedSaveIsIgnoredAndLaterRemoved() throws IOException {
+    List<Particle> particles = List.of(Particle.of(1.0, 0.1), Particle.of(2.0, 0.2));
+    String interrupted = location("interrupted");
+    store.save(spark.parallelize(particles, 1), interrupted);
+    // What a save leaves behind if it stops after writing particles but before the manifest.
+    writeFile(interrupted + "/data-2/part-00000.parquet", "not a complete file");
+
+    assertThat(store.load(interrupted).collect()).isEqualTo(particles);
+
+    store.save(spark.parallelize(List.of(Particle.of(5.0, 0.5)), 1), interrupted);
+    assertThat(store.load(interrupted).collect()).containsExactly(Particle.of(5.0, 0.5));
+    assertThat(entriesAt(interrupted)).containsExactlyInAnyOrder("_snapshot", "data-2");
+  }
+
+  /** The names of the files and folders directly inside a location. */
+  // The FileSystem is shared with Spark, so it must not be closed here.
+  @SuppressWarnings("PMD.CloseResource")
+  private static List<String> entriesAt(String location) throws IOException {
+    Path path = new Path(location);
+    FileSystem files = path.getFileSystem(spark.hadoopConfiguration());
+    return List.of(files.listStatus(path)).stream()
+        .map(entry -> entry.getPath().getName())
+        .toList();
+  }
+
+  private static void writeFile(String file, String content) throws IOException {
+    Path path = new Path(file);
+    FileSystem files = path.getFileSystem(spark.hadoopConfiguration());
+    try (var out = files.create(path, true)) {
+      out.write(content.getBytes(StandardCharsets.UTF_8));
+    }
   }
 
   @Test
