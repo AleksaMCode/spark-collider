@@ -1,8 +1,12 @@
 package io.github.aleksamcode.collider.spark;
 
 import io.github.aleksamcode.collider.engine.Particle;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.Iterator;
 import java.util.Objects;
+import org.apache.hadoop.fs.FileSystem;
+import org.apache.hadoop.fs.Path;
 import org.apache.spark.Partitioner;
 import org.apache.spark.api.java.JavaRDD;
 import org.apache.spark.api.java.function.Function2;
@@ -53,12 +57,79 @@ public final class ParquetBeamStore {
   /**
    * Saves a beam, replacing any snapshot already at the location.
    *
+   * <p>The new snapshot is first written in full next to the location, and only then put in its
+   * place. A snapshot already there is therefore still readable while the new one is written, which
+   * makes it safe to save a beam that was loaded from the same location, and it is kept if the save
+   * fails.
+   *
+   * <p>An RDD loaded from the location reads its files when it is computed, so it must not be used
+   * again after a new snapshot has been saved there.
+   *
    * @param beam the beam to save, for example {@link SparkBeamRunner#beam()}
-   * @param location the URI of the folder to write
+   * @param location the URI of the folder to write. The names {@code location.staging} and {@code
+   *     location.previous} next to it are used while saving.
+   * @throws UncheckedIOException if the storage cannot be reached or the snapshot cannot be put in
+   *     place
    */
+  // Hadoop hands out one shared FileSystem per storage, which Spark uses too. Closing it here
+  // would break every later read and write, so it is deliberately left open.
+  @SuppressWarnings("PMD.CloseResource")
   public void save(JavaRDD<Particle> beam, String location) {
+    Path target = new Path(location);
+    Path staging = target.suffix(".staging");
+    try {
+      FileSystem files = target.getFileSystem(spark.sparkContext().hadoopConfiguration());
+      write(beam, staging, files);
+      replace(files, staging, target);
+    } catch (IOException e) {
+      throw new UncheckedIOException("Could not save the snapshot at " + location, e);
+    }
+  }
+
+  /** Writes a complete snapshot to the staging location, removing it again if that fails. */
+  private void write(JavaRDD<Particle> beam, Path staging, FileSystem files) throws IOException {
     JavaRDD<Row> rows = beam.mapPartitionsWithIndex(new ToRows(), true);
-    spark.createDataFrame(rows, SCHEMA).write().mode(SaveMode.Overwrite).parquet(location);
+    boolean written = false;
+    try {
+      spark
+          .createDataFrame(rows, SCHEMA)
+          .write()
+          .mode(SaveMode.Overwrite)
+          .parquet(staging.toString());
+      written = true;
+    } finally {
+      if (!written) {
+        files.delete(staging, true);
+      }
+    }
+  }
+
+  /**
+   * Puts the staged snapshot in place. A snapshot already there is moved aside first and only
+   * deleted once the new one is in place; if that fails, it is moved back.
+   */
+  private static void replace(FileSystem files, Path staging, Path target) throws IOException {
+    Path previous = target.suffix(".previous");
+    files.delete(previous, true);
+    boolean hadPrevious = files.exists(target);
+    if (hadPrevious) {
+      move(files, target, previous);
+    }
+    try {
+      move(files, staging, target);
+    } catch (IOException e) {
+      if (hadPrevious) {
+        move(files, previous, target);
+      }
+      throw e;
+    }
+    files.delete(previous, true);
+  }
+
+  private static void move(FileSystem files, Path from, Path to) throws IOException {
+    if (!files.rename(from, to)) {
+      throw new IOException("Could not move " + from + " to " + to);
+    }
   }
 
   /**

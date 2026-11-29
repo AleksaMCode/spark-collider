@@ -2,6 +2,7 @@ package io.github.aleksamcode.collider.spark;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.aleksamcode.collider.engine.BeamSource;
 import io.github.aleksamcode.collider.engine.Particle;
@@ -217,6 +218,40 @@ class ParquetBeamStoreIntegrationTest {
 
     assertThat(store.load(location("replaced")).collect())
         .containsExactly(Particle.of(2.0, 0.2), Particle.of(3.0, 0.3));
+  }
+
+  @Test
+  void loadedBeamCanBeSavedBackToItsOwnLocation() {
+    List<Particle> particles =
+        List.of(Particle.of(1.0, 0.1), Particle.of(2.0, 0.2), Particle.of(3.0, 0.3));
+    String inPlace = location("in-place");
+    store.save(spark.parallelize(particles, 2), inPlace);
+
+    // The beam being saved is still read from the files this save replaces.
+    store.save(store.load(inPlace), inPlace);
+
+    assertThat(store.load(inPlace).collect()).isEqualTo(particles);
+  }
+
+  @Test
+  void failedSaveKeepsThePreviousSnapshot() {
+    List<Particle> particles = List.of(Particle.of(1.0, 0.1), Particle.of(2.0, 0.2));
+    String kept = location("kept");
+    store.save(spark.parallelize(particles, 1), kept);
+    JavaRDD<Particle> failing =
+        spark
+            .parallelize(List.of(Particle.of(9.0, 0.9)), 1)
+            .map(particle -> {
+              throw new IllegalStateException("task failed on purpose");
+            });
+
+    assertThatThrownBy(() -> store.save(failing, kept))
+        .hasStackTraceContaining("task failed on purpose");
+
+    assertThat(store.load(kept).collect()).isEqualTo(particles);
+    // Nothing is left behind from the failed attempt, so the next save starts clean.
+    store.save(spark.parallelize(List.of(Particle.of(5.0, 0.5)), 1), kept);
+    assertThat(store.load(kept).collect()).containsExactly(Particle.of(5.0, 0.5));
   }
 
   @Test
