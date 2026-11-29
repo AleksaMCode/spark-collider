@@ -235,6 +235,33 @@ class SimulationServiceTest {
     runHandedOver();
 
     assertThat(stored(created.id()).status()).isEqualTo(SimulationStatus.FINISHED);
+    // The request that came too late is forgotten: continued, the simulation runs on.
+    sessions.beforeRun(_ -> {});
+    service.resume(created.id(), OptionalInt.of(7));
+    runHandedOver();
+    assertThat(stored(created.id()).status()).isEqualTo(SimulationStatus.FINISHED);
+    assertThat(stored(created.id()).completedRuns()).isEqualTo(7);
+  }
+
+  @Test
+  void stopAskedDuringRunThatFailsIsForgottenWithTheFailure() {
+    Simulation created = service.create(SPEC);
+    sessions.beforeRun(run -> {
+      if (run == 3) {
+        service.stop(created.id());
+        throw new IllegalStateException(CLUSTER_GONE);
+      }
+    });
+    runHandedOver();
+    assertThat(stored(created.id()).status()).isEqualTo(SimulationStatus.FAILED);
+    sessions.beforeRun(_ -> {});
+
+    service.resume(created.id(), OptionalInt.empty());
+    runHandedOver();
+
+    // Not stopped at once by the request made before it failed.
+    assertThat(stored(created.id()).status()).isEqualTo(SimulationStatus.FINISHED);
+    assertThat(stored(created.id()).completedRuns()).isEqualTo(RUNS);
   }
 
   @Test

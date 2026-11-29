@@ -113,9 +113,10 @@ final class SimulationExecution {
       }
     } catch (RuntimeException e) {
       recordFailure(id, e);
-    } finally {
-      pauses.forgetStop(id);
     }
+    // A request to stop is not cleared here. That is done where the status of this attempt is
+    // stored, under the lock. By the time this line is reached the simulation may have been
+    // continued by another worker and asked to stop again, and that request is not ours to clear.
   }
 
   /**
@@ -206,10 +207,13 @@ final class SimulationExecution {
   private void finish(Simulation simulation) {
     lock.lock();
     try {
+      // Cleared however the attempt ends, also when the simulation finished before the request
+      // took effect: left behind, it would stop the simulation as soon as it is continued.
+      boolean askedToStop = pauses.forgetStop(simulation.id());
       SimulationStatus end;
       if (simulation.completedRuns() >= simulation.targetRuns()) {
         end = SimulationStatus.FINISHED;
-      } else if (pauses.forgetStop(simulation.id())) {
+      } else if (askedToStop) {
         end = SimulationStatus.STOPPED;
       } else {
         end = SimulationStatus.INTERRUPTED;
@@ -229,6 +233,9 @@ final class SimulationExecution {
   private void abandon(UUID id, RuntimeException failure) {
     lock.lock();
     try {
+      // First, so that it is cleared even if the database cannot be reached below: a request
+      // left behind would stop the simulation as soon as it is continued.
+      pauses.forgetStop(id);
       Optional<Simulation> taken =
           simulations.find(id).filter(simulation -> simulation.status().isActive());
       if (taken.isEmpty()) {
