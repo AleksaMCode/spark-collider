@@ -1,0 +1,13 @@
+# What Codecov requires of the coverage it is sent by the Tests workflow.
+#
+# The targets below are the ones the build itself enforces (see "jacocoTestCoverageVerification"
+# in build.gradle.kts): 90% of lines. Codecov still shows the exact figures, and how they changed.
+coverage:
+  status:
+    project:
+      default:
+        target: 90%
+    # Only the lines a pull request changes.
+    patch:
+      default:
+        target: 90%
