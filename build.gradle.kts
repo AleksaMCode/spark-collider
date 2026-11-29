@@ -25,6 +25,32 @@ val siloVersion = file(".silo-version").readText().trim()
 // The version of the PostgreSQL image, shared with Docker Compose.
 val postgresVersion = file(".postgres-version").readText().trim()
 
+// Spark reaches into JDK internals, which the module system only allows when asked. This is the
+// list Spark itself passes to the JVM (org.apache.spark.launcher.JavaModuleOptions). Every JVM
+// that runs Spark needs it: the tests of the modules that use Spark, and the server.
+val sparkJvmArgs by extra(
+    listOf(
+        "-XX:+IgnoreUnrecognizedVMOptions",
+        "--add-modules=jdk.incubator.vector",
+        "--enable-native-access=ALL-UNNAMED",
+        "--add-opens=java.base/java.lang=ALL-UNNAMED",
+        "--add-opens=java.base/java.lang.invoke=ALL-UNNAMED",
+        "--add-opens=java.base/java.lang.reflect=ALL-UNNAMED",
+        "--add-opens=java.base/java.io=ALL-UNNAMED",
+        "--add-opens=java.base/java.net=ALL-UNNAMED",
+        "--add-opens=java.base/java.nio=ALL-UNNAMED",
+        "--add-opens=java.base/java.util=ALL-UNNAMED",
+        "--add-opens=java.base/java.util.concurrent=ALL-UNNAMED",
+        "--add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED",
+        "--add-opens=java.base/jdk.internal.ref=ALL-UNNAMED",
+        "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED",
+        "--add-opens=java.base/sun.nio.cs=ALL-UNNAMED",
+        "--add-opens=java.base/sun.util.calendar=ALL-UNNAMED",
+        "-Djdk.reflect.useDirectMethodHandle=false",
+        "-Dio.netty.tryReflectionSetAccessible=true",
+    )
+)
+
 subprojects {
     plugins.withId("java") {
         configure<JavaPluginExtension> {
