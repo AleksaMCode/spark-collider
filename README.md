@@ -339,6 +339,21 @@ The API can be explored and tried at `http://localhost:8080/docs`.
 
 Gradle skips tests whose code has not changed since they last passed. `make test-fresh` is the way to run them regardless.
 
+### Security checks
+
+The Security workflow runs three checks on every pull request, on `main`, and once a week.
+
+| Check | What it looks for | Run it locally |
+| --- | --- | --- |
+| [OSV-Scanner](https://google.github.io/osv-scanner/) | Known vulnerabilities in the libraries the project uses. | `make audit` |
+| [Gitleaks](https://github.com/gitleaks/gitleaks) | Passwords, keys and tokens in any commit. | `make secrets` |
+| [CodeQL](https://codeql.github.com/) | Places in our own code where input from outside can do harm. | Only in the workflow |
+
+The first two fail the workflow when they find something. CodeQL reports to the Security tab of the repository, where each finding is fixed or dismissed.
+
+> [!IMPORTANT]
+> A secret that was pushed has to be replaced, even after the commit that held it is gone: it may have been copied in the meantime. Run `make secrets` before pushing.
+
 ### Database
 
 The tables are created and changed by migrations in `server/src/main/resources/db/migration`. The Java classes used to query the tables are generated from the migrations and committed, so building needs no database.
