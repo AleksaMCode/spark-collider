@@ -24,7 +24,12 @@ jobs:
           distribution: temurin
           java-version-file: .java-version
 
+      # Keeps downloaded dependencies between runs. By default only the main branch saves
+      # them, so a branch that adds dependencies downloads them all again in every job of
+      # every run, which Maven Central answers with "429 Too Many Requests".
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
 
       # Runs the tests of every module; new modules are picked up automatically.
       # Architecture rules run in the Code quality workflow instead.

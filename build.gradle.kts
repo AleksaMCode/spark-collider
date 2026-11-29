@@ -28,7 +28,7 @@ val postgresVersion = file(".postgres-version").readText().trim()
 // Spark reaches into JDK internals, which the module system only allows when asked. This is the
 // list Spark itself passes to the JVM (org.apache.spark.launcher.JavaModuleOptions). Every JVM
 // that runs Spark needs it: the tests of the modules that use Spark, and the server.
-val sparkJvmArgs by extra(
+extra["sparkJvmArgs"] =
     listOf(
         "-XX:+IgnoreUnrecognizedVMOptions",
         "--add-modules=jdk.incubator.vector",
@@ -49,7 +49,6 @@ val sparkJvmArgs by extra(
         "-Djdk.reflect.useDirectMethodHandle=false",
         "-Dio.netty.tryReflectionSetAccessible=true",
     )
-)
 
 subprojects {
     plugins.withId("java") {
