@@ -3,6 +3,11 @@
 ifeq ($(OS),Windows_NT)
 SHELL := cmd.exe
 GRADLE := .\gradlew.bat
+# On Windows, Java keeps small socket files in the Temp folder for its own use. On some machines it cannot connect to them there, and then Gradle, the tests and the server all fail with
+# "Unable to establish loopback connection". This keeps those files in the project's .gradle folder, where it works. Every Java program started from here picks the option up, and says so 
+# in a line that begins "Picked up JAVA_TOOL_OPTIONS".
+$(shell if not exist .gradle\sockets mkdir .gradle\sockets)
+export JAVA_TOOL_OPTIONS := -Djdk.net.unixdomain.tmpdir=$(CURDIR)/.gradle/sockets $(JAVA_TOOL_OPTIONS)
 else
 GRADLE := ./gradlew
 endif
