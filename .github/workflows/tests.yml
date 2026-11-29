@@ -32,9 +32,9 @@ jobs:
       - name: Run tests with coverage
         run: ./gradlew test jacocoTestReport
 
-      # Fails if a module is below 90% line or 85% branch coverage. Uncomment to enforce.
-      # - name: Check coverage threshold
-      #   run: ./gradlew jacocoTestCoverageVerification
+      # Fails if a module is below 90% line or 85% branch coverage.
+      - name: Check coverage threshold
+        run: ./gradlew jacocoTestCoverageVerification
 
       # Needs the CODECOV_TOKEN repository secret.
       - name: Upload coverage to Codecov
