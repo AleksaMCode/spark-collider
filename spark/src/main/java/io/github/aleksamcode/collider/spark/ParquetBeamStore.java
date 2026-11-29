@@ -24,6 +24,8 @@ import org.apache.spark.sql.SaveMode;
 import org.apache.spark.sql.SparkSession;
 import org.apache.spark.sql.types.DataTypes;
 import org.apache.spark.sql.types.StructType;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import scala.Tuple2;
 
 /**
@@ -49,6 +51,8 @@ import scala.Tuple2;
  * a save that fails or is cut short at any point leaves a snapshot that can be loaded.
  */
 public final class ParquetBeamStore {
+
+  private static final Logger LOG = LoggerFactory.getLogger(ParquetBeamStore.class);
 
   private static final String PARTITION = "partition";
   private static final String POSITION = "position";
@@ -102,7 +106,9 @@ public final class ParquetBeamStore {
    * @param beam the beam to save
    * @param completedRuns number of runs the simulation has completed, at least 0
    * @param location the URI of the folder to keep the snapshot in
-   * @throws UncheckedIOException if the storage cannot be read or written
+   * @throws UncheckedIOException if the storage cannot be read or written. The snapshot that was
+   *     there before is then still in place. Once the new snapshot is in place the save has
+   *     succeeded: a problem removing the old data afterwards is logged as a warning, not thrown.
    */
   // Hadoop hands out one shared FileSystem per storage, which Spark uses too. Closing it would
   // break every later read and write, so it is deliberately left open.
@@ -118,6 +124,7 @@ public final class ParquetBeamStore {
       write(beam, dataFolder(root, version), files);
       // The one step that makes the new snapshot the current one.
       writeManifest(files, root, new Manifest(version, beam.getNumPartitions(), completedRuns));
+      // From here on the save has succeeded, whatever happens to the tidying up.
       removeOtherVersions(files, root, version);
     } catch (IOException e) {
       throw new UncheckedIOException("Could not save the snapshot at " + location, e);
@@ -216,15 +223,26 @@ public final class ParquetBeamStore {
     }
   }
 
-  /** Deletes the particle folders of every version but the given one. */
-  private static void removeOtherVersions(FileSystem files, Path root, long version)
-      throws IOException {
+  /**
+   * Deletes the particle folders of every version but the given one. This is tidying up after a
+   * save that has already succeeded, so a failure here is logged and otherwise ignored: the folders
+   * left behind are never read, and the next save tries again.
+   */
+  private static void removeOtherVersions(FileSystem files, Path root, long version) {
     String current = DATA_PREFIX + version;
-    for (FileStatus entry : files.listStatus(root)) {
-      String name = entry.getPath().getName();
-      if (name.startsWith(DATA_PREFIX) && !name.equals(current)) {
-        files.delete(entry.getPath(), true);
+    try {
+      for (FileStatus entry : files.listStatus(root)) {
+        String name = entry.getPath().getName();
+        if (name.startsWith(DATA_PREFIX) && !name.equals(current)) {
+          files.delete(entry.getPath(), true);
+        }
       }
+    } catch (IOException e) {
+      LOG.warn(
+          "The snapshot at {} was saved, but older data could not be removed."
+              + " The next save will try again.",
+          root,
+          e);
     }
   }
 
