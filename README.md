@@ -86,3 +86,6 @@ Total energy is computed once per run. Each particle's normalised energy is its 
 | 4 | 0.9 | 0.36 | 1.00 |
 
 A random value of $0.30$ lies between $0.24$ and $0.52$, so particle $2$ is selected. Energies themselves are never modified by normalisation.
+
+> [!NOTE]
+> If every particle in the beam has zero energy, the total is zero and there is nothing to normalise by. In that case every particle is equally likely to be selected. A particle with zero energy is otherwise never selected.
