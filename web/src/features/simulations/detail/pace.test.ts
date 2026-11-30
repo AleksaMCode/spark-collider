@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { run, simulation } from '@/test/data'
-import { computingPace, length, pace, roughLength, timeComputing, timeLeft } from './pace'
+import {
+  computingPace,
+  computingWithin,
+  length,
+  pace,
+  roughLength,
+  timeComputing,
+  timeLeft,
+} from './pace'
 
 const START = Date.parse('2026-11-30T10:00:00Z')
 
@@ -88,6 +96,41 @@ describe('how long it is from one run to the next', () => {
     expect(
       pace([run(1, { completedAt: 'no moment' }), run(2, { completedAt: at(5) })]),
     ).toBeUndefined()
+  })
+})
+
+describe('how much of the time from one run to the next is computing', () => {
+  it('is how long the run took that ends that time, not the run before it', () => {
+    // Run 1 took long, but before the time between the two runs began.
+    const runs = [
+      run(1, { durationMillis: 10_000, completedAt: at(10_000) }),
+      run(2, { durationMillis: 100, completedAt: at(10_200) }),
+    ]
+
+    expect(pace(runs)).toBe(200)
+    expect(computingWithin(runs)).toBe(100)
+    // The mean of all runs says something else, and is not a part of the pace.
+    expect(computingPace(runs)).toBe(5050)
+  })
+
+  it('is the middle one, like the pace, of the runs the pace is worked out from', () => {
+    const runs = completed([0, 1000, 2000, 3000]).map((each, index) => ({
+      ...each,
+      durationMillis: [9000, 100, 900, 200][index],
+    }))
+
+    expect(computingWithin(runs)).toBe(200)
+  })
+
+  it('is not known when a run the pace is worked out from does not say how long it took', () => {
+    const runs = completed([0, 1000, 2000]).map((each, index) => ({
+      ...each,
+      durationMillis: index === 2 ? null : 500,
+    }))
+
+    expect(pace(runs)).toBe(1000)
+    expect(computingWithin(runs)).toBeUndefined()
+    expect(computingWithin([])).toBeUndefined()
   })
 })
 

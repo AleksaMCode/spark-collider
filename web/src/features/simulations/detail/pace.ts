@@ -35,24 +35,54 @@ export function timeComputing(runs: RunOverview[]): number {
  * completed.
  */
 export function pace(runs: RunOverview[]): number | undefined {
+  return middleOf(gaps(runs).map(({ between }) => between))
+}
+
+/**
+ * How much of the time from one run to the next is computing at the moment, in milliseconds,
+ * worked out like the pace and from the same runs: the middle one of how long the runs took that
+ * end each of those times. A run is computed within the time before it completes, so that is the
+ * computing in that time; the run before it was computed earlier. Nothing when the pace is not
+ * known, or one of those runs does not say how long it took: the computing would then be of
+ * other runs than the pace.
+ */
+export function computingWithin(runs: RunOverview[]): number | undefined {
+  const tookList = gaps(runs).map(({ took }) => took)
+  if (!tookList.every((took) => took !== undefined)) {
+    return undefined
+  }
+  return middleOf(tookList as number[])
+}
+
+/**
+ * The times between the runs completed last that follow each other and say when they completed,
+ * each with how long the run that ends it took, if it says.
+ */
+function gaps(runs: RunOverview[]): { between: number; took: number | undefined }[] {
   const recent = runs.slice(-(RECENT + 1))
-  const between: number[] = []
+  const found: { between: number; took: number | undefined }[] = []
   for (let index = 1; index < recent.length; index++) {
     const earlier = recent[index - 1]
     const later = recent[index]
     if (later.run === earlier.run + 1 && earlier.completedAt && later.completedAt) {
-      const gap = Date.parse(later.completedAt) - Date.parse(earlier.completedAt)
-      if (Number.isFinite(gap) && gap >= 0) {
-        between.push(gap)
+      const between = Date.parse(later.completedAt) - Date.parse(earlier.completedAt)
+      if (Number.isFinite(between) && between >= 0) {
+        const took = typeof later.durationMillis === 'number' ? later.durationMillis : undefined
+        found.push({ between, took })
       }
     }
   }
-  if (between.length === 0) {
+  return found
+}
+
+/** The middle one of some numbers, or the mean of the two in the middle; nothing for none. */
+function middleOf(numbers: number[]): number | undefined {
+  if (numbers.length === 0) {
     return undefined
   }
-  between.sort((a, b) => a - b)
-  const middle = Math.floor(between.length / 2)
-  return between.length % 2 === 1 ? between[middle] : (between[middle - 1] + between[middle]) / 2
+  const sorted = [...numbers].sort((a, b) => a - b)
+  const middle = Math.floor(sorted.length / 2)
+  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
 }
 
 /**

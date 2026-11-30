@@ -349,12 +349,13 @@ describe('how fast a simulation goes', () => {
     await open()
     await waitFor(() => expect(pace()).toBeDefined())
 
-    FakeEventSource.latest().send('run', run(3, { durationMillis: 2000 }))
+    FakeEventSource.latest().send('run', run(3, { durationMillis: 900 }))
     FakeEventSource.latest().send('simulation', simulation(1, { completedRuns: 11 }))
 
-    // The three runs were computed for 3 seconds together, and 89 are left.
+    // Runs 2 and 3, which end the two times between the runs, were computed for 0.5 and 0.9
+    // seconds, and 89 runs are left.
     await waitFor(() =>
-      expect(pace()).toBe('A run every 1 s, 1 s of it computing · about 1 min left'),
+      expect(pace()).toBe('A run every 1 s, 0.7 s of it computing · about 1 min left'),
     )
   })
 

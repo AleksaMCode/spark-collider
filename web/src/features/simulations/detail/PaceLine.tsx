@@ -1,5 +1,13 @@
 import type { RunOverview, SimulationView } from '@/api/generated/types.gen'
-import { computingPace, length, pace, roughLength, timeComputing, timeLeft } from './pace'
+import {
+  computingPace,
+  computingWithin,
+  length,
+  pace,
+  roughLength,
+  timeComputing,
+  timeLeft,
+} from './pace'
 
 /**
  * How fast a simulation goes. While it runs: how often a run completes, how much of that time is
@@ -15,13 +23,15 @@ export function PaceLine({
 }) {
   const computing = computingPace(runs)
   const perRun = pace(runs)
+  // The computing in the time from one run to the next, from the same runs as that time.
+  const within = computingWithin(runs)
   const left = timeLeft(simulation, runs)
 
   if (left !== undefined && perRun !== undefined) {
     return (
       <p className="text-sm text-muted-foreground" role="status">
         A run every <span className="text-foreground">{length(perRun)}</span>
-        {computing !== undefined && <>, {length(computing)} of it computing</>}
+        {within !== undefined && <>, {length(within)} of it computing</>}
         {' · '}
         <span className="text-foreground">{roughLength(left)}</span> left
       </p>
