@@ -1,5 +1,5 @@
 import { Api } from './api'
-import { makeSeeds, SEEDS_VARIABLE } from './seeds'
+import { allOf, makeSeeds, SEEDS_VARIABLE } from './seeds'
 import { startStack } from './stack'
 
 /** Where the tests find the web interface. Set it to run them against a stack already running. */
@@ -30,7 +30,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       if (stack) {
         await stack.stop()
       } else {
-        await Promise.all(Object.values(made).map((id) => api.discard(id)))
+        await Promise.all(allOf(made).map((id) => api.discard(id)))
       }
     }
   } catch (failure) {
