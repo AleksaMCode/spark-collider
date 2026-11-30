@@ -12,6 +12,7 @@ import type { RunOverview, SimulationView } from '@/api/generated/types.gen'
 import { Chart } from '@/components/Chart'
 import { readChartTheme } from '@/components/chart-theme'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   Table,
@@ -130,6 +131,14 @@ export function ComparePage() {
   const failed = ids.flatMap((id, index) =>
     simulations[index].error ? [{ id, why: describeFailure(simulations[index].error) }] : [],
   )
+  // A simulation that was loaded but whose runs were not. Without this it would look as if it
+  // had no runs, which a simulation that has none says by answering with none.
+  const runsFailed = ids.flatMap((id, index) => {
+    const ofIt = runs[index]
+    return simulations[index].data && ofIt.error
+      ? [{ id, why: describeFailure(ofIt.error), retry: () => void ofIt.refetch() }]
+      : []
+  })
   const waiting = simulations.some((query) => query.isPending)
 
   // What the charts draw changes only when a simulation got further: the same runs, fetched
@@ -191,6 +200,17 @@ export function ComparePage() {
         <Alert key={id} variant="destructive">
           <AlertTitle>Simulation {id.slice(0, 8)} could not be loaded</AlertTitle>
           <AlertDescription>{why}</AlertDescription>
+        </Alert>
+      ))}
+      {runsFailed.map(({ id, why, retry }) => (
+        <Alert key={`${id}-runs`} variant="destructive">
+          <AlertTitle>The runs of simulation {id.slice(0, 8)} could not be loaded</AlertTitle>
+          <AlertDescription className="flex flex-col items-start gap-3">
+            {why}
+            <Button variant="outline" size="sm" onClick={retry}>
+              Try again
+            </Button>
+          </AlertDescription>
         </Alert>
       ))}
 

@@ -5,7 +5,7 @@ import type { RunOverview, SimulationView } from '@/api/generated/types.gen'
 import App from '@/App'
 import { idOf, run, simulation, SPEC } from '@/test/data'
 import { FakeEventSource } from '@/test/FakeEventSource'
-import { fakeApi, type Sent } from '@/test/fakeApi'
+import { fakeApi, refusal, type Sent } from '@/test/fakeApi'
 
 // The test environment cannot draw. A chart is replaced by what it would show, as data.
 vi.mock('@/components/Chart', () => ({
@@ -230,6 +230,44 @@ describe('a comparison of simulations', () => {
     })
     await waitFor(() => expect(askedAfterFinished).toBe(1), { timeout: 2000 })
   }, 12_000)
+
+  it('tells runs that could not be loaded from none, and loads them again when asked', async () => {
+    hold(2, {}, [])
+    let runsFail = true
+    sent = fakeApi((request) => {
+      const found = [...held.values()].find((each) => request.path.includes(each.simulation.id))
+      if (!found) {
+        return undefined
+      }
+      if (request.path.endsWith('/runs')) {
+        if (runsFail && found.simulation.id === idOf(1)) {
+          return refusal(500, 'The runs could not be read')
+        }
+        return found.runs
+      }
+      return found.simulation
+    })
+    const user = userEvent.setup()
+    openComparison(1, 2)
+
+    expect(
+      await screen.findByText(
+        'The runs of simulation 00000001 could not be loaded',
+        {},
+        { timeout: 4000 },
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByText('The runs could not be read')).toBeInTheDocument()
+    // Simulation 2 has no runs, which is not a failure.
+    expect(screen.queryByText(/runs of simulation 00000002/)).not.toBeInTheDocument()
+
+    runsFail = false
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    await waitFor(() => expect(screen.queryByText(/could not be loaded/)).not.toBeInTheDocument())
+    // Its runs are there now: the mean charge after its last run.
+    expect(within(await rowOf('00000001')).getByText('0.4')).toBeInTheDocument()
+  })
 
   it('says which simulation could not be loaded, and compares the others', async () => {
     serve()
