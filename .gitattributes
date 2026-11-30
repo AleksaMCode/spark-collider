@@ -10,4 +10,5 @@ web/**/*.svg text eol=lf
 web/**/*.woff2 binary
 .silo-version text eol=lf
 .postgres-version text eol=lf
+.nginx-version text eol=lf
 .gitleaks-version text eol=lf
