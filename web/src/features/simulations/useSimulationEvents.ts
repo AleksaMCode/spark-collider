@@ -1,5 +1,5 @@
 import { type Query, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { SimulationPageView, SimulationView } from '@/api/generated/types.gen'
 import { STATUS_LABELS } from './status'
 
@@ -39,6 +39,18 @@ export function readSimulation(data: string): SimulationView | undefined {
   return isSimulation ? (sent as SimulationView) : undefined
 }
 
+/** The id of the simulation a removal tells of, if the stream sent one. */
+function readRemovedId(data: string): string | undefined {
+  try {
+    const sent: unknown = JSON.parse(data)
+    return typeof sent === 'object' && sent !== null && 'id' in sent && typeof sent.id === 'string'
+      ? sent.id
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * Keeps the pages of the list up to date with the server's event stream, and says whether the
  * stream is connected.
@@ -47,10 +59,17 @@ export function readSimulation(data: string): SimulationView | undefined {
  * the common case, and needs no request. Anything that can move simulations between pages, or
  * in and out of a filter, makes the pages be fetched again: a new simulation, a change of status,
  * a removal, or a connection that was lost and came back.
+ *
+ * @param onRemoved told the id of every simulation the server says was removed
  */
-export function useSimulationEvents(): { connected: boolean } {
+export function useSimulationEvents(onRemoved?: (id: string) => void): { connected: boolean } {
   const queryClient = useQueryClient()
   const [connected, setConnected] = useState(false)
+  // The newest of what to do with a removal, without opening the stream again when it changes.
+  const removedRef = useRef(onRemoved)
+  useEffect(() => {
+    removedRef.current = onRemoved
+  })
 
   useEffect(() => {
     const stream = new EventSource(EVENTS_URL)
@@ -109,8 +128,16 @@ export function useSimulationEvents(): { connected: boolean } {
     }
     const onError = () => setConnected(false)
 
+    const onRemovedEvent = (event: MessageEvent<string>) => {
+      fetchAgain()
+      const id = readRemovedId(event.data)
+      if (id !== undefined) {
+        removedRef.current?.(id)
+      }
+    }
+
     stream.addEventListener('simulation', onSimulation)
-    stream.addEventListener('removed', fetchAgain)
+    stream.addEventListener('removed', onRemovedEvent)
     stream.addEventListener('open', onOpen)
     stream.addEventListener('error', onError)
     return () => stream.close()

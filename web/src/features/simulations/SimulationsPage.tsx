@@ -17,9 +17,13 @@ import { useSimulationPage } from './useSimulationPage'
 export function SimulationsPage() {
   const [page, setPage] = useState(1)
   const [filter, setFilter] = useState<StatusFilter>('all')
-  const { connected } = useSimulationEvents()
-  // The simulations ticked for a comparison. They stay ticked from page to page of the list.
+  // The simulations ticked for a comparison. They stay ticked from page to page of the list, and
+  // are no longer ticked once the server says they were removed. Since a removal can also happen
+  // while the stream is not connected, they can all be unticked at once too.
   const [chosen, setChosen] = useState<string[]>([])
+  const { connected } = useSimulationEvents((removed) =>
+    setChosen((current) => current.filter((id) => id !== removed)),
+  )
   const choose = (id: string, ticked: boolean) =>
     setChosen((current) =>
       ticked
@@ -52,6 +56,11 @@ export function SimulationsPage() {
         <h1 className="text-xl font-semibold">Simulations</h1>
         <div className="flex items-center gap-4">
           <LiveSign connected={connected} />
+          {chosen.length > 0 && (
+            <Button variant="ghost" onClick={() => setChosen([])}>
+              Clear {chosen.length === 1 ? 'the 1 ticked' : `all ${chosen.length} ticked`}
+            </Button>
+          )}
           {chosen.length >= 2 ? (
             <Button variant="outline" asChild>
               <Link to={comparisonOf(chosen)}>Compare {chosen.length}</Link>

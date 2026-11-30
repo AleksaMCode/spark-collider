@@ -109,6 +109,45 @@ describe('choosing simulations to compare', () => {
     expect(screen.getByRole('link', { name: 'Compare 3' })).toBeInTheDocument()
     expect(box(5)).toBeEnabled()
   })
+
+  it('is undone for simulations that are removed, so others can be ticked', async () => {
+    hold(4)
+    hold(5)
+    serve()
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText('00000001')
+    const box = (number: number) =>
+      screen.getByRole('checkbox', { name: `Compare simulation 0000000${number}` })
+    for (const number of [1, 2, 3, 4]) {
+      await user.click(box(number))
+    }
+    expect(box(5)).toBeDisabled()
+
+    // Someone else removes the four that are ticked.
+    for (const number of [1, 2, 3, 4]) {
+      held.delete(number)
+      FakeEventSource.latest().send('removed', { id: idOf(number) })
+    }
+
+    await waitFor(() => expect(screen.queryByText('00000001')).not.toBeInTheDocument())
+    expect(box(5)).toBeEnabled()
+    expect(screen.queryByRole('button', { name: /^Clear/ })).not.toBeInTheDocument()
+  })
+
+  it('can be undone all at once', async () => {
+    serve()
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText('00000001')
+    await user.click(screen.getByRole('checkbox', { name: 'Compare simulation 00000001' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Compare simulation 00000002' }))
+
+    await user.click(screen.getByRole('button', { name: 'Clear all 2 ticked' }))
+
+    expect(screen.getByRole('checkbox', { name: 'Compare simulation 00000001' })).not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Compare' })).toBeDisabled()
+  })
 })
 
 describe('a comparison of simulations', () => {
