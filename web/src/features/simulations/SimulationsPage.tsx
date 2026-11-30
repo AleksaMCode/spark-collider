@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { LiveSign } from '@/components/LiveSign'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -9,19 +10,6 @@ import { SimulationsTable } from './SimulationsTable'
 import { isStatusFilter, STATUS_FILTERS, type StatusFilter } from './status'
 import { useSimulationEvents } from './useSimulationEvents'
 import { useSimulationPage } from './useSimulationPage'
-
-/** Says whether the table is being kept up to date as things happen. */
-function LiveSign({ connected }: { connected: boolean }) {
-  return (
-    <span className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
-      <span
-        aria-hidden
-        className={`size-2 rounded-full ${connected ? 'bg-emerald-500' : 'bg-muted-foreground/40'}`}
-      />
-      {connected ? 'Live' : 'Not connected'}
-    </span>
-  )
-}
 
 /** The list of simulations: a filter, the table of one page, and the way to the other pages. */
 export function SimulationsPage() {

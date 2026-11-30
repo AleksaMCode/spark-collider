@@ -1,0 +1,378 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RunOverview, SimulationView } from '@/api/generated/types.gen'
+import App from '@/App'
+import { idOf, run, simulation, summary } from '@/test/data'
+import { FakeEventSource } from '@/test/FakeEventSource'
+import { fakeApi, refusal, type Sent } from '@/test/fakeApi'
+
+// The test environment cannot draw. A chart is replaced by what it would show, as data.
+vi.mock('@/components/Chart', () => ({
+  Chart: ({ option, label }: { option: object; label: string }) => (
+    <div role="img" aria-label={label} data-option={JSON.stringify(option)} />
+  ),
+}))
+
+const ID = idOf(1)
+const ONE = `/api/simulations/${ID}`
+
+/** What the fake server holds, which a test changes to say what the server would answer. */
+let held: { simulation: SimulationView | undefined; runs: RunOverview[] }
+let sent: Sent[]
+
+/** Answers what the screen asks for from what is held; anything else as the test says. */
+function serve(other: (request: Sent) => object | Response | undefined = () => undefined) {
+  sent = fakeApi((request) => {
+    if (request.method === 'GET' && request.path === ONE) {
+      return held.simulation
+    }
+    if (request.method === 'GET' && request.path === `${ONE}/runs`) {
+      return held.runs
+    }
+    if (request.method === 'GET' && request.path.startsWith(`${ONE}/runs/`)) {
+      return summary(Number(request.path.split('/').at(-1)))
+    }
+    if (request.method === 'GET' && request.path === '/api/simulations') {
+      const items = held.simulation ? [held.simulation] : []
+      return { items, page: 1, size: 20, total: items.length, pages: 1 }
+    }
+    return other(request)
+  })
+}
+
+function requests(method: string, path: string) {
+  return sent.filter((request) => request.method === method && request.path === path)
+}
+
+async function open() {
+  window.history.pushState({}, '', `/simulations/${ID}`)
+  render(<App />)
+  await screen.findByRole('heading', { name: /Simulation 00000001/ })
+  return userEvent.setup()
+}
+
+/** What the chart with a name that starts as given would draw: its series, as data. */
+function drawn(label: RegExp): { name: string; data: unknown[] }[] {
+  const option = screen.getByRole('img', { name: label }).getAttribute('data-option')
+  return JSON.parse(option ?? '{}').series
+}
+
+beforeEach(() => {
+  FakeEventSource.reset()
+  vi.stubGlobal('EventSource', FakeEventSource)
+  held = { simulation: simulation(1), runs: [run(1), run(2)] }
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  window.history.pushState({}, '', '/')
+})
+
+describe('the view of a simulation', () => {
+  it('is reached from the list', async () => {
+    serve()
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(await screen.findByRole('link', { name: '00000001' }))
+
+    expect(await screen.findByRole('heading', { name: /Simulation 00000001/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Simulations' }))
+    expect(await screen.findByRole('heading', { name: 'Simulations' })).toBeInTheDocument()
+  })
+
+  it('shows its status, its progress and its settings', async () => {
+    serve()
+    await open()
+
+    expect(screen.getByText('Running')).toBeInTheDocument()
+    expect(screen.getByText('10 of 100 runs')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '10')
+    expect(screen.getByText('Beam size').nextSibling).toHaveTextContent('2000')
+    expect(screen.getByText('Decay').nextSibling).toHaveTextContent('mixed')
+  })
+
+  it('shows the figures of the latest run, and charts of all runs', async () => {
+    serve()
+    await open()
+
+    const energy = await screen.findByText('Mean energy', { selector: 'dt' })
+    expect(energy.nextSibling).toHaveTextContent('20')
+    expect(screen.getByText('Highest energy', { selector: 'dt' }).nextSibling).toHaveTextContent(
+      '200',
+    )
+    expect(drawn(/^Mean and highest energy/)).toMatchObject([
+      {
+        name: 'Mean energy',
+        data: [
+          [1, 10],
+          [2, 20],
+        ],
+      },
+      {
+        name: 'Highest energy',
+        data: [
+          [1, 100],
+          [2, 200],
+        ],
+      },
+    ])
+    expect(drawn(/^Mean charge after each of 2 runs/)[0].data).toHaveLength(2)
+    expect(drawn(/^Number of particles in each of 5 ranges/)[0].data).toEqual([
+      100, 300, 800, 600, 200,
+    ])
+    // The particles are those of the latest run.
+    await waitFor(() =>
+      expect(drawn(/^Charge and energy of 2 particles after run 2/)[0].data).toEqual([
+        [0.25, 2],
+        [0.75, 4],
+      ]),
+    )
+  })
+
+  it('says that no run has completed when there is none', async () => {
+    held.runs = []
+    held.simulation = simulation(1, { status: 'QUEUED', completedRuns: 0 })
+    serve()
+    await open()
+
+    expect(await screen.findByText('No run has completed yet.')).toBeInTheDocument()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+  })
+
+  it('says why a simulation failed, and that it can be continued', async () => {
+    held.simulation = simulation(1, { status: 'FAILED', error: 'The storage could not be reached' })
+    serve()
+    await open()
+
+    expect(screen.getByText('The simulation failed').parentElement).toHaveTextContent(
+      'The storage could not be reached It can be continued',
+    )
+  })
+
+  it('says so when there is no such simulation', async () => {
+    held.simulation = undefined
+    serve()
+    window.history.pushState({}, '', `/simulations/${ID}`)
+    render(<App />)
+
+    expect(
+      await screen.findByText('The simulation could not be loaded', {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('There is no such thing')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Simulations' })).toBeInTheDocument()
+  })
+})
+
+describe('live updates of a simulation', () => {
+  it('follows the event stream of that simulation', async () => {
+    serve()
+    await open()
+    const stream = FakeEventSource.latest()
+
+    expect(stream.url).toBe(`${ONE}/events`)
+    stream.open()
+    expect(await screen.findByText('Live')).toBeInTheDocument()
+  })
+
+  it('shows a change of the simulation as it is reported', async () => {
+    serve()
+    await open()
+
+    FakeEventSource.latest().send(
+      'simulation',
+      simulation(1, { status: 'FINISHED', completedRuns: 100 }),
+    )
+
+    expect(await screen.findByText('Finished')).toBeInTheDocument()
+    expect(screen.getByText('100 of 100 runs')).toBeInTheDocument()
+  })
+
+  it('adds a run to the charts as it is reported, without asking the server for the runs', async () => {
+    serve()
+    await open()
+    await screen.findByRole('img', { name: /^Mean and highest energy/ })
+    const asked = requests('GET', `${ONE}/runs`).length
+
+    FakeEventSource.latest().send('run', run(3))
+
+    await waitFor(() => expect(drawn(/^Mean and highest energy/)[0].data).toHaveLength(3))
+    expect(screen.getByText('Mean energy', { selector: 'dt' }).nextSibling).toHaveTextContent('30')
+    expect(requests('GET', `${ONE}/runs`)).toHaveLength(asked)
+    // The particles of the new run are fetched.
+    await waitFor(() => expect(requests('GET', `${ONE}/runs/3`)).toHaveLength(1))
+  })
+
+  it('replaces the runs a continued simulation does again', async () => {
+    held.runs = [run(1), run(2), run(3)]
+    serve()
+    await open()
+    await screen.findByRole('img', { name: /^Mean and highest energy/ })
+
+    FakeEventSource.latest().send('run', run(2, { meanEnergy: 21 }))
+
+    await waitFor(() =>
+      expect(drawn(/^Mean and highest energy/)[0].data).toEqual([
+        [1, 10],
+        [2, 21],
+      ]),
+    )
+  })
+
+  it('fetches the runs again when one was missed', async () => {
+    serve()
+    await open()
+    await screen.findByRole('img', { name: /^Mean and highest energy/ })
+    const asked = requests('GET', `${ONE}/runs`).length
+    held.runs = [run(1), run(2), run(3), run(4)]
+
+    FakeEventSource.latest().send('run', run(4))
+
+    await waitFor(() => expect(drawn(/^Mean and highest energy/)[0].data).toHaveLength(4))
+    expect(requests('GET', `${ONE}/runs`).length).toBeGreaterThan(asked)
+  })
+
+  it('leaves everything alone when the stream sends something else', async () => {
+    serve()
+    await open()
+    await screen.findByRole('img', { name: /^Mean and highest energy/ })
+    const stream = FakeEventSource.latest()
+
+    stream.send('run', { not: 'a run' })
+    stream.dispatchEvent(new MessageEvent('run', { data: 'not JSON' }))
+    stream.send('run', null)
+    stream.send('simulation', simulation(2, { status: 'FAILED' }))
+
+    expect(drawn(/^Mean and highest energy/)[0].data).toHaveLength(2)
+    expect(screen.getByText('Running')).toBeInTheDocument()
+  })
+
+  it('says that the simulation was removed, and stops following it', async () => {
+    serve()
+    await open()
+    const stream = FakeEventSource.latest()
+
+    stream.send('removed', { id: ID })
+
+    expect(await screen.findByText('This simulation was removed')).toBeInTheDocument()
+    expect(stream.closed).toBe(true)
+  })
+})
+
+describe('what can be done to a simulation', () => {
+  it('is stopping it while it runs, which takes until its run is over', async () => {
+    serve((request) => (request.path === `${ONE}/stop` ? simulation(1) : undefined))
+    const user = await open()
+    expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Stop' }))
+
+    expect(await screen.findByText('Stopping after the run that is under way.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled()
+    expect(requests('POST', `${ONE}/stop`)).toHaveLength(1)
+
+    FakeEventSource.latest().send('simulation', simulation(1, { status: 'STOPPED' }))
+
+    expect(await screen.findByRole('button', { name: 'Continue' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
+
+    // Continued later, it runs again and is not being stopped any more.
+    FakeEventSource.latest().send('simulation', simulation(1, { status: 'RUNNING' }))
+
+    expect(await screen.findByRole('button', { name: 'Stop' })).toBeEnabled()
+    expect(screen.queryByText('Stopping after the run that is under way.')).not.toBeInTheDocument()
+  })
+
+  it('is continuing a stopped one to the run it was going to', async () => {
+    held.simulation = simulation(1, { status: 'STOPPED' })
+    serve((request) =>
+      request.path === `${ONE}/resume` ? simulation(1, { status: 'QUEUED' }) : undefined,
+    )
+    const user = await open()
+    expect(screen.getByLabelText('Run until run')).toHaveValue('100')
+
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    expect(await screen.findByText('Queued')).toBeInTheDocument()
+    expect(requests('POST', `${ONE}/resume`)[0].body).toEqual({ targetRuns: 100 })
+  })
+
+  it('is continuing a finished one for as many runs again, or as many as are asked for', async () => {
+    held.simulation = simulation(1, { status: 'FINISHED', completedRuns: 100 })
+    serve((request) =>
+      request.path === `${ONE}/resume` ? simulation(1, { status: 'QUEUED' }) : undefined,
+    )
+    const user = await open()
+    const target = screen.getByLabelText('Run until run')
+    expect(target).toHaveValue('200')
+
+    await user.clear(target)
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+    await user.type(target, '2.5')
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+    await user.clear(target)
+    await user.type(target, '350')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    await waitFor(() =>
+      expect(requests('POST', `${ONE}/resume`)[0]?.body).toEqual({ targetRuns: 350 }),
+    )
+  })
+
+  it('is removing it, after being asked whether that is meant', async () => {
+    held.simulation = simulation(1, { status: 'FINISHED', completedRuns: 100 })
+    serve((request) =>
+      request.method === 'DELETE' ? new Response(null, { status: 204 }) : undefined,
+    )
+    const user = await open()
+
+    await user.click(screen.getByRole('button', { name: 'Remove' }))
+    const question = await screen.findByRole('alertdialog')
+    expect(question).toHaveTextContent('This cannot be undone.')
+    await user.click(within(question).getByRole('button', { name: 'Keep it' }))
+    expect(requests('DELETE', ONE)).toHaveLength(0)
+
+    await user.click(screen.getByRole('button', { name: 'Remove' }))
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Remove simulation',
+      }),
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Simulations' })).toBeInTheDocument()
+    expect(requests('DELETE', ONE)).toHaveLength(1)
+  })
+
+  it('says what the server said when it refuses', async () => {
+    held.simulation = simulation(1, { status: 'FINISHED', completedRuns: 100 })
+    serve((request) =>
+      request.path === `${ONE}/resume`
+        ? refusal(400, 'targetRuns must be above the 100 runs already completed')
+        : undefined,
+    )
+    const user = await open()
+
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    expect(await screen.findByText('That could not be done')).toBeInTheDocument()
+    expect(
+      screen.getByText('targetRuns must be above the 100 runs already completed'),
+    ).toBeInTheDocument()
+  })
+
+  it('says that the server did not answer when it cannot be reached', async () => {
+    serve((request) => {
+      if (request.path === `${ONE}/stop`) {
+        throw new TypeError('Failed to fetch')
+      }
+      return undefined
+    })
+    const user = await open()
+
+    await user.click(screen.getByRole('button', { name: 'Stop' }))
+
+    expect(await screen.findByText(/The server did not answer/)).toBeInTheDocument()
+  })
+})

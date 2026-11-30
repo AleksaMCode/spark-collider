@@ -1,0 +1,91 @@
+import type { BarSeriesOption, LineSeriesOption, ScatterSeriesOption } from 'echarts/charts'
+import type {
+  GridComponentOption,
+  LegendComponentOption,
+  TooltipComponentOption,
+} from 'echarts/components'
+import type { ComposeOption } from 'echarts/core'
+
+export type ChartOption = ComposeOption<
+  | LineSeriesOption
+  | BarSeriesOption
+  | ScatterSeriesOption
+  | GridComponentOption
+  | LegendComponentOption
+  | TooltipComponentOption
+>
+
+/** The colours the charts are drawn in, which differ between the light and the dark theme. */
+export type ChartTheme = {
+  /** The colours of the series, in the order they are given out. */
+  series: [string, string]
+  /** Text on the axes and in the legend. */
+  ink: string
+  /** The lines of the grid, which stay in the background. */
+  grid: string
+  /** The line of an axis. */
+  axis: string
+  /** What the chart is drawn on. */
+  surface: string
+  /** Text that has to stand out, as in a tooltip. */
+  text: string
+}
+
+/** Used where the page has no styles to read, as in tests. */
+const FALLBACK: ChartTheme = {
+  series: ['#3987e5', '#d95926'],
+  ink: '#a3a199',
+  grid: '#2c2c2a',
+  axis: '#383835',
+  surface: '#0a0a0a',
+  text: '#f0efec',
+}
+
+/** Reads the colours of the charts from the theme the page is shown in. */
+export function readChartTheme(): ChartTheme {
+  const styles = getComputedStyle(document.documentElement)
+  const read = (name: string, fallback: string) => styles.getPropertyValue(name).trim() || fallback
+  return {
+    series: [read('--chart-1', FALLBACK.series[0]), read('--chart-2', FALLBACK.series[1])],
+    ink: read('--chart-ink', FALLBACK.ink),
+    grid: read('--chart-grid', FALLBACK.grid),
+    axis: read('--chart-axis', FALLBACK.axis),
+    // The surface and the text are only used inside tooltips, which are ordinary elements of
+    // the page and so understand every way of writing a colour.
+    surface: read('--popover', FALLBACK.surface),
+    text: read('--popover-foreground', FALLBACK.text),
+  }
+}
+
+/** What every chart shares: where the plot is, and how axes, legend and tooltip look. */
+export function frame(theme: ChartTheme) {
+  const axis = {
+    axisLine: { lineStyle: { color: theme.axis } },
+    axisTick: { show: false },
+    axisLabel: { color: theme.ink, fontSize: 11 },
+    nameTextStyle: { color: theme.ink, fontSize: 11 },
+    splitLine: { lineStyle: { color: theme.grid } },
+  }
+  return {
+    axis,
+    grid: { left: 8, right: 16, top: 32, bottom: 28, containLabel: true },
+    legend: {
+      top: 0,
+      left: 0,
+      icon: 'roundRect',
+      itemWidth: 12,
+      itemHeight: 3,
+      textStyle: { color: theme.ink, fontSize: 12 },
+    },
+    tooltip: {
+      backgroundColor: theme.surface,
+      borderColor: theme.axis,
+      textStyle: { color: theme.text, fontSize: 12 },
+    },
+  } satisfies {
+    axis: object
+    grid: GridComponentOption
+    legend: LegendComponentOption
+    tooltip: TooltipComponentOption
+  }
+}

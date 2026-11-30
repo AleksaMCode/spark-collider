@@ -1,8 +1,9 @@
 import { useMutation } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { isApiError } from '@/api/errors'
 import { postApiSimulationsMutation } from '@/api/generated/@tanstack/react-query.gen'
-import type { ApiError, DecayMode, SourceSpec } from '@/api/generated/types.gen'
+import type { DecayMode, SourceSpec } from '@/api/generated/types.gen'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -30,18 +31,6 @@ import {
   SOURCES,
   toSpec,
 } from './settings'
-
-/** Whether a failed request was answered by the server with what is wrong. */
-function isApiError(failure: unknown): failure is ApiError {
-  return (
-    typeof failure === 'object' &&
-    failure !== null &&
-    'message' in failure &&
-    typeof failure.message === 'string' &&
-    'problems' in failure &&
-    Array.isArray(failure.problems)
-  )
-}
 
 type NumberInputProps = {
   field: NumberField
@@ -120,7 +109,7 @@ export function NewSimulationPage() {
 
   const create = useMutation({
     ...postApiSimulationsMutation(),
-    onSuccess: () => navigate('/'),
+    onSuccess: (created) => navigate(`/simulations/${created.id}`),
     onError: (answer) => {
       // The types promise the server's own description of what is wrong. A request that never
       // reached the server fails with something else.

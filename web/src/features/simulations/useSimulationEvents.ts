@@ -17,7 +17,7 @@ function isSimulationPage(query: Query): boolean {
  * relies on is checked: the generated checks expect whole numbers of 64 bits as "bigint", which
  * is not what JSON gives.
  */
-function readSimulation(data: string): SimulationView | undefined {
+export function readSimulation(data: string): SimulationView | undefined {
   let sent: unknown
   try {
     sent = JSON.parse(data)

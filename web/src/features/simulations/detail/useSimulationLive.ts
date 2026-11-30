@@ -1,0 +1,96 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import {
+  getApiSimulationsByIdQueryKey,
+  getApiSimulationsByIdRunsQueryKey,
+} from '@/api/generated/@tanstack/react-query.gen'
+import type { RunOverview } from '@/api/generated/types.gen'
+import { readSimulation } from '../useSimulationEvents'
+
+/** What the stream sent, if it is the figures of a run; nothing if it is anything else. */
+function readRun(data: string): RunOverview | undefined {
+  let sent: unknown
+  try {
+    sent = JSON.parse(data)
+  } catch {
+    return undefined
+  }
+  if (typeof sent !== 'object' || sent === null) {
+    return undefined
+  }
+  const { run, meanEnergy, meanCharge, chargeHistogram } = sent as Record<string, unknown>
+  const isRun =
+    typeof run === 'number' &&
+    typeof meanEnergy === 'number' &&
+    typeof meanCharge === 'number' &&
+    Array.isArray(chargeHistogram)
+  return isRun ? (sent as RunOverview) : undefined
+}
+
+/**
+ * Keeps one simulation and the list of its runs up to date with its event stream, and says
+ * whether the stream is connected and whether the simulation was removed.
+ *
+ * A run is put at the end of the runs that are known. A simulation that is continued does the
+ * runs after its last snapshot again, so a run can arrive that is known already: it and what
+ * came after it are replaced. If runs were missed, the list is fetched again.
+ */
+export function useSimulationLive(id: string): { connected: boolean; removed: boolean } {
+  const queryClient = useQueryClient()
+  const [connected, setConnected] = useState(false)
+  const [removed, setRemoved] = useState(false)
+
+  useEffect(() => {
+    const options = { path: { id } }
+    const runsKey = getApiSimulationsByIdRunsQueryKey(options)
+    const stream = new EventSource(`/api/simulations/${id}/events`)
+
+    const onSimulation = (event: MessageEvent<string>) => {
+      const simulation = readSimulation(event.data)
+      if (simulation?.id === id) {
+        queryClient.setQueryData(getApiSimulationsByIdQueryKey(options), simulation)
+      }
+    }
+
+    const onRun = (event: MessageEvent<string>) => {
+      const run = readRun(event.data)
+      if (!run) {
+        return
+      }
+      let missed = false
+      queryClient.setQueryData<RunOverview[]>(runsKey, (known) => {
+        if (!known) {
+          return known
+        }
+        const before = known.filter((earlier) => earlier.run < run.run)
+        missed = before.length !== run.run - 1
+        return missed ? known : [...before, run]
+      })
+      if (missed) {
+        void queryClient.invalidateQueries({ queryKey: runsKey })
+      }
+    }
+
+    const onRemoved = () => {
+      setRemoved(true)
+      // The server ends the stream after this; without closing it the browser would try again.
+      stream.close()
+    }
+
+    const onOpen = () => {
+      setConnected(true)
+      // Runs completed while there was no connection were not told of.
+      void queryClient.invalidateQueries({ queryKey: runsKey })
+    }
+    const onError = () => setConnected(false)
+
+    stream.addEventListener('simulation', onSimulation)
+    stream.addEventListener('run', onRun)
+    stream.addEventListener('removed', onRemoved)
+    stream.addEventListener('open', onOpen)
+    stream.addEventListener('error', onError)
+    return () => stream.close()
+  }, [id, queryClient])
+
+  return { connected, removed }
+}

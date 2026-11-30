@@ -1,9 +1,22 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { BrowserRouter, Link, Route, Routes } from 'react-router'
 import '@/api/client'
-import { NewSimulationPage } from '@/features/simulations/form/NewSimulationPage'
+import { Skeleton } from '@/components/ui/skeleton'
 import { SimulationsPage } from '@/features/simulations/SimulationsPage'
+
+// The other screens are fetched when they are first opened. The view of a simulation brings
+// the chart library with it, which is larger than everything else together.
+const SimulationPage = lazy(() =>
+  import('@/features/simulations/detail/SimulationPage').then((module) => ({
+    default: module.SimulationPage,
+  })),
+)
+const NewSimulationPage = lazy(() =>
+  import('@/features/simulations/form/NewSimulationPage').then((module) => ({
+    default: module.NewSimulationPage,
+  })),
+)
 
 /** What is shown at an address none of the screens has. */
 function NotFound() {
@@ -36,11 +49,14 @@ export default function App() {
             </div>
           </header>
           <main className="mx-auto max-w-6xl px-6 py-8">
-            <Routes>
-              <Route path="/" element={<SimulationsPage />} />
-              <Route path="/simulations/new" element={<NewSimulationPage />} />
-              <Route path="*" element={<NotFound />} />
-            </Routes>
+            <Suspense fallback={<Skeleton className="h-9 w-64" />}>
+              <Routes>
+                <Route path="/" element={<SimulationsPage />} />
+                <Route path="/simulations/new" element={<NewSimulationPage />} />
+                <Route path="/simulations/:id" element={<SimulationPage />} />
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </Suspense>
           </main>
         </div>
       </BrowserRouter>

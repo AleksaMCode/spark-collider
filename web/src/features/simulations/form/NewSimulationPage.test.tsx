@@ -23,13 +23,24 @@ function serve(answer: () => Response | Promise<Response>) {
         created.push(await request.json())
         return answer()
       }
+      const { pathname } = new URL(request.url)
+      // The simulation that was created is opened after it is created.
+      if (pathname === '/api/simulations/abc12345') {
+        return accepted()
+      }
+      if (pathname === '/api/simulations/abc12345/runs') {
+        return Response.json([])
+      }
       return Response.json({ items: [], page: 1, size: 20, total: 0, pages: 0 })
     }),
   )
 }
 
 function accepted() {
-  return Response.json({ id: 'new', status: 'QUEUED', spec: DEFAULTS }, { status: 201 })
+  return Response.json(
+    { id: 'abc12345', status: 'QUEUED', completedRuns: 0, targetRuns: 5, spec: DEFAULTS },
+    { status: 201 },
+  )
 }
 
 function refused(error: Partial<ApiError>) {
@@ -103,7 +114,7 @@ describe('the form for a new simulation', () => {
     )
   })
 
-  it('creates the simulation that was described, and goes to the list', async () => {
+  it('creates the simulation that was described, and opens it', async () => {
     serve(accepted)
     const user = await openForm()
     await type(user, 'Beam size', '4000')
@@ -112,7 +123,7 @@ describe('the form for a new simulation', () => {
 
     await send(user)
 
-    expect(await screen.findByRole('heading', { name: 'Simulations' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /Simulation abc12345/ })).toBeInTheDocument()
     expect(created).toEqual([
       { ...DEFAULTS, beamSize: 4000, runs: 250, scaling: { ...DEFAULTS.scaling, k1: 0.25 } },
     ])
@@ -236,7 +247,7 @@ describe('a simulation the server refuses', () => {
     await type(user, 'Runs', '10')
     await send(user)
 
-    expect(await screen.findByRole('heading', { name: 'Simulations' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /Simulation abc12345/ })).toBeInTheDocument()
     expect(created).toHaveLength(2)
   })
 
