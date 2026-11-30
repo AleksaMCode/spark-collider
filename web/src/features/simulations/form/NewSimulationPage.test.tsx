@@ -6,6 +6,13 @@ import App from '@/App'
 import { FakeEventSource } from '@/test/FakeEventSource'
 import { DEFAULTS } from './settings'
 
+// The test environment cannot draw. A chart is replaced by what it would show, as data.
+vi.mock('@/components/Chart', () => ({
+  Chart: ({ option, label }: { option: object; label: string }) => (
+    <div role="img" aria-label={label} data-option={JSON.stringify(option)} />
+  ),
+}))
+
 /** The requests to create a simulation that were sent, as their bodies. */
 let created: unknown[]
 
@@ -151,6 +158,55 @@ describe('the form for a new simulation', () => {
       source: { type: 'FIXED', energy: 2.5, charge: 0.75 },
       decay: { type: 'PAIR_PRODUCTION' },
     })
+  })
+})
+
+describe('the effect of the collision settings', () => {
+  /** The part a particle of charge 0.9 keeps against the first partner, as the chart draws it. */
+  function keptAtHighCharge(): number {
+    const chart = screen.getByRole('img', { name: /^The part of its share a particle keeps/ })
+    return JSON.parse(chart.getAttribute('data-option') ?? '{}').series[0].data[90][1]
+  }
+
+  it('is drawn for the settings the form starts with', async () => {
+    serve(accepted)
+    await openForm()
+
+    expect(screen.getByRole('heading', { name: 'Share kept' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Energy gained' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('img', { name: /^The energy a particle gains from one collision/ }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/^A particle gains most with a charge of/)).toHaveTextContent(
+      'against 0.1, ',
+    )
+  })
+
+  it('is drawn again as a setting is typed, without anything being sent', async () => {
+    serve(accepted)
+    const user = await openForm()
+    const before = keptAtHighCharge()
+
+    // Only the collision penalty counts now, so a high charge of its own costs a particle less.
+    await type(user, 'k1', '0')
+
+    expect(keptAtHighCharge()).toBeGreaterThan(before)
+    expect(created).toEqual([])
+  })
+
+  it('waits until every collision setting is a number', async () => {
+    serve(accepted)
+    const user = await openForm()
+
+    await type(user, 'c1', '')
+
+    expect(
+      screen.getByText('The effect of these settings is drawn here once all six are numbers.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+
+    await type(user, 'c1', '4')
+    expect(screen.getAllByRole('img')).toHaveLength(2)
   })
 })
 

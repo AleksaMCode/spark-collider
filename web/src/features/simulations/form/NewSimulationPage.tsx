@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { PenaltyCurves } from './PenaltyCurves'
 import {
   BEAM,
   DECAYS,
@@ -236,6 +237,7 @@ export function NewSimulationPage() {
 
         <SectionOf section={SCALING}>
           <Fields fields={SCALING.fields} {...fields} />
+          <PenaltyCurves numbers={values.numbers} />
         </SectionOf>
       </FieldGroup>
 
