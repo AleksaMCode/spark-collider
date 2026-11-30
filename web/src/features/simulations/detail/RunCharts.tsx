@@ -15,6 +15,7 @@ import {
   figure,
   particleSample,
 } from './charts'
+import { chargesOverRuns, columnsOf, usedSeveralDecays } from './heatmap'
 import { computingPace, length } from './pace'
 
 function Panel({ title, note, children }: { title: string; note: string; children: ReactNode }) {
@@ -74,6 +75,15 @@ export function RunCharts({ id, runs, scaling }: RunChartsProps) {
   const charge = useMemo(() => chargeByRun(runs, theme, marked), [runs, theme, marked])
   const duration = useMemo(() => durationByRun(runs, theme, marked), [runs, theme, marked])
   const computing = computingPace(runs)
+  const spread = useMemo(() => chargesOverRuns(runs, theme, marked), [runs, theme, marked])
+  // A click in the heat map is in one of its columns, which may stand for several runs.
+  const chooseColumn = (column: number) => {
+    const columns = columnsOf(runs)
+    const picked = columns[Math.min(Math.max(Math.round(column), 0), columns.length - 1)]
+    if (picked) {
+      choose(picked.from)
+    }
+  }
   const distribution = useMemo(
     () => (shown ? chargeDistribution(shown, theme) : undefined),
     [shown, theme],
@@ -183,6 +193,23 @@ export function RunCharts({ id, runs, scaling }: RunChartsProps) {
             <div className="h-64" />
           )}
         </Panel>
+        <div className="lg:col-span-2">
+          <Panel
+            title="Charges over the runs"
+            note={
+              usedSeveralDecays(runs)
+                ? 'How many particles had each charge after each run: runs from left to right, charge from the bottom up. Under it, how the seeds of each run decayed.'
+                : 'How many particles had each charge after each run: runs from left to right, charge from the bottom up.'
+            }
+          >
+            <Chart
+              option={spread}
+              onPick={chooseColumn}
+              className={usedSeveralDecays(runs) ? 'h-80' : 'h-72'}
+              label={`How the charges of the beam were spread after each of ${runs.length} runs: runs from left to right, charge from the bottom up, and more colour where more particles had that charge.`}
+            />
+          </Panel>
+        </div>
         {computing !== undefined && (
           <div className="lg:col-span-2">
             <Panel

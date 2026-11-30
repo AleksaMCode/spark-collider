@@ -412,6 +412,21 @@ describe('the run that is shown', () => {
     expect(shownRun()).toContain('the latest run, run 3')
   })
 
+  it('is chosen by clicking the heat map, as the run of the column that was clicked', async () => {
+    serve()
+    const user = await open()
+    await screen.findByText('After run 3.')
+    const heatMap = screen.getByRole('img', { name: /^How the charges of the beam were spread/ })
+    expect(JSON.parse(heatMap.getAttribute('data-option') ?? '{}').series[0].data).toHaveLength(
+      3 * 5,
+    )
+
+    // The stand-in for a click reports a place a little past the second column, counted from 0.
+    await user.click(screen.getByRole('button', { name: 'Click in: How the cha' }))
+
+    expect(shownRun()).toContain('Showing run 2 of 3')
+  })
+
   it('is chosen by clicking a chart over the runs, as the run nearest to the click', async () => {
     serve()
     const user = await open()
