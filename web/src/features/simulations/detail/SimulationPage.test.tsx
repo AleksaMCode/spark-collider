@@ -7,10 +7,22 @@ import { idOf, run, simulation, summary } from '@/test/data'
 import { FakeEventSource } from '@/test/FakeEventSource'
 import { fakeApi, refusal, type Sent } from '@/test/fakeApi'
 
-// The test environment cannot draw. A chart is replaced by what it would show, as data.
+// The test environment cannot draw. A chart is replaced by what it would show, as data. One that
+// can be clicked gets a button that stands for a click a little to the right of run 1.
 vi.mock('@/components/Chart', () => ({
-  Chart: ({ option, label }: { option: object; label: string }) => (
-    <div role="img" aria-label={label} data-option={JSON.stringify(option)} />
+  Chart: ({
+    option,
+    label,
+    onPick,
+  }: {
+    option: object
+    label: string
+    onPick?: (x: number) => void
+  }) => (
+    <>
+      <div role="img" aria-label={label} data-option={JSON.stringify(option)} />
+      {onPick && <button onClick={() => onPick(1.2)}>Click in: {label.slice(0, 11)}</button>}
+    </>
   ),
 }))
 
@@ -257,6 +269,111 @@ describe('live updates of a simulation', () => {
 
     expect(await screen.findByText('This simulation was removed')).toBeInTheDocument()
     expect(stream.closed).toBe(true)
+  })
+})
+
+describe('the run that is shown', () => {
+  beforeEach(() => {
+    held.runs = [run(1), run(2), run(3)]
+  })
+
+  function shownRun() {
+    return screen.getByText(/^Showing/).textContent
+  }
+
+  it('is the latest one, which is followed as runs complete', async () => {
+    serve()
+    await open()
+    await waitFor(() => expect(shownRun()).toContain('the latest run, run 3'))
+    expect(screen.getByRole('button', { name: 'Next run' })).toBeDisabled()
+
+    FakeEventSource.latest().send('run', run(4))
+
+    await waitFor(() => expect(shownRun()).toContain('run 4'))
+    expect(await screen.findByText('After run 4.')).toBeInTheDocument()
+  })
+
+  it('can be an earlier one, which then stays while later runs complete', async () => {
+    serve()
+    const user = await open()
+    await screen.findByText('After run 3.')
+
+    await user.click(screen.getByRole('button', { name: 'Previous run' }))
+
+    expect(shownRun()).toContain('Showing run 2 of 3')
+    expect(await screen.findByText('After run 2.')).toBeInTheDocument()
+    expect(screen.getByText('Mean energy', { selector: 'dt' }).nextSibling).toHaveTextContent('20')
+    expect(
+      screen.getByRole('img', {
+        name: /^Number of particles in each of 5 ranges of charge after run 2/,
+      }),
+    ).toBeInTheDocument()
+    // The run is marked on the charts over the runs.
+    expect(
+      screen.getByRole('img', { name: /^Mean and highest energy/ }).getAttribute('data-option'),
+    ).toContain('"xAxis":2')
+
+    FakeEventSource.latest().send('run', run(4))
+
+    await waitFor(() => expect(shownRun()).toContain('Showing run 2 of 4'))
+    expect(screen.getByText('After run 2.')).toBeInTheDocument()
+  })
+
+  it('is the latest one again when that is asked for, or reached', async () => {
+    serve()
+    const user = await open()
+    await screen.findByText('After run 3.')
+    await user.click(screen.getByRole('button', { name: 'Previous run' }))
+    await user.click(screen.getByRole('button', { name: 'Previous run' }))
+    expect(shownRun()).toContain('Showing run 1 of 3')
+    expect(screen.getByRole('button', { name: 'Previous run' })).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: 'Follow the latest run' }))
+    expect(shownRun()).toContain('the latest run, run 3')
+    expect(screen.queryByRole('button', { name: 'Follow the latest run' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Previous run' }))
+    await user.click(screen.getByRole('button', { name: 'Next run' }))
+    expect(shownRun()).toContain('the latest run, run 3')
+  })
+
+  it('is chosen by clicking a chart over the runs, as the run nearest to the click', async () => {
+    serve()
+    const user = await open()
+    await screen.findByText('After run 3.')
+
+    await user.click(screen.getByRole('button', { name: 'Click in: Mean charge' }))
+
+    expect(shownRun()).toContain('Showing run 1 of 3')
+    expect(await screen.findByText('After run 1.')).toBeInTheDocument()
+    await waitFor(() => expect(requests('GET', `${ONE}/runs/1`)).toHaveLength(1))
+  })
+
+  it('is the latest one when the chosen one is done again by a continued simulation', async () => {
+    serve()
+    const user = await open()
+    await screen.findByText('After run 3.')
+    await user.click(screen.getByRole('button', { name: 'Previous run' }))
+    expect(shownRun()).toContain('Showing run 2 of 3')
+
+    // Continued from the snapshot after run 1: runs 2 and 3 are gone until they are done again.
+    FakeEventSource.latest().send('run', run(1))
+
+    await waitFor(() => expect(shownRun()).toContain('the latest run, run 1'))
+  })
+
+  it('has its collisions shown one at a time when asked', async () => {
+    serve()
+    const user = await open()
+    await screen.findByText('After run 3.')
+
+    await user.click(screen.getByRole('radio', { name: 'Collisions' }))
+    await user.click(screen.getByRole('button', { name: 'Next collision' }))
+    expect(screen.getByText('Collision 2 of 2, in crossing 7 of run 3')).toBeInTheDocument()
+
+    // Another run starts at its first collision.
+    await user.click(screen.getByRole('button', { name: 'Previous run' }))
+    expect(await screen.findByText('Collision 1 of 2, in crossing 3 of run 2')).toBeInTheDocument()
   })
 })
 

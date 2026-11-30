@@ -72,6 +72,13 @@
   --chart-ink: #6b6a65;
   --chart-grid: #e1e0d9;
   --chart-axis: #c3c2b7;
+  /* Charge, from 0 to 1: one hue that gets darker, away from the background. */
+  --charge-0: #86b6ef;
+  --charge-1: #5598e7;
+  --charge-2: #2a78d6;
+  --charge-3: #256abf;
+  --charge-4: #184f95;
+  --charge-5: #0d366b;
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
@@ -107,6 +114,13 @@
   --chart-ink: #a3a199;
   --chart-grid: #2c2c2a;
   --chart-axis: #383835;
+  /* Charge, from 0 to 1: the same hue, getting lighter, away from the dark background. */
+  --charge-0: #184f95;
+  --charge-1: #256abf;
+  --charge-2: #3987e5;
+  --charge-3: #6da7ec;
+  --charge-4: #9ec5f4;
+  --charge-5: #cde2fb;
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.488 0.243 264.376);

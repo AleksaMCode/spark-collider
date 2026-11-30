@@ -29,6 +29,22 @@ function line(
   }
 }
 
+/** A thin upright line at the run whose particles and collisions are shown. */
+function marker(run: number | undefined, theme: ChartTheme) {
+  return run === undefined
+    ? {}
+    : {
+        markLine: {
+          silent: true,
+          symbol: 'none',
+          animation: false,
+          label: { show: false },
+          lineStyle: { color: theme.ink, width: 1, type: 'dashed' as const },
+          data: [{ xAxis: run }],
+        },
+      }
+}
+
 function runAxis(theme: ChartTheme) {
   return {
     ...frame(theme).axis,
@@ -44,7 +60,11 @@ function runAxis(theme: ChartTheme) {
 }
 
 /** The mean and the highest energy of the particles after each run. Both are energies. */
-export function energyByRun(runs: RunOverview[], theme: ChartTheme): ChartOption {
+export function energyByRun(
+  runs: RunOverview[],
+  theme: ChartTheme,
+  shownRun?: number,
+): ChartOption {
   const shared = frame(theme)
   return {
     grid: shared.grid,
@@ -61,14 +81,21 @@ export function energyByRun(runs: RunOverview[], theme: ChartTheme): ChartOption
       axisLabel: { ...shared.axis.axisLabel, formatter: figure },
     },
     series: [
-      line('Mean energy', theme.series[0], runs, (run) => run.meanEnergy),
+      {
+        ...line('Mean energy', theme.series[0], runs, (run) => run.meanEnergy),
+        ...marker(shownRun, theme),
+      },
       line('Highest energy', theme.series[1], runs, (run) => run.maxEnergy),
     ],
   }
 }
 
 /** The mean charge of the particles after each run, which is always between 0 and 1. */
-export function chargeByRun(runs: RunOverview[], theme: ChartTheme): ChartOption {
+export function chargeByRun(
+  runs: RunOverview[],
+  theme: ChartTheme,
+  shownRun?: number,
+): ChartOption {
   const shared = frame(theme)
   return {
     grid: shared.grid,
@@ -79,7 +106,12 @@ export function chargeByRun(runs: RunOverview[], theme: ChartTheme): ChartOption
     },
     xAxis: runAxis(theme),
     yAxis: { ...shared.axis, type: 'value', min: 0, max: 1 },
-    series: [line('Mean charge', theme.series[0], runs, (run) => run.meanCharge)],
+    series: [
+      {
+        ...line('Mean charge', theme.series[0], runs, (run) => run.meanCharge),
+        ...marker(shownRun, theme),
+      },
+    ],
   }
 }
 

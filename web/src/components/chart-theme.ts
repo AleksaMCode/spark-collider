@@ -2,6 +2,7 @@ import type { BarSeriesOption, LineSeriesOption, ScatterSeriesOption } from 'ech
 import type {
   GridComponentOption,
   LegendComponentOption,
+  MarkLineComponentOption,
   TooltipComponentOption,
 } from 'echarts/components'
 import type { ComposeOption } from 'echarts/core'
@@ -13,6 +14,7 @@ export type ChartOption = ComposeOption<
   | GridComponentOption
   | LegendComponentOption
   | TooltipComponentOption
+  | MarkLineComponentOption
 >
 
 /** The colours the charts are drawn in, which differ between the light and the dark theme. */
@@ -29,6 +31,8 @@ export type ChartTheme = {
   surface: string
   /** Text that has to stand out, as in a tooltip. */
   text: string
+  /** The colours a charge is shown in, from a charge of 0 to a charge of 1. */
+  ramp: string[]
 }
 
 /** Used where the page has no styles to read, as in tests. */
@@ -39,6 +43,7 @@ const FALLBACK: ChartTheme = {
   axis: '#383835',
   surface: '#0a0a0a',
   text: '#f0efec',
+  ramp: ['#184f95', '#256abf', '#3987e5', '#6da7ec', '#9ec5f4', '#cde2fb'],
 }
 
 /** Reads the colours of the charts from the theme the page is shown in. */
@@ -54,6 +59,7 @@ export function readChartTheme(): ChartTheme {
     // the page and so understand every way of writing a colour.
     surface: read('--popover', FALLBACK.surface),
     text: read('--popover-foreground', FALLBACK.text),
+    ramp: FALLBACK.ramp.map((fallback, step) => read(`--charge-${step}`, fallback)),
   }
 }
 

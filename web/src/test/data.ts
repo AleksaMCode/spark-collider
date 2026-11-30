@@ -1,4 +1,9 @@
-import type { RunOverview, RunSummary, SimulationView } from '@/api/generated/types.gen'
+import type {
+  CollisionEvent,
+  RunOverview,
+  RunSummary,
+  SimulationView,
+} from '@/api/generated/types.gen'
 
 /** The settings of the simulations the tests use. */
 export const SPEC: SimulationView['spec'] = {
@@ -58,6 +63,27 @@ export function summary(number: number): RunSummary {
       { charge: 0.25, energy: number },
       { charge: 0.75, energy: number * 2 },
     ],
-    exampleCollisions: [],
+    exampleCollisions: [collision(3, number), collision(7, number + 1)],
+  }
+}
+
+/**
+ * A recorded collision of a particle of charge 0.8 with one of charge 0.2. The energy of the
+ * first particle is the given one, so that collisions can be told apart.
+ */
+export function collision(crossing: number, energy: number): CollisionEvent {
+  return {
+    crossing,
+    outcome: {
+      first: { charge: 0.8, energy },
+      second: { charge: 0.2, energy: 1 },
+      firstSplit: 4.2,
+      secondSplit: 1.05,
+      firstIndividualPenalty: 0.989,
+      secondIndividualPenalty: 0.011,
+      collisionPenalty: 0.5,
+      firstScale: 0.256,
+      secondScale: 0.744,
+    },
   }
 }

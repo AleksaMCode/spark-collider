@@ -17,6 +17,7 @@ const THEME: ChartTheme = {
   axis: '#555555',
   surface: '#666666',
   text: '#777777',
+  ramp: ['#000000', '#ffffff'],
 }
 
 /** The series of a chart, as plain data. */

@@ -132,7 +132,7 @@ export function SimulationPage() {
           <AlertDescription>{describeFailure(runs.error)}</AlertDescription>
         </Alert>
       ) : runs.data ? (
-        <RunCharts id={id} runs={runs.data} />
+        <RunCharts id={id} runs={runs.data} scaling={shown.spec.scaling} />
       ) : (
         <Skeleton className="h-64 w-full" />
       )}
