@@ -18,11 +18,14 @@ OSV_SCANNER_VERSION := $(strip $(file < .osv-scanner-version))
 # Version of the Gitleaks Docker image, shared with the Security workflow.
 GITLEAKS_VERSION := $(strip $(file < .gitleaks-version))
 
+# The Java version the image of the server is built with, passed on to Docker Compose.
+export JAVA_VERSION := $(strip $(file < .java-version))
+
 # Versions of the images of the local services, passed on to Docker Compose.
 export SILO_VERSION := $(strip $(file < .silo-version))
 export POSTGRES_VERSION := $(strip $(file < .postgres-version))
 
-.PHONY: build test test-all test-fresh integration-test coverage up down format format-check lint analyze architecture fmt lock audit secrets clean jooq migrate migration run engine-test spark-test server-test
+.PHONY: build test test-all test-fresh integration-test coverage up up-all down format format-check lint analyze architecture fmt lock audit secrets image clean jooq migrate migration run engine-test spark-test server-test
 
 # Compiles everything and runs every check that needs no Docker: format, lint, bug analysis,
 # architecture and unit tests.
@@ -110,6 +113,10 @@ audit:
 secrets:
 	docker run --rm -v "$(CURDIR):/repo" ghcr.io/gitleaks/gitleaks:$(GITLEAKS_VERSION) git /repo --redact --no-banner
 
+# Builds the Docker image of the server, named spark-collider-api:local. Needs Docker.
+image:
+	docker build --file server/Dockerfile --build-arg JAVA_VERSION=$(JAVA_VERSION) --tag spark-collider-api:local .
+
 # Starts the local development services: the database and the S3-compatible storage.
 # Needs a .env file.
 up:
@@ -121,9 +128,17 @@ up:
 run:
 	$(GRADLE) :server:run
 
-# Stops the local development services. Their data stays in a Docker volume.
+# Starts the local services and the server itself in Docker, on http://localhost:8080 unless
+# SERVER_PORT in .env says otherwise. The image of the server is built first, which takes a few
+# minutes the first time. Needs a .env file. Use this or "make run", not both: they want the
+# same port.
+up-all: up
+	docker compose --profile api up --detach --wait --build api
+
+# Stops the local development services, and the server if it runs in Docker. Their data stays
+# in a Docker volume.
 down:
-	docker compose down
+	docker compose --profile api down
 
 clean:
 	$(GRADLE) clean
