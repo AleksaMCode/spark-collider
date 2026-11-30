@@ -1,5 +1,6 @@
 import { type Query, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+import { followStream } from '@/api/eventStream'
 import type { SimulationPageView, SimulationView } from '@/api/generated/types.gen'
 import { STATUS_LABELS } from './status'
 
@@ -72,7 +73,6 @@ export function useSimulationEvents(onRemoved?: (id: string) => void): { connect
   })
 
   useEffect(() => {
-    const stream = new EventSource(EVENTS_URL)
     // A page that is still being fetched for the first time is not fetched again when it is only
     // invalidated: the request on its way is kept, and its answer, which may be from before the
     // change, counts as the new one. So requests on their way are cancelled first.
@@ -136,11 +136,13 @@ export function useSimulationEvents(onRemoved?: (id: string) => void): { connect
       }
     }
 
-    stream.addEventListener('simulation', onSimulation)
-    stream.addEventListener('removed', onRemovedEvent)
-    stream.addEventListener('open', onOpen)
-    stream.addEventListener('error', onError)
-    return () => stream.close()
+    // Opened again if the browser gives up on it, as while the server is gone.
+    return followStream(EVENTS_URL, (stream) => {
+      stream.addEventListener('simulation', onSimulation)
+      stream.addEventListener('removed', onRemovedEvent)
+      stream.addEventListener('open', onOpen)
+      stream.addEventListener('error', onError)
+    })
   }, [queryClient])
 
   return { connected }

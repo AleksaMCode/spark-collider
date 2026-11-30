@@ -10,8 +10,11 @@ function version(file: string): string {
   return readFileSync(`${ROOT}/${file}`, 'utf8').trim()
 }
 
-/** A whole stack the tests run against: where its web interface is, and how to stop it. */
-export type Stack = { url: string; stop: () => Promise<void> }
+/**
+ * A whole stack the tests run against: where its web interface is, the name of its Compose
+ * project, by which its containers and network are named, and how to stop it.
+ */
+export type Stack = { url: string; project: string; stop: () => Promise<void> }
 
 /**
  * Starts everything "make up-all" starts, from the same compose.yaml: the database, the storage,
@@ -25,8 +28,9 @@ export type Stack = { url: string; stop: () => Promise<void> }
  * image built some time before. Docker's cache makes that quick when nothing changed.
  */
 export async function startStack(): Promise<Stack> {
+  const project = `spark-collider-e2e-${process.pid}`
   const started = await new DockerComposeEnvironment(ROOT, 'compose.yaml')
-    .withProjectName(`spark-collider-e2e-${process.pid}`)
+    .withProjectName(project)
     .withProfiles('app')
     .withBuild()
     .withEnvironment({
@@ -57,6 +61,7 @@ export async function startStack(): Promise<Stack> {
   const web = started.getContainer('web-1')
   return {
     url: `http://${web.getHost()}:${web.getMappedPort(8080)}`,
+    project,
     stop: async () => {
       await started.down({ removeVolumes: true })
     },

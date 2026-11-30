@@ -6,6 +6,12 @@ import { startStack } from './stack'
 export const BASE_URL_VARIABLE = 'E2E_BASE_URL'
 
 /**
+ * The Compose project of the stack the setup started, by which its containers are named. Only
+ * set for that stack: tests that stop its containers never touch a stack that was given.
+ */
+export const PROJECT_VARIABLE = 'E2E_PROJECT'
+
+/**
  * Before the first test: a stack to test, and the simulations every test can look at.
  *
  * Without E2E_BASE_URL a stack of its own is started in Docker, and removed after the last test,
@@ -19,6 +25,9 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   const stack = given ? undefined : await startStack()
   const url = given ?? stack!.url
   process.env[BASE_URL_VARIABLE] = url
+  if (stack) {
+    process.env[PROJECT_VARIABLE] = stack.project
+  }
 
   try {
     const api = new Api(url)

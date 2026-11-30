@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { followStream } from '@/api/eventStream'
 import {
   getApiSimulationsByIdQueryKey,
   getApiSimulationsByIdRunsQueryKey,
@@ -43,7 +44,6 @@ export function useSimulationLive(id: string): { connected: boolean; removed: bo
   useEffect(() => {
     const options = { path: { id } }
     const runsKey = getApiSimulationsByIdRunsQueryKey(options)
-    const stream = new EventSource(`/api/simulations/${id}/events`)
 
     // What the stream tells of the simulation is newer than any answer still on its way, which
     // may have been read before the change. So a request on its way is cancelled first, and the
@@ -99,12 +99,6 @@ export function useSimulationLive(id: string): { connected: boolean; removed: bo
       }
     }
 
-    const onRemoved = () => {
-      setRemoved(true)
-      // The server ends the stream after this; without closing it the browser would try again.
-      stream.close()
-    }
-
     const onOpen = () => {
       setConnected(true)
       // Runs completed while there was no connection were not told of.
@@ -112,12 +106,23 @@ export function useSimulationLive(id: string): { connected: boolean; removed: bo
     }
     const onError = () => setConnected(false)
 
-    stream.addEventListener('simulation', onSimulation)
-    stream.addEventListener('run', onRun)
-    stream.addEventListener('removed', onRemoved)
-    stream.addEventListener('open', onOpen)
-    stream.addEventListener('error', onError)
-    return () => stream.close()
+    // Opened again if the browser gives up on it, as while the server is gone.
+    const stop = followStream(`/api/simulations/${id}/events`, (stream) => {
+      stream.addEventListener('simulation', onSimulation)
+      stream.addEventListener('run', onRun)
+      stream.addEventListener('removed', onRemoved)
+      stream.addEventListener('open', onOpen)
+      stream.addEventListener('error', onError)
+    })
+
+    function onRemoved() {
+      setRemoved(true)
+      // The server ends the stream after this; without closing it for good the browser, or the
+      // stream itself, would open it again, for a simulation that is gone.
+      stop()
+    }
+
+    return stop
   }, [id, queryClient])
 
   return { connected, removed }

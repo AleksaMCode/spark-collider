@@ -25,5 +25,19 @@ export default defineConfig({
     locale: 'en-US',
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'chromium',
+      testIgnore: /restart\.spec\.ts$/,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    // Stops the server while a page is open, which no other test may see: on its own, after all
+    // the others are done.
+    {
+      name: 'restart',
+      testMatch: /restart\.spec\.ts$/,
+      dependencies: ['chromium'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+  ],
 })
