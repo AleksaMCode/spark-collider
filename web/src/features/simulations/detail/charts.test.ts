@@ -96,6 +96,17 @@ describe('the charts of the runs', () => {
     expect(line).toMatchObject({ markLine: { data: [{ xAxis: 3 }] } })
   })
 
+  it('say that no run is marked while the latest run is followed', () => {
+    // Left out, a line marked before would stay where it was in a chart that merges options.
+    for (const option of [
+      energyByRun(runs, THEME),
+      chargeByRun(runs, THEME),
+      durationByRun(runs, THEME),
+    ]) {
+      expect(seriesOf(option)[0]).toMatchObject({ markLine: { data: [] } })
+    }
+  })
+
   it('name the ranges of charge the bars of the distribution stand for', () => {
     expect(chargeBins(4)).toEqual(['0 to 0.25', '0.25 to 0.5', '0.5 to 0.75', '0.75 to 1'])
     expect(chargeBins(10)[2]).toBe('0.2 to 0.3')

@@ -29,10 +29,14 @@ function line(
   }
 }
 
-/** A thin upright line at the run whose particles and collisions are shown. */
+/**
+ * A thin upright line at the run whose particles and collisions are shown. Following the latest
+ * run there is none, said in so many words: a chart that merges a new option into the one before
+ * keeps a line that is only left out.
+ */
 function marker(run: number | undefined, theme: ChartTheme) {
   return run === undefined
-    ? {}
+    ? { markLine: { data: [] } }
     : {
         markLine: {
           silent: true,
