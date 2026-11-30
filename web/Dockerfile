@@ -16,8 +16,9 @@ COPY package.json ./
 RUN npm install --global "$(node --print "require('./package.json').packageManager")"
 
 # The dependencies first, exactly as the lock file names them, so that this step is only done
-# again when they change.
-COPY pnpm-lock.yaml ./
+# again when they change. pnpm-workspace.yaml says which of them may run install scripts; pnpm
+# refuses to install without it.
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
 

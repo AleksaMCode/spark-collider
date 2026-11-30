@@ -1,0 +1,7 @@
+# Dependencies whose install scripts are not run. They come with the Docker client that
+# Testcontainers uses for the end-to-end tests: ssh2 and cpu-features only matter for reaching
+# Docker over SSH, and protobufjs only checks its version. Nothing here needs them built.
+allowBuilds:
+  cpu-features: false
+  protobufjs: false
+  ssh2: false

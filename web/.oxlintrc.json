@@ -10,5 +10,14 @@
       }
     ]
   },
+  "overrides": [
+    {
+      "files": ["e2e/**"],
+      "rules": {
+        "react/rules-of-hooks": "off",
+        "no-empty-pattern": "off"
+      }
+    }
+  ],
   "ignorePatterns": ["dist", "coverage", "src/api/generated", "src/components/ui"]
 }

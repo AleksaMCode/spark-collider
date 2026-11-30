@@ -93,3 +93,43 @@ jobs:
       # Fails if the web interface cannot be built as it is deployed.
       - name: Build
         run: pnpm --dir web build
+
+  e2e:
+    name: Run end-to-end tests
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.node-version
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      # The browser the tests drive, with the system libraries it needs.
+      - name: Install the browser
+        run: pnpm --dir web exec playwright install --with-deps chromium
+
+      # The tests start the whole stack from compose.yaml in Docker, which is preinstalled on
+      # the runner, after building the images of the server and the web interface from this
+      # commit; see web/e2e/global-setup.ts. Playwright retries a failed test once here.
+      - name: Run end-to-end tests
+        run: pnpm --dir web e2e
+
+      # The report, and a trace of every test that failed, which "npx playwright show-trace"
+      # opens: what the page looked like and did at every step.
+      - name: Upload end-to-end report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-report
+          path: |
+            web/playwright-report/
+            web/test-results/

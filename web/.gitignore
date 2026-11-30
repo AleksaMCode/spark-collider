@@ -9,6 +9,9 @@ lerna-debug.log*
 
 node_modules
 dist
+# What the end-to-end tests leave: their report, and the traces of the tests that failed.
+test-results
+playwright-report
 dist-ssr
 *.local
 

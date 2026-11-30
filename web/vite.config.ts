@@ -24,6 +24,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    // Only the tests of the code itself: the end-to-end tests in e2e are Playwright's.
+    include: ['src/**/*.test.{ts,tsx}'],
     // Generated code is not ours to test.
     coverage: { exclude: ['src/api/generated/**'] },
   },
