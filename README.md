@@ -378,11 +378,15 @@ The code that talks to the API, in `web/src/api/generated`, is generated from `w
 | `make test` | The unit tests of every module. | No |
 | `make architecture` | The architecture rules. | No |
 | `make integration-test` | The integration tests, against throwaway PostgreSQL and Silo containers. | Yes |
-| `make test-all` | All three of the above. | Yes |
+| `make e2e` | The end-to-end tests: the web interface in a browser, against the whole stack started in throwaway containers. | Yes |
+| `make test-all` | Every test: all of the above, and the tests of the web interface. | Yes |
 | `make test-fresh` | The same as `make test-all`, but runs every test even if nothing has changed. | Yes |
 | `make build` | Format check, lint, bug analysis, architecture rules and unit tests. | No |
 
 Gradle skips tests whose code has not changed since they last passed. `make test-fresh` is the way to run them regardless.
+
+> [!IMPORTANT]  
+> `make e2e` (and so `make test-all`) needs `make web-install` once, and Playwright's browser: `pnpm --dir web exec playwright install chromium`. It builds the images of the server and the web interface from the code as it is and starts its own stack beside any other, with an empty database, so it takes a few minutes the first time. To run the end-to-end tests against a stack that is already running, as one started with `make up-all`, set `E2E_BASE_URL`, for example to `http://localhost:3000`.
 
 ### Security checks
 
