@@ -149,7 +149,9 @@ describe('the list of simulations', () => {
   })
 
   it('says so when the server cannot be reached', async () => {
-    serveList(() => Response.json({ status: 500, message: 'The server failed' }, { status: 500 }))
+    serveList(() =>
+      Response.json({ status: 500, message: 'The server failed', problems: [] }, { status: 500 }),
+    )
 
     render(<App />)
 
@@ -157,6 +159,19 @@ describe('the list of simulations', () => {
       await screen.findByText('The simulations could not be loaded', {}, { timeout: 4000 }),
     ).toBeInTheDocument()
     expect(screen.getByText('The server failed')).toBeInTheDocument()
+  })
+
+  it('says so when something in between answers with text instead of the server', async () => {
+    serveList(() => new Response('Bad gateway', { status: 502 }))
+
+    render(<App />)
+
+    expect(
+      await screen.findByText('The simulations could not be loaded', {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('The server did not answer. Check that it is running.'),
+    ).toBeInTheDocument()
   })
 })
 

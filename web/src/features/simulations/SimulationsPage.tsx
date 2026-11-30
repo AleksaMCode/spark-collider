@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { describeFailure } from '@/api/errors'
 import { LiveSign } from '@/components/LiveSign'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -84,11 +85,7 @@ export function SimulationsPage() {
       {error ? (
         <Alert variant="destructive">
           <AlertTitle>The simulations could not be loaded</AlertTitle>
-          <AlertDescription>
-            {'message' in error && typeof error.message === 'string'
-              ? error.message
-              : 'The server did not answer. Check that it is running.'}
-          </AlertDescription>
+          <AlertDescription>{describeFailure(error)}</AlertDescription>
         </Alert>
       ) : isPending ? (
         <div className="flex flex-col gap-2" aria-busy="true" aria-label="Loading simulations">
