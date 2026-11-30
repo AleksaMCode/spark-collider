@@ -40,11 +40,20 @@ export function PaceLine({
   if (computing === undefined) {
     return null
   }
+  // Runs stored by an older server do not say how long they took, so a total without them is
+  // only of the runs that do, and says so.
+  const measured = runs.filter((run) => typeof run.durationMillis === 'number').length
+  const of =
+    measured === runs.length
+      ? 'in all'
+      : measured === 1
+        ? 'in the 1 run that was measured'
+        : `in the ${measured} runs that were measured`
   return (
     <p className="text-sm text-muted-foreground" role="status">
       <span className="text-foreground">{length(computing)}</span> of computing per run
       {' · '}
-      {length(timeComputing(runs))} of computing in all
+      {length(timeComputing(runs))} of computing {of}
     </p>
   )
 }

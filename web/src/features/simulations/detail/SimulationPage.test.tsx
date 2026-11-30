@@ -367,6 +367,19 @@ describe('how fast a simulation goes', () => {
     await waitFor(() => expect(pace()).toBe('0.5 s of computing per run · 1 s of computing in all'))
   })
 
+  it('says of a total that leaves runs out which runs it is of', async () => {
+    held.simulation = simulation(1, { status: 'STOPPED', completedRuns: 3 })
+    held.runs = [run(1, { durationMillis: null }), run(2), run(3, { durationMillis: undefined })]
+    serve()
+    await open()
+
+    await waitFor(() =>
+      expect(pace()).toBe(
+        '0.5 s of computing per run · 0.5 s of computing in the 1 run that was measured',
+      ),
+    )
+  })
+
   it('is drawn for every run, and a click in that chart chooses a run too', async () => {
     serve()
     const user = await open()
