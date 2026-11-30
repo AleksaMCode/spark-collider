@@ -22,6 +22,34 @@ val javaVersion = file(".java-version").readText().trim()
 // The version of the Silo image (S3-compatible storage), shared with Docker Compose.
 val siloVersion = file(".silo-version").readText().trim()
 
+// The version of the PostgreSQL image, shared with Docker Compose.
+val postgresVersion = file(".postgres-version").readText().trim()
+
+// Spark reaches into JDK internals, which the module system only allows when asked. This is the
+// list Spark itself passes to the JVM (org.apache.spark.launcher.JavaModuleOptions). Every JVM
+// that runs Spark needs it: the tests of the modules that use Spark, and the server.
+extra["sparkJvmArgs"] =
+    listOf(
+        "-XX:+IgnoreUnrecognizedVMOptions",
+        "--add-modules=jdk.incubator.vector",
+        "--enable-native-access=ALL-UNNAMED",
+        "--add-opens=java.base/java.lang=ALL-UNNAMED",
+        "--add-opens=java.base/java.lang.invoke=ALL-UNNAMED",
+        "--add-opens=java.base/java.lang.reflect=ALL-UNNAMED",
+        "--add-opens=java.base/java.io=ALL-UNNAMED",
+        "--add-opens=java.base/java.net=ALL-UNNAMED",
+        "--add-opens=java.base/java.nio=ALL-UNNAMED",
+        "--add-opens=java.base/java.util=ALL-UNNAMED",
+        "--add-opens=java.base/java.util.concurrent=ALL-UNNAMED",
+        "--add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED",
+        "--add-opens=java.base/jdk.internal.ref=ALL-UNNAMED",
+        "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED",
+        "--add-opens=java.base/sun.nio.cs=ALL-UNNAMED",
+        "--add-opens=java.base/sun.util.calendar=ALL-UNNAMED",
+        "-Djdk.reflect.useDirectMethodHandle=false",
+        "-Dio.netty.tryReflectionSetAccessible=true",
+    )
+
 subprojects {
     plugins.withId("java") {
         configure<JavaPluginExtension> {
@@ -122,8 +150,9 @@ subprojects {
     // Tests run on the JUnit Platform. Two kinds of test are kept out of "test" and run in their
     // own tasks:
     //  - architecture rules (tagged "architecture") run in "architectureTest", part of "check"
-    //  - integration tests (tagged "integration") run in "integrationTest". They start Docker
-    //    containers, so they are not part of "check" and have to be asked for.
+    //  - integration tests run in "integrationTest". They start Docker containers, so they are
+    //    not part of "check" and have to be asked for. A module keeps them either in their own
+    //    source folder, src/integrationTest, or among its unit tests, tagged "integration".
     plugins.withId("java") {
         tasks.withType<Test>().configureEach {
             testLogging {
@@ -146,17 +175,43 @@ subprojects {
                 failOnNoDiscoveredTests = false
             }
         tasks.named("check") { dependsOn(architectureTest) }
+        val sourceSets = extensions.getByType<SourceSetContainer>()
+        val ownIntegrationFolder = file("src/integrationTest").isDirectory
+        val integrationSourceSet =
+            if (ownIntegrationFolder) {
+                // Sees the main code and everything the unit tests may use.
+                val created =
+                    sourceSets.create("integrationTest") {
+                        compileClasspath += sourceSets["main"].output
+                        runtimeClasspath += sourceSets["main"].output
+                    }
+                configurations["integrationTestImplementation"].extendsFrom(
+                    configurations["testImplementation"]
+                )
+                configurations["integrationTestRuntimeOnly"].extendsFrom(
+                    configurations["testRuntimeOnly"]
+                )
+                created
+            } else {
+                testSourceSet
+            }
         tasks.register<Test>("integrationTest") {
-            description = "Runs the integration tests (tagged \"integration\"). Needs Docker."
+            description = "Runs the integration tests. Needs Docker."
             group = "verification"
-            testClassesDirs = testSourceSet.output.classesDirs
-            classpath = testSourceSet.runtimeClasspath
-            useJUnitPlatform { includeTags("integration") }
+            testClassesDirs = integrationSourceSet.output.classesDirs
+            classpath = integrationSourceSet.runtimeClasspath
+            useJUnitPlatform {
+                if (!ownIntegrationFolder) {
+                    includeTags("integration")
+                }
+            }
             // A module without integration tests is fine.
             failOnNoDiscoveredTests = false
             shouldRunAfter(tasks.named("test"))
-            // The image of the S3-compatible storage the tests start; see .silo-version.
+            // The images of the services the tests start; see .silo-version and
+            // .postgres-version.
             systemProperty("collider.silo.image", "pgsty/silo:$siloVersion")
+            systemProperty("collider.postgres.image", "postgres:$postgresVersion")
         }
     }
 
@@ -172,6 +227,8 @@ subprojects {
                 "testRuntimeClasspath",
                 "annotationProcessor",
                 "testAnnotationProcessor",
+                "integrationTestCompileClasspath",
+                "integrationTestRuntimeClasspath",
             )
         configurations
             .matching { it.name in lockedConfigurations }
@@ -188,8 +245,48 @@ subprojects {
                 }
             }
             doLast {
-                lockedConfigurations.forEach { configurations.getByName(it).resolve() }
+                lockedConfigurations.forEach { configurations.findByName(it)?.resolve() }
             }
+        }
+    }
+
+    // One task per kind of check, covering every source folder of a module, so the Makefile
+    // and CI need not list them: "lint" is Checkstyle and PMD, "analyze" is Error Prone and
+    // NullAway (by compiling) and SpotBugs.
+    plugins.withId("java") {
+        val checkstyleAll =
+            tasks.register("checkstyleAll") {
+                description = "Runs Checkstyle on every source folder."
+                group = "verification"
+                dependsOn(tasks.withType<Checkstyle>())
+            }
+        val pmdAll =
+            tasks.register("pmdAll") {
+                description = "Runs PMD on every source folder."
+                group = "verification"
+                dependsOn(tasks.withType<Pmd>())
+            }
+        val compileAll =
+            tasks.register("compileAll") {
+                description = "Compiles every source folder, which runs Error Prone and NullAway."
+                group = "verification"
+                dependsOn(tasks.withType<JavaCompile>())
+            }
+        val spotbugsAll =
+            tasks.register("spotbugsAll") {
+                description = "Runs SpotBugs on every source folder."
+                group = "verification"
+                dependsOn(tasks.withType<SpotBugsTask>())
+            }
+        tasks.register("lint") {
+            description = "Lints the code with Checkstyle and PMD."
+            group = "verification"
+            dependsOn(checkstyleAll, pmdAll)
+        }
+        tasks.register("analyze") {
+            description = "Looks for bug patterns with Error Prone, NullAway and SpotBugs."
+            group = "verification"
+            dependsOn(compileAll, spotbugsAll)
         }
     }
 

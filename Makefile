@@ -3,6 +3,11 @@
 ifeq ($(OS),Windows_NT)
 SHELL := cmd.exe
 GRADLE := .\gradlew.bat
+# On Windows, Java keeps small socket files in the Temp folder for its own use. On some machines it cannot connect to them there, and then Gradle, the tests and the server all fail with
+# "Unable to establish loopback connection". This keeps those files in the project's .gradle folder, where it works. Every Java program started from here picks the option up, and says so 
+# in a line that begins "Picked up JAVA_TOOL_OPTIONS".
+$(shell if not exist .gradle\sockets mkdir .gradle\sockets)
+export JAVA_TOOL_OPTIONS := "-Djdk.net.unixdomain.tmpdir=$(CURDIR)/.gradle/sockets" $(JAVA_TOOL_OPTIONS)
 else
 GRADLE := ./gradlew
 endif
@@ -10,10 +15,17 @@ endif
 # Version of the OSV-Scanner Docker image, shared with the Security workflow.
 OSV_SCANNER_VERSION := $(strip $(file < .osv-scanner-version))
 
-# Version of the Silo image (S3-compatible storage), passed on to Docker Compose.
-export SILO_VERSION := $(strip $(file < .silo-version))
+# Version of the Gitleaks Docker image, shared with the Security workflow.
+GITLEAKS_VERSION := $(strip $(file < .gitleaks-version))
 
-.PHONY: build test integration-test coverage up down format format-check lint analyze architecture fmt lock audit clean engine-test spark-test
+# The Java version the image of the server is built with, passed on to Docker Compose.
+export JAVA_VERSION := $(strip $(file < .java-version))
+
+# Versions of the images of the local services, passed on to Docker Compose.
+export SILO_VERSION := $(strip $(file < .silo-version))
+export POSTGRES_VERSION := $(strip $(file < .postgres-version))
+
+.PHONY: build test test-all test-fresh integration-test coverage up up-all down format format-check lint analyze architecture fmt lock audit secrets image clean jooq migrate migration run engine-test spark-test server-test
 
 # Compiles everything and runs every check that needs no Docker: format, lint, bug analysis,
 # architecture and unit tests.
@@ -28,6 +40,15 @@ test:
 # Runs the integration tests, which start their own throwaway Docker containers. Needs Docker.
 integration-test:
 	$(GRADLE) integrationTest
+
+# Runs every test there is: unit tests, architecture rules and integration tests. Needs Docker.
+test-all:
+	$(GRADLE) test architectureTest integrationTest
+
+# Like test-all, but runs every test even if nothing has changed since it last passed. Gradle
+# normally skips those. Only the tests are run again; the code is not compiled again. Needs Docker.
+test-fresh:
+	$(GRADLE) test --rerun architectureTest --rerun integrationTest --rerun
 
 # Runs the unit and integration tests and writes a coverage report to
 # build/reports/jacoco/test/html in each module. Needs Docker.
@@ -44,11 +65,11 @@ format-check:
 
 # Lints all Java code with Checkstyle (Google style rules) and PMD.
 lint:
-	$(GRADLE) checkstyleMain checkstyleTest pmdMain pmdTest
+	$(GRADLE) lint
 
 # Looks for bug patterns: Error Prone and NullAway (both run while compiling), then SpotBugs.
 analyze:
-	$(GRADLE) compileJava compileTestJava spotbugsMain spotbugsTest
+	$(GRADLE) analyze
 
 # Checks the architecture rules (ArchUnit tests tagged "architecture").
 architecture:
@@ -67,18 +88,57 @@ fmt:
 lock:
 	$(GRADLE) lockDependencies --write-locks
 
+# Regenerates the jOOQ classes from the database migrations, using a throwaway PostgreSQL
+# container. Run it after adding or changing a migration, and commit the result. Needs Docker.
+jooq:
+	$(GRADLE) :server:generateJooq
+
+# Applies the database migrations that have not been applied yet to the database in .env,
+# without starting the server. Needs the database to be running ("make up").
+migrate:
+	$(GRADLE) :server:migrate
+
+# Creates the next migration file, numbered one above the highest there is, to be filled with
+# SQL: make migration name=add_simulation_name
+migration:
+	$(GRADLE) :server:newMigration -Pname=$(name)
+
 # Scans the locked dependencies for known vulnerabilities with OSV-Scanner. Needs Docker.
 audit:
 	docker run --rm -v "$(CURDIR):/src" ghcr.io/google/osv-scanner:$(OSV_SCANNER_VERSION) scan source --recursive /src
 
-# Starts the local development services (S3-compatible storage). Needs a .env file.
+# Looks through every commit for passwords, keys and tokens with Gitleaks, and shows where it
+# found one without showing the secret itself. Only what is committed is looked at, so a .env
+# file that git ignores is not. Needs Docker.
+secrets:
+	docker run --rm -v "$(CURDIR):/repo" ghcr.io/gitleaks/gitleaks:$(GITLEAKS_VERSION) git /repo --redact --no-banner
+
+# Builds the Docker image of the server, named spark-collider-api:local. Needs Docker.
+image:
+	docker build --file server/Dockerfile --build-arg JAVA_VERSION=$(JAVA_VERSION) --tag spark-collider-api:local .
+
+# Starts the local development services: the database and the S3-compatible storage.
+# Needs a .env file.
 up:
-	docker compose up --detach --wait silo
+	docker compose up --detach --wait postgres silo
 	docker compose run --rm silo-init
 
-# Stops the local development services. Their data stays in a Docker volume.
+# Starts the server with the settings in .env, on http://localhost:8080 unless they say otherwise.
+# Needs the local services to be running ("make up").
+run:
+	$(GRADLE) :server:run
+
+# Starts the local services and the server itself in Docker, on http://localhost:8080 unless
+# SERVER_PORT in .env says otherwise. The image of the server is built first, which takes a few
+# minutes the first time. Needs a .env file. Use this or "make run", not both: they want the
+# same port.
+up-all: up
+	docker compose --profile api up --detach --wait --build api
+
+# Stops the local development services, and the server if it runs in Docker. Their data stays
+# in a Docker volume.
 down:
-	docker compose down
+	docker compose --profile api down
 
 clean:
 	$(GRADLE) clean
@@ -93,3 +153,8 @@ engine-test:
 # Runs the Spark runner tests on a Spark context local to the test JVM.
 spark-test:
 	$(GRADLE) :spark:test
+
+# --- server ---
+
+server-test:
+	$(GRADLE) :server:test

@@ -98,6 +98,7 @@ A random value of $0.30$ lies between $0.24$ and $0.52$, so particle $2$ is sele
 | --- | --- |
 | `engine` | The simulation itself in plain Java, with no dependencies: particles, collisions, selection, decay, and a single-threaded runner that serves as the baseline. |
 | `spark` | A runner that executes the same simulation on Apache Spark, reusing the engine's collision, selection and decay code. |
+| `server` | Runs simulations on Spark one after another from a queue, and keeps their settings, status and run summaries in PostgreSQL and their snapshots in S3-compatible storage. Everything is done through its HTTP API. |
 
 Both runners follow the same fixed order for a run: bunch crossings, measuring the beam, selecting the seeds, and decay of the seeds into the next beam.
 
@@ -182,12 +183,224 @@ Saving to a location that already holds a snapshot writes the new particles to a
 > [!NOTE]
 > Saving and loading are available as a component. Deciding when to take a snapshot belongs to the server, so a simulation is not yet saved automatically.
 
+### Simulations on the server
+
+The server is the Spark driver. It keeps one Spark session open and runs simulations on it, each through these statuses:
+
+| Status | Meaning |
+| --- | --- |
+| `QUEUED` | Waiting for its turn. Simulations run in the order they were created. |
+| `RUNNING` | Being run. After every run its summary is stored, with a sample of the beam for plotting. |
+| `FINISHED` | Ran all the runs it was asked for. |
+| `STOPPED` | Stopped on request. |
+| `INTERRUPTED` | Was running when the server stopped. |
+| `FAILED` | Ended by an error. What kind of error is stored with it, in general terms; the details are in the server log. It can be tried again from its last snapshot. |
+
+- **Queue.** The queue is the set of simulations stored as `QUEUED`, so it survives a restart. One simulation runs at a time unless `SIMULATION_MAX_CONCURRENT` says otherwise.
+- **Snapshots.** The beam is saved after every 10 runs (`SIMULATION_SNAPSHOT_EVERY_RUNS`), and whenever a simulation stops or finishes. Each simulation has one snapshot location, and a new snapshot replaces the previous one.
+- **Stopping.** A running simulation finishes its current run and saves a snapshot before it stops, so it can always be continued.
+- **Continuing.** A simulation that finished, was stopped, was interrupted or failed can be continued from its snapshot, optionally with a higher number of runs. The continued simulation gives the same results as one that was never interrupted.
+- **Restarting the server.** Simulations that were running become `INTERRUPTED` and wait to be continued by hand. If the last snapshot is older than the last stored run, the runs after it are done again, with the same results.
+- **Removing.** Removing a simulation also removes its run summaries and its snapshot. A simulation that is waiting or running has to be stopped first.
+
+### API
+
+The server is used through a JSON API over HTTP. It has no sign-in, so by default it only listens on the machine it runs on.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/simulations` | Creates a simulation from its settings and puts it in the queue. |
+| `GET /api/simulations` | Lists the simulations, the newest first. |
+| `GET /api/simulations/{id}` | Gives one simulation: its status, progress and settings. |
+| `POST /api/simulations/{id}/stop` | Stops a simulation that is waiting or running. |
+| `POST /api/simulations/{id}/resume` | Continues a simulation, optionally to a higher number of runs: `{"targetRuns": 200}`. |
+| `DELETE /api/simulations/{id}` | Removes a simulation with its run summaries and snapshot. |
+| `GET /api/simulations/{id}/runs` | Lists the figures of every completed run. |
+| `GET /api/simulations/{id}/runs/{run}` | Gives one run in full, with its sample of the beam and example collisions. |
+| `GET /api/simulations/{id}/snapshot` | Says where the beam was last saved. |
+| `GET /api/events` | A live stream of what happens to every simulation. |
+| `GET /api/simulations/{id}/events` | A live stream of what happens to one simulation, including its runs. |
+| `GET /openapi.json` | The OpenAPI description of the API. |
+| `GET /docs` | A Swagger page that shows the description and lets every request be tried from the browser. |
+
+The settings of a simulation are one JSON object. Each choice between strategies is an object with a `type` and only the values that type needs:
+
+```json
+{
+  "beamSize": 100000,
+  "numberOfSeeds": 20000,
+  "runs": 100,
+  "crossingsPerRun": 20,
+  "decay": { "type": "FLUCTUATION", "fluctuationRate": 0.1 },
+  "scaling": { "k1": 0.5, "k2": 0.5, "k3": 1.0, "c1": 15.0, "c2": 15.0, "collisionEnergy": 5.25 },
+  "source": { "type": "RANGED", "minEnergy": 0.0, "maxEnergy": 1.0, "minCharge": 0.0, "maxCharge": 1.0 },
+  "selection": "ENERGY",
+  "seed": 42,
+  "partitions": 8
+}
+```
+
+`decay.type` is one of `IDENTICAL`, `FLUCTUATION`, `PAIR_PRODUCTION` and `MIXED`; the second and the last take a `fluctuationRate`. `source.type` is `FIXED` (with `energy` and `charge`) or `RANGED`.
+
+> [!NOTE]
+> `partitions` is the number of partitions the beam is split into on Spark. Particles only collide with particles in their own partition, so it is part of what makes a simulation reproducible, which is why it is kept with the simulation and not set for the server as a whole.
+
+A request that cannot be carried out is answered with a status code and a body of the same shape every time. `problems` lists every value that is not allowed, so a form can mark all of them at once:
+
+```json
+{
+  "status": 400,
+  "message": "The request is not valid",
+  "problems": [
+    { "field": "beamSize", "message": "must be greater than or equal to 2" },
+    { "field": "scaling.k1", "message": "must be less than or equal to 1" }
+  ]
+}
+```
+
+| Status | When |
+| --- | --- |
+| `400` | The request is malformed, or its values are not allowed. |
+| `404` | There is no such simulation, run or snapshot. |
+| `409` | The simulation is in a status that rules the request out, such as removing one that is running. |
+| `500` | The server failed. The cause is in its log, not in the answer. |
+
+#### Live updates
+
+The two event streams use server-sent events: the request stays open, and the server writes an event whenever something happens. A browser reads them with `EventSource`; nothing has to be asked for again.
+
+| Event | Carries | Sent on |
+| --- | --- | --- |
+| `simulation` | The simulation, as `GET /api/simulations/{id}` gives it. | Both streams, whenever a simulation is created or its status or progress changes. |
+| `run` | The figures of a run, as in the list of runs. | The stream of one simulation, for every run it completes. |
+| `removed` | The id of the simulation: `{"id": "..."}`. | Both streams, when a simulation is removed. |
+
+- The stream of one simulation starts with a `simulation` event carrying the simulation as it is at that moment, so a page can open the stream and needs no separate request for the current status. It ends after `removed`.
+- The stream of every simulation carries no `run` events and has no starting event. A page that lists simulations opens the stream first and then asks for the list.
+- A stream with nothing to report is sent a comment line every 15 seconds, which keeps proxies and browsers from closing it.
+- A slow or vanished browser cannot hold up a simulation or another browser. Every stream has its own line of waiting news and its own thread writing it; whoever has news only adds it to the lines and goes on.
+- A browser that stops reading is cut off once 1,000 items of news are waiting for it, so nothing piles up without limit. `EventSource` connects again by itself, and the stream then starts from the simulation as it is.
+
+```js
+const events = new EventSource(`/api/simulations/${id}/events`);
+events.addEventListener("simulation", (e) => showStatus(JSON.parse(e.data)));
+events.addEventListener("run", (e) => addRun(JSON.parse(e.data)));
+```
+
+With curl, the `Accept` header a browser sends has to be given by hand:
+
+```sh
+curl -N -H "Accept: text/event-stream" http://localhost:8080/api/events
+```
+
+The routes and the OpenAPI description are generated from the controllers while compiling, so the description cannot fall behind the code. When the server starts it completes the description with what the generator leaves out: the kinds of `decay` and `source` as a choice told apart by `type`, which values are always present, the two event streams, and an example request that the server accepts.
+
 ### Limits
 
 - The seeds of a run pass through the driver, so `numberOfSeeds` particles must fit in its memory. The beam itself never does.
 - Particles are assigned to partitions at random, so partition sizes vary. A partition with fewer than two particles could not collide, so the runner keeps the average at 100 particles or more, using fewer partitions for a small beam.
 
 ## Development
+
+### Local services
+
+`make up` starts the two services the server needs, with Docker Compose, and `make down` stops them. Their data is kept in Docker volumes.
+
+1. Copy `.env.example` to `.env` and change the passwords. `.env` is ignored by git.
+2. Run `make up`.
+
+| Service | What it holds | Where |
+| --- | --- | --- |
+| [PostgreSQL](https://www.postgresql.org/) | Simulations, their run summaries and snapshot records | `localhost:5432` |
+| [Silo](https://github.com/pgsty/silo) | Beam snapshots | S3 API at `http://localhost:9000`, web console at `http://localhost:9001` |
+
+### Running the server
+
+1. Start the local services with `make up`.
+2. Run `make run`. The server applies the database migrations, starts Spark and listens on `http://localhost:8080`.
+3. Stop it with Ctrl+C. Simulations that are running pause after their current run and can be continued after the next start.
+
+```sh
+curl http://localhost:8080/api/simulations
+```
+
+The API can be explored and tried at `http://localhost:8080/docs`.
+
+### Running the server in Docker
+
+`make up-all` starts the local services and the server itself in Docker, so nothing has to keep running in a terminal. It is meant for using the API, for example while working on the frontend. For work on the server, `make run` is quicker, because it needs no image to be built.
+
+1. Run `make up-all`. The first time, it builds the image of the server, which takes a few minutes.
+2. The server listens on `http://localhost:8080`, or on the port `SERVER_PORT` in `.env` names.
+3. Stop everything with `make down`.
+
+| | `make run` | `make up-all` |
+| --- | --- | --- |
+| The server runs | from the source, in the terminal | in a container, in the background |
+| Database and storage are reached at | `DB_URL` and `S3_ENDPOINT` in `.env` | `postgres` and `silo`, their names inside Compose |
+| After a change to the code | run it again | run `make up-all` again, which rebuilds the image |
+
+Use one or the other, not both at once: they want the same port. Spark runs inside the server in both.
+
+`make image` only builds the image, as `spark-collider-api:local`. The server in it runs as an ordinary user, not as root. Most of its size is the AWS library that Spark uses to reach the storage.
+
+### Tests
+
+| Command | What it runs | Needs Docker |
+| --- | --- | --- |
+| `make test` | The unit tests of every module. | No |
+| `make architecture` | The architecture rules. | No |
+| `make integration-test` | The integration tests, against throwaway PostgreSQL and Silo containers. | Yes |
+| `make test-all` | All three of the above. | Yes |
+| `make test-fresh` | The same as `make test-all`, but runs every test even if nothing has changed. | Yes |
+| `make build` | Format check, lint, bug analysis, architecture rules and unit tests. | No |
+
+Gradle skips tests whose code has not changed since they last passed. `make test-fresh` is the way to run them regardless.
+
+### Security checks
+
+The Security workflow runs three checks on every pull request, on `main`, and once a week.
+
+| Check | What it looks for | Run it locally |
+| --- | --- | --- |
+| [OSV-Scanner](https://google.github.io/osv-scanner/) | Known vulnerabilities in the libraries the project uses. | `make audit` |
+| [Gitleaks](https://github.com/gitleaks/gitleaks) | Passwords, keys and tokens in any commit. | `make secrets` |
+| [CodeQL](https://codeql.github.com/) | Places in our own code where input from outside can do harm. | Only in the workflow |
+
+The first two fail the workflow when they find something. CodeQL reports to the Security tab of the repository, where each finding is fixed or dismissed.
+
+> [!IMPORTANT]
+> A secret that was pushed has to be replaced, even after the commit that held it is gone: it may have been copied in the meantime. Run `make secrets` before pushing.
+
+### Database
+
+The tables are created and changed by migrations in `server/src/main/resources/db/migration`. The Java classes used to query the tables are generated from the migrations and committed, so building needs no database.
+
+To change the schema:
+
+1. Run `make migration name=add_simulation_name`. It creates the next numbered file, such as `V3__add_simulation_name.sql`, for you to fill with SQL. Do not edit a migration that has already been applied to a database you want to keep.
+2. Run `make jooq` to regenerate the Java classes. That needs Docker.
+3. Run `make integration-test`.
+4. Commit the migration and the regenerated classes together.
+
+The server applies the migrations it has not applied yet whenever it connects. `make migrate` does the same without starting the server, on the database in `.env`.
+
+### Server settings
+
+The server reads its settings from environment variables, or from a `.env` file in the directory it runs in. `.env.example` lists them all.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `SERVER_HOST` | `127.0.0.1` | The address the server listens on. The default accepts requests from this machine only. |
+| `SERVER_PORT` | `8080` | The port the server listens on. |
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | none | The PostgreSQL database. |
+| `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | none | The bucket snapshots are kept in, and the key to sign in with. |
+| `S3_ENDPOINT` | Amazon S3 | The address of the storage, such as `http://localhost:9000` for the local Silo. The connection is encrypted unless the address starts with `http:`. |
+| `S3_REGION` | `us-east-1` | The region of the bucket. |
+| `SPARK_MASTER` | `local[*]` | Where Spark runs: inside the server on every core, or on a cluster such as `spark://host:7077`. |
+| `SIMULATION_MAX_CONCURRENT` | `1` | How many simulations run at the same time. |
+| `SIMULATION_SNAPSHOT_EVERY_RUNS` | `10` | How many runs pass between snapshots. |
+| `SIMULATION_SAMPLE_SIZE` | `500` | How many particles each run summary keeps for plotting. |
 
 ### Local storage
 

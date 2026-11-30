@@ -16,4 +16,16 @@
     <Class name="~.*Test(\$.*)?"/>
     <Bug pattern="RV_RETURN_VALUE_IGNORED_INFERRED,RV_RETURN_VALUE_IGNORED_NO_SIDE_EFFECT"/>
   </Match>
+  <!-- The database object exists to hand out the one shared query context, which is built to
+       be used from many places at once. Returning a copy would defeat its purpose. -->
+  <Match>
+    <Class name="io.github.aleksamcode.collider.server.persistence.Database"/>
+    <Method name="dsl"/>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
+  <!-- Classes generated while compiling (wiring, routes and validation) are not ours to
+       change, so findings in them are not reported. -->
+  <Match>
+    <Class name="~.*(\$DI|\$Route|ValidationAdapter|GeneratedValidatorComponent)(\$.*)?"/>
+  </Match>
 </FindBugsFilter>

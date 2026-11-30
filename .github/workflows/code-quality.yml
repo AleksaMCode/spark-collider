@@ -24,7 +24,12 @@ jobs:
           distribution: temurin
           java-version-file: .java-version
 
+      # Keeps downloaded dependencies between runs. By default only the main branch saves
+      # them, so a branch that adds dependencies downloads them all again in every job of
+      # every run, which Maven Central answers with "429 Too Many Requests".
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
 
       # Fails if any Java file is not formatted with google-java-format.
       # Fix locally with "make format".
@@ -42,15 +47,20 @@ jobs:
           distribution: temurin
           java-version-file: .java-version
 
+      # Keeps downloaded dependencies between runs. By default only the main branch saves
+      # them, so a branch that adds dependencies downloads them all again in every job of
+      # every run, which Maven Central answers with "429 Too Many Requests".
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
 
       # Each linter fails on any finding. Run both locally with "make lint".
       - name: Run Checkstyle
-        run: ./gradlew checkstyleMain checkstyleTest
+        run: ./gradlew checkstyleAll
 
       - name: Run PMD
         if: success() || failure()
-        run: ./gradlew pmdMain pmdTest
+        run: ./gradlew pmdAll
 
   analyze:
     name: Bug analysis
@@ -63,16 +73,21 @@ jobs:
           distribution: temurin
           java-version-file: .java-version
 
+      # Keeps downloaded dependencies between runs. By default only the main branch saves
+      # them, so a branch that adds dependencies downloads them all again in every job of
+      # every run, which Maven Central answers with "429 Too Many Requests".
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
 
       # Each tool fails on any finding. Run them locally with "make analyze".
       # Error Prone and NullAway run inside the compiler, so compiling is the check.
       - name: Run Error Prone and NullAway
-        run: ./gradlew compileJava compileTestJava
+        run: ./gradlew compileAll
 
       # SpotBugs inspects the compiled classes, so it needs the compile step to pass.
       - name: Run SpotBugs
-        run: ./gradlew spotbugsMain spotbugsTest
+        run: ./gradlew spotbugsAll
 
   architecture:
     name: Architecture
@@ -85,7 +100,12 @@ jobs:
           distribution: temurin
           java-version-file: .java-version
 
+      # Keeps downloaded dependencies between runs. By default only the main branch saves
+      # them, so a branch that adds dependencies downloads them all again in every job of
+      # every run, which Maven Central answers with "429 Too Many Requests".
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
 
       # Runs the ArchUnit rules. Run locally with "make architecture".
       - name: Check architecture rules

@@ -14,6 +14,9 @@
     <exclude name="UnitTestContainsTooManyAsserts"/>
     <!-- Statistical tests loop over many trials by design. -->
     <exclude name="ControlFlowInTest"/>
+    <!-- Asks for an "is this level enabled" check around every log call. With SLF4J's {}
+         placeholders a message that is not logged is never built, so the check adds nothing. -->
+    <exclude name="GuardLogStatement"/>
   </rule>
 
   <rule ref="category/java/errorprone.xml">
@@ -26,6 +29,9 @@
   <rule ref="category/java/multithreading.xml">
     <!-- Flags every HashMap, including ones used by a single thread. -->
     <exclude name="UseConcurrentHashMap"/>
+    <!-- A rule for application servers that manage threads themselves. This server runs its
+         simulations on its own worker threads. -->
+    <exclude name="DoNotUseThreads"/>
   </rule>
 
   <rule ref="category/java/performance.xml">
@@ -40,5 +46,14 @@
     <exclude name="TooManyMethods"/>
     <!-- Needs a per-project package list to do anything. -->
     <exclude name="LoosePackageCoupling"/>
+  </rule>
+
+  <!-- Counts the types a class refers to, and by default allows 20. A class whose job is to bring
+       parts together, such as the simulation service with its repositories, beam sessions and
+       events, refers to more than that without doing too much. -->
+  <rule ref="category/java/design.xml/CouplingBetweenObjects">
+    <properties>
+      <property name="threshold" value="25"/>
+    </properties>
   </rule>
 </ruleset>
