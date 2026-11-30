@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Pager } from './Pager'
@@ -47,7 +49,12 @@ export function SimulationsPage() {
     <section className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold">Simulations</h1>
-        <LiveSign connected={connected} />
+        <div className="flex items-center gap-4">
+          <LiveSign connected={connected} />
+          <Button asChild>
+            <Link to="/simulations/new">New simulation</Link>
+          </Button>
+        </div>
       </div>
 
       <ToggleGroup

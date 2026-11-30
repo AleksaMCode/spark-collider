@@ -1,0 +1,265 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ApiError } from '@/api/generated/types.gen'
+import App from '@/App'
+import { FakeEventSource } from '@/test/FakeEventSource'
+import { DEFAULTS } from './settings'
+
+/** The requests to create a simulation that were sent, as their bodies. */
+let created: unknown[]
+
+/**
+ * Answers a request to create a simulation with what the given function says, and a request for
+ * the list with an empty page.
+ */
+function serve(answer: () => Response | Promise<Response>) {
+  created = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init)
+      if (request.method === 'POST') {
+        created.push(await request.json())
+        return answer()
+      }
+      return Response.json({ items: [], page: 1, size: 20, total: 0, pages: 0 })
+    }),
+  )
+}
+
+function accepted() {
+  return Response.json({ id: 'new', status: 'QUEUED', spec: DEFAULTS }, { status: 201 })
+}
+
+function refused(error: Partial<ApiError>) {
+  return Response.json(
+    { status: 400, message: 'The request is not valid', problems: [], ...error },
+    { status: 400 },
+  )
+}
+
+async function openForm() {
+  window.history.pushState({}, '', '/simulations/new')
+  render(<App />)
+  await screen.findByRole('heading', { name: 'New simulation' })
+  return userEvent.setup()
+}
+
+async function type(user: ReturnType<typeof userEvent.setup>, label: string, text: string) {
+  const field = screen.getByLabelText(label)
+  await user.clear(field)
+  if (text) {
+    await user.type(field, text)
+  }
+}
+
+const NOT_CREATED = 'The simulation was not created'
+
+/** The message above the form that says the simulation was not created, and why. */
+async function summary() {
+  const title = await screen.findByText(NOT_CREATED)
+  return title.parentElement
+}
+
+function send(user: ReturnType<typeof userEvent.setup>) {
+  return user.click(screen.getByRole('button', { name: 'Create simulation' }))
+}
+
+beforeEach(() => {
+  FakeEventSource.reset()
+  vi.stubGlobal('EventSource', FakeEventSource)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  window.history.pushState({}, '', '/')
+})
+
+describe('the form for a new simulation', () => {
+  it('is reached from the list, and left again without creating anything', async () => {
+    serve(accepted)
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(await screen.findByRole('link', { name: 'New simulation' }))
+    expect(await screen.findByRole('heading', { name: 'New simulation' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: 'Cancel' }))
+
+    expect(await screen.findByRole('heading', { name: 'Simulations' })).toBeInTheDocument()
+    expect(created).toEqual([])
+  })
+
+  it('starts with the settings the simulation uses by itself, and says what each means', async () => {
+    serve(accepted)
+    await openForm()
+
+    expect(screen.getByLabelText('Beam size')).toHaveValue('50')
+    expect(screen.getByLabelText('k1')).toHaveValue('0.5')
+    expect(screen.getByLabelText('Mode')).toHaveValue('MIXED')
+    expect(screen.getByLabelText('Beam size')).toHaveAccessibleDescription(
+      'Particles in the beam. At least 2.',
+    )
+  })
+
+  it('creates the simulation that was described, and goes to the list', async () => {
+    serve(accepted)
+    const user = await openForm()
+    await type(user, 'Beam size', '4000')
+    await type(user, 'Runs', '250')
+    await type(user, 'k1', '0.25')
+
+    await send(user)
+
+    expect(await screen.findByRole('heading', { name: 'Simulations' })).toBeInTheDocument()
+    expect(created).toEqual([
+      { ...DEFAULTS, beamSize: 4000, runs: 250, scaling: { ...DEFAULTS.scaling, k1: 0.25 } },
+    ])
+  })
+
+  it('shows and sends only the values of the chosen kinds of first beam and decay', async () => {
+    serve(accepted)
+    const user = await openForm()
+
+    await user.selectOptions(screen.getByLabelText('Energy and charge'), 'FIXED')
+    await user.selectOptions(screen.getByLabelText('Mode'), 'PAIR_PRODUCTION')
+
+    expect(screen.queryByLabelText('Lowest energy')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Fluctuation rate')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Mode')).toHaveAccessibleDescription(
+      'Two seeds are combined into particles with a mix of their values.',
+    )
+    await type(user, 'Energy', '2.5')
+    await type(user, 'Charge', '0.75')
+    await send(user)
+
+    await waitFor(() => expect(created).toHaveLength(1))
+    expect(created[0]).toEqual({
+      ...DEFAULTS,
+      source: { type: 'FIXED', energy: 2.5, charge: 0.75 },
+      decay: { type: 'PAIR_PRODUCTION' },
+    })
+  })
+})
+
+describe('values that cannot be sent', () => {
+  it('are marked at their fields, and nothing is sent', async () => {
+    serve(accepted)
+    const user = await openForm()
+    await type(user, 'Beam size', '')
+    await type(user, 'Seeds', '2.5')
+
+    await send(user)
+
+    const beamSize = screen.getByLabelText('Beam size')
+    expect(beamSize).toBeInvalid()
+    expect(beamSize).toHaveAccessibleDescription('Enter a number')
+    expect(screen.getByLabelText('Seeds')).toHaveAccessibleDescription('Enter a whole number')
+    expect(await summary()).toHaveTextContent('2 values have to be changed')
+    expect(created).toEqual([])
+  })
+
+  it('are no longer marked once they are changed', async () => {
+    serve(accepted)
+    const user = await openForm()
+    await type(user, 'Beam size', '')
+    await send(user)
+    expect(await summary()).toHaveTextContent('One value has to be changed')
+
+    await type(user, 'Beam size', '60')
+
+    expect(screen.getByLabelText('Beam size')).toBeValid()
+    expect(screen.queryByText(NOT_CREATED)).not.toBeInTheDocument()
+  })
+})
+
+describe('a simulation the server refuses', () => {
+  it('has every refused value marked at its field, with what the server said', async () => {
+    serve(() =>
+      refused({
+        problems: [
+          { field: 'beamSize', message: 'must be greater than or equal to 2' },
+          { field: 'scaling.k1', message: 'must be less than or equal to 1' },
+        ],
+      }),
+    )
+    const user = await openForm()
+    await type(user, 'Beam size', '1')
+    await type(user, 'k1', '3')
+
+    await send(user)
+
+    await waitFor(() => expect(screen.getByLabelText('Beam size')).toBeInvalid())
+    expect(screen.getByLabelText('Beam size')).toHaveAccessibleDescription(
+      'must be greater than or equal to 2',
+    )
+    expect(screen.getByLabelText('k1')).toHaveAccessibleDescription(
+      'must be less than or equal to 1',
+    )
+    expect(screen.getByLabelText('Runs')).toBeValid()
+    expect(await summary()).toHaveTextContent('2 values have to be changed')
+    // The form is still there, with what was typed.
+    expect(screen.getByLabelText('k1')).toHaveValue('3')
+  })
+
+  it('says what the server said when it is about the settings as a whole', async () => {
+    serve(() => refused({ message: 'numberOfSeeds must not exceed beamSize' }))
+    const user = await openForm()
+
+    await send(user)
+
+    expect(await summary()).toHaveTextContent('numberOfSeeds must not exceed beamSize')
+  })
+
+  it('says so above the form when the server names a value the form does not show', async () => {
+    serve(() => refused({ problems: [{ field: 'selection', message: 'must not be null' }] }))
+    const user = await openForm()
+
+    await send(user)
+
+    expect(await summary()).toHaveTextContent('selection must not be null')
+  })
+
+  it('can be sent again after it was put right', async () => {
+    let answers = 0
+    serve(() =>
+      answers++ === 0
+        ? refused({ problems: [{ field: 'runs', message: 'must be greater than 0' }] })
+        : accepted(),
+    )
+    const user = await openForm()
+    await type(user, 'Runs', '0')
+    await send(user)
+    await waitFor(() => expect(screen.getByLabelText('Runs')).toBeInvalid())
+
+    await type(user, 'Runs', '10')
+    await send(user)
+
+    expect(await screen.findByRole('heading', { name: 'Simulations' })).toBeInTheDocument()
+    expect(created).toHaveLength(2)
+  })
+
+  it('says that the server did not answer when it cannot be reached', async () => {
+    serve(() => Promise.reject(new TypeError('Failed to fetch')))
+    const user = await openForm()
+
+    await send(user)
+
+    expect(await summary()).toHaveTextContent('The server did not answer')
+  })
+})
+
+describe('an address none of the screens has', () => {
+  it('says so, and leads back to the simulations', async () => {
+    serve(accepted)
+    window.history.pushState({}, '', '/nowhere')
+    const user = userEvent.setup()
+    render(<App />)
+
+    expect(screen.getByText('There is nothing at this address')).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Go to the simulations' }))
+
+    expect(await screen.findByRole('heading', { name: 'Simulations' })).toBeInTheDocument()
+  })
+})
