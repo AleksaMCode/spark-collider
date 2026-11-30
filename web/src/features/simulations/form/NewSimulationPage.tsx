@@ -123,12 +123,18 @@ export function NewSimulationPage() {
       // What the server names is shown at its field. Anything it names that the form does not
       // show, and anything that is about the request as a whole, is said above the form.
       const shown = new Set(shownFields(values).map((field) => field.name))
+      const shownWhenSent = new Set(shownFields(sent.current).map((field) => field.name))
       const atFields: Record<string, string> = {}
       const elsewhere: string[] = []
       for (const { field, message } of failure.problems) {
         // A value changed since it was sent is not the one the server refused. It is checked
         // again when the form is sent again.
         if (values.numbers[field] !== sent.current.numbers[field]) {
+          continue
+        }
+        // Nor is one that was sent, but that another kind of first beam or decay chosen since
+        // hides: it is not sent again. A value the form never shows is still said above it.
+        if (shownWhenSent.has(field) && !shown.has(field)) {
           continue
         }
         if (shown.has(field)) {

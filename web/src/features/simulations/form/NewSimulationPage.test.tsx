@@ -339,6 +339,31 @@ describe('a simulation the server refuses', () => {
     expect(window.location.pathname).toBe('/')
   })
 
+  it('says nothing of a value another kind hid while the server was answering', async () => {
+    let answer: (response: Response) => void = () => {}
+    serve(() => new Promise<Response>((resolve) => (answer = resolve)))
+    const user = await openForm()
+    await type(user, 'Fluctuation rate', '-1')
+    await send(user)
+    await waitFor(() => expect(created).toHaveLength(1))
+
+    // The decay that has a fluctuation rate is no longer chosen when the server answers.
+    await user.selectOptions(screen.getByLabelText('Mode'), 'IDENTICAL')
+    answer(
+      refused({
+        problems: [
+          { field: 'decay.fluctuationRate', message: 'must be greater than or equal to 0' },
+          { field: 'selection', message: 'must not be null' },
+        ],
+      }),
+    )
+
+    // A value the form never shows is still said, and the hidden one is not.
+    const said = await summary()
+    expect(said).toHaveTextContent('selection must not be null')
+    expect(said).not.toHaveTextContent('fluctuationRate')
+  })
+
   it('does not mark a value that was changed while the server was answering', async () => {
     let answer: (response: Response) => void = () => {}
     serve(() => new Promise<Response>((resolve) => (answer = resolve)))
