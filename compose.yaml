@@ -106,6 +106,10 @@ services:
       timeout: 5s
       retries: 24
       start_period: 20s
+    # When told to stop, the server lets a simulation finish the run it is in and save the beam,
+    # for up to 30 seconds (SHUTDOWN_PATIENCE in ServerBeans), and then closes Spark and the
+    # database. Docker would end it by force after 10 seconds; this gives it time for all of that.
+    stop_grace_period: 45s
     restart: unless-stopped
 
 volumes:
