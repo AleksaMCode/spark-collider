@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { isApiError } from '@/api/errors'
 import { postApiSimulationsMutation } from '@/api/generated/@tanstack/react-query.gen'
@@ -107,6 +107,8 @@ export function NewSimulationPage() {
   const [values, setValues] = useState(initialValues)
   const [problems, setProblems] = useState<Record<string, string>>({})
   const [refusal, setRefusal] = useState<string>()
+  // The values the last request was made of. They can be changed while it is on its way.
+  const sent = useRef<FormValues>(values)
 
   const create = useMutation({
     ...postApiSimulationsMutation(),
@@ -125,6 +127,11 @@ export function NewSimulationPage() {
       const atFields: Record<string, string> = {}
       const elsewhere: string[] = []
       for (const { field, message } of failure.problems) {
+        // A value changed since it was sent is not the one the server refused. It is checked
+        // again when the form is sent again.
+        if (values.numbers[field] !== sent.current.numbers[field]) {
+          continue
+        }
         if (shown.has(field)) {
           atFields[field] = message
         } else {
@@ -153,6 +160,7 @@ export function NewSimulationPage() {
     const found = problemsIn(values)
     setProblems(found)
     if (Object.keys(found).length === 0) {
+      sent.current = values
       create.mutate({ body: toSpec(values) })
     }
   }

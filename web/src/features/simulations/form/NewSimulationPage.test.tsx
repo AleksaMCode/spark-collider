@@ -307,6 +307,22 @@ describe('a simulation the server refuses', () => {
     expect(created).toHaveLength(2)
   })
 
+  it('does not mark a value that was changed while the server was answering', async () => {
+    let answer: (response: Response) => void = () => {}
+    serve(() => new Promise<Response>((resolve) => (answer = resolve)))
+    const user = await openForm()
+    await type(user, 'Runs', '0')
+    await send(user)
+    await waitFor(() => expect(created).toHaveLength(1))
+
+    await type(user, 'Runs', '10')
+    answer(refused({ problems: [{ field: 'runs', message: 'must be greater than 0' }] }))
+
+    expect(await summary()).toBeInTheDocument()
+    expect(screen.getByLabelText('Runs')).toBeValid()
+    expect(screen.getByLabelText('Runs')).toHaveValue('10')
+  })
+
   it('says that the server did not answer when it cannot be reached', async () => {
     serve(() => Promise.reject(new TypeError('Failed to fetch')))
     const user = await openForm()
