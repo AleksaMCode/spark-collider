@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Chart } from '@/components/Chart'
 import { readChartTheme } from '@/components/chart-theme'
-import { bestCharge, energyGained, PARTNERS, scalingOf, shareKept } from './scaling'
+import { bestCharge, energyGained, PARTNERS, scalingOf, shareKept, writtenCharge } from './scaling'
 
 /**
  * What the collision settings that are typed in at the moment do: how much of its share of the
@@ -22,7 +22,9 @@ export function PenaltyCurves({ numbers }: { numbers: Record<string, string> }) 
     )
   }
 
-  const best = PARTNERS.map((partner) => `${bestCharge(partner, scaling)} against ${partner}`)
+  const best = PARTNERS.map(
+    (partner) => `${writtenCharge(bestCharge(partner, scaling))} against ${partner}`,
+  )
   return (
     <div className="flex flex-col gap-3">
       <div className="grid gap-4 lg:grid-cols-2">

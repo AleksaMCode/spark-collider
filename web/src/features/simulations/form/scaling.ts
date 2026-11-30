@@ -48,7 +48,40 @@ export function scalingOf(numbers: Record<string, string>): ScalingSpec | undefi
 export const PARTNERS = [0.1, 0.5, 0.9]
 
 const STEPS = 100
+/** A penalty narrower than this is not followed by the steps, and gets charges of its own. */
+const NARROWEST = 10 / STEPS
+/** How many charges a penalty that is too narrow for the steps gets. */
+const ACROSS = 21
 const SHORT = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 })
+
+/**
+ * The own charges a curve is drawn for, from 0 to 1: one every hundredth, and more where a
+ * penalty rises too steeply for that. A penalty rises from almost nothing to almost all of it
+ * over 10 / c of charge around where it is half, which is k2 for the individual penalty and
+ * k3 less the partner's charge for the collision penalty. With a steep c that is narrower than
+ * a step, so all of it could fall between two of them: every charge a step stands for could then
+ * keep nothing, though a charge in between keeps much.
+ */
+function chargesFor(partner: number, scaling: ScalingSpec): number[] {
+  const charges = Array.from({ length: STEPS + 1 }, (_, step) => step / STEPS)
+  const penalties = [
+    { half: scaling.k2, steepness: scaling.c1 },
+    { half: scaling.k3 - partner, steepness: scaling.c2 },
+  ]
+  for (const { half, steepness } of penalties) {
+    const width = 10 / Math.abs(steepness)
+    if (!(width < NARROWEST)) {
+      continue
+    }
+    for (let point = 0; point < ACROSS; point++) {
+      const charge = half - width / 2 + (width * point) / (ACROSS - 1)
+      if (charge > 0 && charge < 1) {
+        charges.push(charge)
+      }
+    }
+  }
+  return [...new Set(charges)].sort((one, other) => one - other)
+}
 
 /**
  * A chart of one outcome of a collision against a particle's own charge, with a line for each of
@@ -86,10 +119,10 @@ function curves(
       return {
         type: 'line',
         name: `Partner: ${partner}`,
-        data: Array.from({ length: STEPS + 1 }, (_, step) => {
-          const charge = step / STEPS
-          return [charge, outcome(effectOn(charge, partner, scaling))]
-        }),
+        data: chargesFor(partner, scaling).map((charge) => [
+          charge,
+          outcome(effectOn(charge, partner, scaling)),
+        ]),
         showSymbol: false,
         lineStyle: { width: 2, color },
         itemStyle: { color },
@@ -110,16 +143,24 @@ export function energyGained(scaling: ScalingSpec, theme: ChartTheme): ChartOpti
   return curves(scaling, theme, (effect) => effect.gained, undefined)
 }
 
-/** The charge, to two decimals, at which a particle gains most against a partner. */
+/**
+ * The charge at which a particle gains most against a partner, among the charges the curves are
+ * drawn for: a hundredth apart, or closer where a penalty is steep.
+ */
 export function bestCharge(partner: number, scaling: ScalingSpec): number {
   let best = 0
   let most = Number.NEGATIVE_INFINITY
-  for (let step = 0; step <= STEPS; step++) {
-    const { gained } = effectOn(step / STEPS, partner, scaling)
+  for (const charge of chargesFor(partner, scaling)) {
+    const { gained } = effectOn(charge, partner, scaling)
     if (gained > most) {
       most = gained
-      best = step / STEPS
+      best = charge
     }
   }
   return best
+}
+
+/** A charge as it is written next to the curves. */
+export function writtenCharge(charge: number): string {
+  return SHORT.format(charge)
 }

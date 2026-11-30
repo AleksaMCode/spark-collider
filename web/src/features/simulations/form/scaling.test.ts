@@ -128,4 +128,23 @@ describe('the curves of the collision settings', () => {
   it('find that no charge is best when a collision releases nothing', () => {
     expect(bestCharge(0.5, { ...scaling, collisionEnergy: 0 })).toBe(0)
   })
+
+  it('follow a penalty that rises within less than a hundredth of charge', () => {
+    // The individual penalty rises from nothing to all of it around a charge of 0.009, so at
+    // every hundredth a particle keeps nothing, and only between 0 and 0.01 does it gain.
+    const steep = { ...scaling, k1: 1, k2: 0.009, c1: 1_000_000 }
+    expect(effectOn(0.01, PARTNERS[0], steep).gained).toBe(0)
+
+    const best = bestCharge(PARTNERS[0], steep)
+    expect(best).toBeGreaterThan(0)
+    expect(best).toBeLessThan(0.01)
+    expect(effectOn(best, PARTNERS[0], steep).gained).toBeGreaterThan(0.3)
+    const [line] = seriesOf(energyGained(steep, THEME))
+    expect(Math.max(...line.data.map(([, gained]) => gained))).toBeGreaterThan(0.3)
+    // The charges are still from 0 to 1, in order.
+    expect(line.data[0][0]).toBe(0)
+    expect(line.data.at(-1)?.[0]).toBe(1)
+    const charges = line.data.map(([charge]) => charge)
+    expect(charges).toEqual([...charges].sort((one, other) => one - other))
+  })
 })
