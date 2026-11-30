@@ -18,6 +18,10 @@ class OpenApiDocumentTest {
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final String KIND = "kind";
   private static final String TYPE = "type";
+
+  /** The name of the schema of the union of shapes. */
+  private static final String SHAPE = "Shape";
+
   private static final String GENERATED =
       "{\"servers\":[],\"paths\":{\"/shapes\":{"
           + "\"get\":{},"
@@ -61,7 +65,7 @@ class OpenApiDocumentTest {
             .get("components")
             .get("schemas");
 
-    assertThat(schemas.get("Shape").get("discriminator").get("propertyName").asText())
+    assertThat(schemas.get(SHAPE).get("discriminator").get("propertyName").asText())
         .isEqualTo(KIND);
     JsonNode circle = schemas.get("ShapeCircle").get("properties");
     assertThat(circle.get(KIND).get("enum").get(0).asText()).isEqualTo("CIRCLE");
@@ -87,7 +91,7 @@ class OpenApiDocumentTest {
     // The type value is one of the values, so it is still allowed.
     assertThat(circle.get("properties").has(KIND)).isTrue();
     // The choice between shapes has no values of its own and is left open.
-    assertThat(schemas.get("Shape").has("additionalProperties")).isFalse();
+    assertThat(schemas.get(SHAPE).has("additionalProperties")).isFalse();
   }
 
   @Test
@@ -114,9 +118,9 @@ class OpenApiDocumentTest {
     JsonNode completed =
         JSON.readTree(
             OpenApiDocument.complete(
-                GENERATED, List.of(Shape.class), Map.of("Shape", example), List.of()));
+                GENERATED, List.of(Shape.class), Map.of(SHAPE, example), List.of()));
 
-    assertThat(completed.get("components").get("schemas").get("Shape").get("examples"))
+    assertThat(completed.get("components").get("schemas").get(SHAPE).get("examples"))
         .containsExactly(example);
     JsonNode shapes = completed.get("paths").get("/shapes");
     assertThat(body(shapes, "post").get("example")).isEqualTo(example);
