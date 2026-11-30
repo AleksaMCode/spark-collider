@@ -326,6 +326,24 @@ curl http://localhost:8080/api/simulations
 
 The API can be explored and tried at `http://localhost:8080/docs`.
 
+### Running the server in Docker
+
+`make up-all` starts the local services and the server itself in Docker, so nothing has to keep running in a terminal. It is meant for using the API, for example while working on the frontend. For work on the server, `make run` is quicker, because it needs no image to be built.
+
+1. Run `make up-all`. The first time, it builds the image of the server, which takes a few minutes.
+2. The server listens on `http://localhost:8080`, or on the port `SERVER_PORT` in `.env` names.
+3. Stop everything with `make down`.
+
+| | `make run` | `make up-all` |
+| --- | --- | --- |
+| The server runs | from the source, in the terminal | in a container, in the background |
+| Database and storage are reached at | `DB_URL` and `S3_ENDPOINT` in `.env` | `postgres` and `silo`, their names inside Compose |
+| After a change to the code | run it again | run `make up-all` again, which rebuilds the image |
+
+Use one or the other, not both at once: they want the same port. Spark runs inside the server in both.
+
+`make image` only builds the image, as `spark-collider-api:local`. The server in it runs as an ordinary user, not as root. Most of its size is the AWS library that Spark uses to reach the storage.
+
 ### Tests
 
 | Command | What it runs | Needs Docker |
