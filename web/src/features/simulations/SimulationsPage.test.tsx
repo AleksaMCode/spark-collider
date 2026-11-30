@@ -247,6 +247,37 @@ describe('live updates of the list', () => {
     expect(answers).toHaveLength(2)
   })
 
+  it.each([
+    ['a simulation it does not show', simulation(3, { completedRuns: 40 })],
+    ['a simulation it shows', simulation(1, { completedRuns: 40 })],
+  ])(
+    'fetches a hidden page again after a removal, although %s progressed since',
+    async (_, progressed) => {
+      serveList((address) =>
+        address.searchParams.has('status')
+          ? pageOf([simulation(1), simulation(3)])
+          : pageOf([simulation(1), simulation(2, { status: 'FINISHED' })]),
+      )
+      const user = userEvent.setup()
+      render(<App />)
+      await screen.findByText('00000002')
+      await user.click(screen.getByRole('radio', { name: 'Active' }))
+      await screen.findByText('00000003')
+
+      const beforeRemoval = asked.length
+      FakeEventSource.latest().send('removed', { id: simulation(2).id })
+      // The page that is shown is fetched again, and the hidden one is to be when it is shown.
+      await waitFor(() => expect(asked.length).toBeGreaterThan(beforeRemoval))
+      FakeEventSource.latest().send('simulation', progressed)
+      const requests = asked.length
+
+      await user.click(screen.getByRole('radio', { name: 'All' }))
+
+      await waitFor(() => expect(asked.length).toBeGreaterThan(requests))
+      expect(asked.at(-1)?.statuses).toEqual([])
+    },
+  )
+
   it('fetches the page again when the connection comes back', async () => {
     serveList(() => pageOf([simulation(1)]))
     render(<App />)

@@ -68,19 +68,31 @@ export function useSimulationEvents(): { connected: boolean } {
         return
       }
       let onlyProgressed = false
-      queryClient.setQueriesData<SimulationPageView>({ predicate: isSimulationPage }, (page) => {
+      for (const query of queryClient.getQueryCache().findAll({ predicate: isSimulationPage })) {
+        // Changing a page counts as a new answer for it, which would make a page that is to be
+        // fetched again look up to date. A page that does not show the simulation is left
+        // alone, and one that was to be fetched again still is after its row is changed.
+        const wasInvalidated = query.state.isInvalidated
+        const page = query.state.data as SimulationPageView | undefined
         const shown = page?.items.find((item) => item.id === simulation.id)
         if (!page || !shown) {
-          return page
+          continue
         }
         if (shown.status === simulation.status) {
           onlyProgressed = true
         }
-        return {
+        queryClient.setQueryData<SimulationPageView>(query.queryKey, {
           ...page,
           items: page.items.map((item) => (item.id === simulation.id ? simulation : item)),
+        })
+        if (wasInvalidated) {
+          void queryClient.invalidateQueries({
+            queryKey: query.queryKey,
+            exact: true,
+            refetchType: 'none',
+          })
         }
-      })
+      }
       if (!onlyProgressed) {
         fetchAgain()
       }
