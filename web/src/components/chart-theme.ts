@@ -54,17 +54,40 @@ const FALLBACK: ChartTheme = {
   ramp: ['#184f95', '#256abf', '#3987e5', '#6da7ec', '#9ec5f4', '#cde2fb'],
 }
 
+/**
+ * A colour as rgb(...), which the charts understand, however the page writes it. The page writes
+ * some in ways the charts do not read, as oklch(...), and a chart takes a colour it cannot read
+ * for black: in the heat map, which runs from the surface to the charge colours, the cells with
+ * no particles were black. A canvas understands every colour the page does, so the colour is
+ * painted on one and read back. Where nothing can be painted, as in tests, it stays as it is.
+ */
+function toRgb(color: string, paint: CanvasRenderingContext2D | null): string {
+  if (!paint) {
+    return color
+  }
+  paint.clearRect(0, 0, 1, 1)
+  paint.fillStyle = color
+  paint.fillRect(0, 0, 1, 1)
+  const [red, green, blue, alpha] = paint.getImageData(0, 0, 1, 1).data
+  return alpha === 255
+    ? `rgb(${red}, ${green}, ${blue})`
+    : `rgba(${red}, ${green}, ${blue}, ${Math.round((alpha / 255) * 100) / 100})`
+}
+
 /** Reads the colours of the charts from the theme the page is shown in. */
 export function readChartTheme(): ChartTheme {
   const styles = getComputedStyle(document.documentElement)
-  const read = (name: string, fallback: string) => styles.getPropertyValue(name).trim() || fallback
+  const canvas = document.createElement('canvas')
+  canvas.width = 1
+  canvas.height = 1
+  const paint = canvas.getContext('2d', { willReadFrequently: true })
+  const read = (name: string, fallback: string) =>
+    toRgb(styles.getPropertyValue(name).trim() || fallback, paint)
   return {
     series: FALLBACK.series.map((fallback, slot) => read(`--chart-${slot + 1}`, fallback)),
     ink: read('--chart-ink', FALLBACK.ink),
     grid: read('--chart-grid', FALLBACK.grid),
     axis: read('--chart-axis', FALLBACK.axis),
-    // The surface and the text are only used inside tooltips, which are ordinary elements of
-    // the page and so understand every way of writing a colour.
     surface: read('--popover', FALLBACK.surface),
     text: read('--popover-foreground', FALLBACK.text),
     ramp: FALLBACK.ramp.map((fallback, step) => read(`--charge-${step}`, fallback)),
