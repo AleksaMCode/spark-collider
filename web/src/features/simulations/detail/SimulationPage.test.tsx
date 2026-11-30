@@ -208,6 +208,40 @@ describe('live updates of a simulation', () => {
     expect(screen.getByText('100 of 100 runs')).toBeInTheDocument()
   })
 
+  it('keeps what the stream told over an answer that was read before it', async () => {
+    // The first answer for the simulation is held back until the test lets it go.
+    let answerFirst: () => void = () => {}
+    let asked = 0
+    sent = fakeApi((request) => {
+      if (request.method === 'GET' && request.path === ONE && asked++ === 0) {
+        return new Promise((resolve) => (answerFirst = () => resolve(simulation(1))))
+      }
+      if (request.method === 'GET' && request.path === ONE) {
+        return simulation(1)
+      }
+      if (request.path === `${ONE}/runs`) {
+        return held.runs
+      }
+      return request.path.startsWith(`${ONE}/runs/`) ? summary(2) : undefined
+    })
+    window.history.pushState({}, '', `/simulations/${ID}`)
+    render(<App />)
+    await waitFor(() => expect(asked).toBe(1))
+
+    // The stream tells that it finished, and then the answer that was read before arrives.
+    FakeEventSource.latest().send(
+      'simulation',
+      simulation(1, { status: 'FINISHED', completedRuns: 100 }),
+    )
+    expect(await screen.findByText('Finished')).toBeInTheDocument()
+    answerFirst()
+
+    // It stays finished.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.getByText('Finished')).toBeInTheDocument()
+    expect(screen.queryByText('Running')).not.toBeInTheDocument()
+  })
+
   it('adds a run to the charts as it is reported, without asking the server for the runs', async () => {
     serve()
     await open()

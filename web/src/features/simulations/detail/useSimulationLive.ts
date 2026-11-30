@@ -45,10 +45,18 @@ export function useSimulationLive(id: string): { connected: boolean; removed: bo
     const runsKey = getApiSimulationsByIdRunsQueryKey(options)
     const stream = new EventSource(`/api/simulations/${id}/events`)
 
+    // What the stream tells of the simulation is newer than any answer still on its way, which
+    // may have been read before the change. So a request on its way is cancelled first, and the
+    // stream's is written only once that is done: a cancelled request puts back what was there
+    // before it, which would otherwise come after the write. A stream that opens again starts by
+    // telling of the simulation as it is, so nothing has to be fetched again then.
+    const simulationKey = getApiSimulationsByIdQueryKey(options)
     const onSimulation = (event: MessageEvent<string>) => {
       const simulation = readSimulation(event.data)
       if (simulation?.id === id) {
-        queryClient.setQueryData(getApiSimulationsByIdQueryKey(options), simulation)
+        void queryClient
+          .cancelQueries({ queryKey: simulationKey, exact: true })
+          .then(() => queryClient.setQueryData(simulationKey, simulation))
       }
     }
 
