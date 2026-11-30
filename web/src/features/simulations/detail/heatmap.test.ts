@@ -141,8 +141,9 @@ describe('the heat map of the charges over the runs', () => {
       { value: 1, label: 'With fluctuation', color: '#333333' },
       { value: 2, label: 'Pair production', color: '#444444' },
     ])
-    // The strip is in the place of the name of the axis.
-    expect(xAxis[0].name).toBeUndefined()
+    // The strip is in the place of the name of the axis, which is cleared and not left out: a
+    // chart merging this into an option without the strip would keep "Run" otherwise.
+    expect(xAxis[0].name).toBe('')
     expect(xAxis[1].data).toEqual(xAxis[0].data)
   })
 

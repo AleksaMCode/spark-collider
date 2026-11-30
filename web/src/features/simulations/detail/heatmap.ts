@@ -109,9 +109,10 @@ export function chargesOverRuns(
     },
     xAxis: [
       // With the strip under it there is no room for the name of the axis, which the strip's own
-      // tooltip and the text above the chart make up for.
+      // tooltip and the text above the chart make up for. The name is cleared, not left out: a
+      // chart merges a new option into the one before, and would keep the name it had.
       withDecays
-        ? columnAxis
+        ? { ...columnAxis, name: '' }
         : { ...columnAxis, name: 'Run', nameLocation: 'middle' as const, nameGap: 22 },
       ...(withDecays ? [{ ...columnAxis, gridIndex: 1, show: false }] : []),
     ],
