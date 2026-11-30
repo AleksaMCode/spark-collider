@@ -270,6 +270,51 @@ describe('a comparison of simulations', () => {
     await waitFor(() => expect(askedAfterFinished).toBe(1), { timeout: 2000 })
   }, 12_000)
 
+  it('asks for the runs anew after a simulation finished, while the first request is on its way', async () => {
+    hold(3, { status: 'RUNNING', completedRuns: 1 }, [run(1)])
+    // The first request for the runs of simulation 3 is answered only when the test says so,
+    // with the runs from before it finished. Every later one is answered with its last run too.
+    let answerFirst: () => void = () => {}
+    let runsAsked = 0
+    let finishing = false
+    let finishedAnswered = false
+    let askedAfterFinished = 0
+    sent = fakeApi(async (request) => {
+      const found = [...held.values()].find((each) => request.path.includes(each.simulation.id))
+      if (!found) {
+        return undefined
+      }
+      const isThree = found.simulation.id === idOf(3)
+      if (request.path.endsWith('/runs')) {
+        if (isThree && runsAsked++ === 0) {
+          return new Promise((resolve) => (answerFirst = () => resolve([run(1)])))
+        }
+        if (isThree && finishedAnswered) {
+          askedAfterFinished++
+          return [run(1), run(2)]
+        }
+        return found.runs
+      }
+      if (finishing && isThree) {
+        finishedAnswered = true
+        return simulation(3, { status: 'FINISHED', completedRuns: 2 })
+      }
+      return found.simulation
+    })
+    openComparison(1, 3)
+    const row = await rowOf('00000003')
+    await waitFor(() => expect(within(row).getByText('Running')).toBeInTheDocument())
+
+    finishing = true
+    await waitFor(() => expect(within(row).getByText('Finished')).toBeInTheDocument(), {
+      timeout: 5000,
+    })
+    // The request from before it finished arrives only now.
+    answerFirst()
+
+    await waitFor(() => expect(askedAfterFinished).toBe(1), { timeout: 2000 })
+  }, 12_000)
+
   it('tells runs that could not be loaded from none, and loads them again when asked', async () => {
     hold(2, {}, [])
     let runsFail = true

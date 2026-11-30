@@ -100,7 +100,9 @@ export function ComparePage() {
 
   // The runs are no longer fetched again once nothing is active, and the last time they were
   // may have been before the last run was saved. So when a simulation is seen to stop being
-  // active, its runs are fetched once more, by a request that starts after that was seen.
+  // active, its runs are fetched once more, by a request that starts after that was seen. A
+  // request still on its way is cancelled first: runs that were never fetched yet are not fetched
+  // again when they are only invalidated, and the answer of that request would count.
   const queryClient = useQueryClient()
   const statuses = ids.map((_, index) => simulations[index].data?.status ?? '').join('|')
   const seen = useRef(new Map<string, boolean>())
@@ -112,9 +114,10 @@ export function ComparePage() {
       }
       const active = status === 'QUEUED' || status === 'RUNNING'
       if (seen.current.get(id) === true && !active) {
-        void queryClient.invalidateQueries({
-          queryKey: getApiSimulationsByIdRunsQueryKey({ path: { id } }),
-        })
+        const queryKey = getApiSimulationsByIdRunsQueryKey({ path: { id } })
+        void queryClient
+          .cancelQueries({ queryKey, exact: true })
+          .then(() => queryClient.invalidateQueries({ queryKey, exact: true }))
       }
       seen.current.set(id, active)
     })
