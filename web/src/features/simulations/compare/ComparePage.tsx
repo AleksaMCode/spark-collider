@@ -1,11 +1,12 @@
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft } from 'lucide-react'
-import { type ReactNode, useMemo } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { describeFailure } from '@/api/errors'
 import {
   getApiSimulationsByIdOptions,
   getApiSimulationsByIdRunsOptions,
+  getApiSimulationsByIdRunsQueryKey,
 } from '@/api/generated/@tanstack/react-query.gen'
 import type { RunOverview, SimulationView } from '@/api/generated/types.gen'
 import { Chart } from '@/components/Chart'
@@ -95,6 +96,28 @@ export function ComparePage() {
       refetchInterval: anyActive ? REFRESH : (false as const),
     })),
   })
+
+  // The runs are no longer fetched again once nothing is active, and the last time they were
+  // may have been before the last run was saved. So when a simulation is seen to stop being
+  // active, its runs are fetched once more, by a request that starts after that was seen.
+  const queryClient = useQueryClient()
+  const statuses = ids.map((_, index) => simulations[index].data?.status ?? '').join('|')
+  const seen = useRef(new Map<string, boolean>())
+  useEffect(() => {
+    statuses.split('|').forEach((status, index) => {
+      const id = ids[index]
+      if (!id || status === '') {
+        return
+      }
+      const active = status === 'QUEUED' || status === 'RUNNING'
+      if (seen.current.get(id) === true && !active) {
+        void queryClient.invalidateQueries({
+          queryKey: getApiSimulationsByIdRunsQueryKey({ path: { id } }),
+        })
+      }
+      seen.current.set(id, active)
+    })
+  }, [statuses, ids, queryClient])
 
   // A simulation keeps its colour, whatever happens to the others: the colour goes with its
   // place in the address, not with its place among those that could be fetched.

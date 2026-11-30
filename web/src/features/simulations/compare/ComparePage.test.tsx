@@ -193,6 +193,44 @@ describe('a comparison of simulations', () => {
     })
   }, 12_000)
 
+  it('fetches the runs once more after a simulation is seen to finish', async () => {
+    hold(3, { status: 'RUNNING', completedRuns: 1 }, [run(1)])
+    // The simulation is answered slowly, so the runs asked for with it are answered first.
+    // From the moment it is answered as finished, its last run is there too.
+    let finishing = false
+    let finishedAnswered = false
+    let askedAfterFinished = 0
+    sent = fakeApi(async (request) => {
+      const found = [...held.values()].find((each) => request.path.includes(each.simulation.id))
+      if (!found) {
+        return undefined
+      }
+      if (request.path.endsWith('/runs')) {
+        if (finishedAnswered && found.simulation.id === idOf(3)) {
+          askedAfterFinished++
+          return [run(1), run(2)]
+        }
+        return found.runs
+      }
+      if (finishing && found.simulation.id === idOf(3)) {
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        finishedAnswered = true
+        return simulation(3, { status: 'FINISHED', completedRuns: 2 })
+      }
+      return found.simulation
+    })
+    openComparison(1, 3)
+    const row = await rowOf('00000003')
+    await waitFor(() => expect(within(row).getByText('Running')).toBeInTheDocument())
+
+    finishing = true
+
+    await waitFor(() => expect(within(row).getByText('Finished')).toBeInTheDocument(), {
+      timeout: 5000,
+    })
+    await waitFor(() => expect(askedAfterFinished).toBe(1), { timeout: 2000 })
+  }, 12_000)
+
   it('says which simulation could not be loaded, and compares the others', async () => {
     serve()
     openComparison(1, 2, 9)
