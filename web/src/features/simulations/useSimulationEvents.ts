@@ -54,7 +54,13 @@ export function useSimulationEvents(): { connected: boolean } {
 
   useEffect(() => {
     const stream = new EventSource(EVENTS_URL)
-    const fetchAgain = () => void queryClient.invalidateQueries({ predicate: isSimulationPage })
+    // A page that is still being fetched for the first time is not fetched again when it is only
+    // invalidated: the request on its way is kept, and its answer, which may be from before the
+    // change, counts as the new one. So requests on their way are cancelled first.
+    const fetchAgain = () =>
+      void queryClient
+        .cancelQueries({ predicate: isSimulationPage })
+        .then(() => queryClient.invalidateQueries({ predicate: isSimulationPage }))
 
     const onSimulation = (event: MessageEvent<string>) => {
       const simulation = readSimulation(event.data)

@@ -222,6 +222,31 @@ describe('live updates of the list', () => {
     await waitFor(() => expect(asked.length).toBeGreaterThan(requests))
   })
 
+  it('does not keep a status from before a change told while the page was on its way', async () => {
+    const answers: ((page: SimulationPageView) => void)[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => answers.push((page) => resolve(Response.json(page)))),
+      ),
+    )
+    render(<App />)
+    await waitFor(() => expect(answers).toHaveLength(1))
+
+    FakeEventSource.latest().send('simulation', simulation(1, { status: 'FINISHED' }))
+    // The page that was asked for before the change answers with the status from before it.
+    answers[0](pageOf([simulation(1)]))
+    await waitFor(() => expect(answers).toHaveLength(2))
+    answers[1](pageOf([simulation(1, { status: 'FINISHED' })]))
+
+    await waitFor(() =>
+      expect(within(screen.getAllByRole('row')[1]).getByText('Finished')).toBeInTheDocument(),
+    )
+    expect(within(screen.getAllByRole('row')[1]).queryByText('Running')).not.toBeInTheDocument()
+    expect(answers).toHaveLength(2)
+  })
+
   it('fetches the page again when the connection comes back', async () => {
     serveList(() => pageOf([simulation(1)]))
     render(<App />)
