@@ -1,22 +1,26 @@
 package io.github.aleksamcode.collider.server.api;
 
 import io.avaje.http.api.Controller;
+import io.avaje.http.api.Default;
 import io.avaje.http.api.Delete;
 import io.avaje.http.api.Get;
 import io.avaje.http.api.OpenAPIResponse;
 import io.avaje.http.api.Path;
 import io.avaje.http.api.Post;
 import io.avaje.http.api.Produces;
+import io.avaje.http.api.QueryParam;
 import io.avaje.http.api.Valid;
 import io.github.aleksamcode.collider.engine.RunSummary;
 import io.github.aleksamcode.collider.server.simulation.Simulation;
 import io.github.aleksamcode.collider.server.simulation.SimulationService;
 import io.github.aleksamcode.collider.server.simulation.SimulationSpec;
+import io.github.aleksamcode.collider.server.simulation.SimulationStatus;
 import io.github.aleksamcode.collider.server.simulation.SnapshotRecord;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -59,11 +63,23 @@ public final class SimulationController {
   /**
    * List the simulations.
    *
-   * @return every simulation, the newest first
+   * <p>Gives one page of the simulations, the newest first, together with how many simulations and
+   * pages there are. A page after the last one is empty.
+   *
+   * @param page the number of the page, starting at 1
+   * @param size how many simulations a page holds, from 1 to 100
+   * @param status only simulations in this status; may be given more than once, and left out for
+   *     every status
+   * @return the page
    */
   @Get
-  public List<SimulationView> list() {
-    return service.findAll().stream().map(SimulationView::of).toList();
+  @OpenAPIResponse(
+      responseCode = 400,
+      description = "The page or the size is outside its range, or a status is not known",
+      type = ApiError.class)
+  public SimulationPageView list(
+      @Default("1") int page, @Default("20") int size, @QueryParam Set<SimulationStatus> status) {
+    return SimulationPageView.of(service.page(page, size, status));
   }
 
   /**

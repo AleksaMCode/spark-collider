@@ -268,6 +268,27 @@ class RepositoryIntegrationTest {
   }
 
   @Test
+  void simulationsAreFoundPieceByPieceAndByStatus() {
+    Simulation oldest = queued(0);
+    Simulation middle = queued(10);
+    Simulation newest = queued(20);
+    simulations.insert(oldest);
+    simulations.insert(middle);
+    simulations.insert(newest);
+    List<SimulationStatus> any = List.of();
+    List<SimulationStatus> waiting = List.of(SimulationStatus.QUEUED, SimulationStatus.STOPPED);
+
+    assertThat(simulations.findPage(any, 2, 0)).containsExactly(newest, middle);
+    assertThat(simulations.findPage(any, 2, 2)).containsExactly(oldest);
+    assertThat(simulations.findPage(any, 2, 4)).isEmpty();
+    assertThat(simulations.count(any)).isEqualTo(3);
+    assertThat(simulations.findPage(waiting, 10, 0)).containsExactly(newest, middle, oldest);
+    assertThat(simulations.count(waiting)).isEqualTo(3);
+    assertThat(simulations.findPage(List.of(SimulationStatus.FAILED), 10, 0)).isEmpty();
+    assertThat(simulations.count(List.of(SimulationStatus.FAILED))).isZero();
+  }
+
+  @Test
   void simulationsOfOneStatusAreListedOldestFirst() {
     Simulation first = queued(0);
     Simulation second = queued(10);

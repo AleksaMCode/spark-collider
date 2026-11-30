@@ -10,11 +10,14 @@ import io.github.aleksamcode.collider.server.simulation.SimulationStatus;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.jooq.Condition;
 import org.jooq.DSLContext;
+import org.jooq.impl.DSL;
 
 /** Keeps simulations in the {@code simulation} table. */
 public final class JooqSimulationRepository implements SimulationRepository {
@@ -66,6 +69,28 @@ public final class JooqSimulationRepository implements SimulationRepository {
     return dsl.selectFrom(SIMULATION)
         .orderBy(SIMULATION.CREATED_AT.desc(), SIMULATION.ID)
         .fetch(JooqSimulationRepository::toSimulation);
+  }
+
+  @Override
+  public List<Simulation> findPage(Collection<SimulationStatus> statuses, int limit, long offset) {
+    return dsl.selectFrom(SIMULATION)
+        .where(in(statuses))
+        .orderBy(SIMULATION.CREATED_AT.desc(), SIMULATION.ID)
+        .limit(limit)
+        .offset(offset)
+        .fetch(JooqSimulationRepository::toSimulation);
+  }
+
+  @Override
+  public long count(Collection<SimulationStatus> statuses) {
+    return dsl.fetchCount(SIMULATION, in(statuses));
+  }
+
+  private static Condition in(Collection<SimulationStatus> statuses) {
+    if (statuses.isEmpty()) {
+      return DSL.noCondition();
+    }
+    return SIMULATION.STATUS.in(statuses.stream().map(SimulationStatus::name).toList());
   }
 
   @Override

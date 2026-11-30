@@ -2,6 +2,7 @@ package io.github.aleksamcode.collider.server.simulation;
 
 import io.github.aleksamcode.collider.engine.RunSummary;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -59,6 +60,22 @@ public final class InMemoryStore
   @Override
   public List<RunSummary> findAll(UUID simulationId) {
     return new ArrayList<>(summaries.getOrDefault(simulationId, Map.of()).values());
+  }
+
+  @Override
+  public List<Simulation> findPage(Collection<SimulationStatus> statuses, int limit, long offset) {
+    return findAll().stream()
+        .filter(simulation -> statuses.isEmpty() || statuses.contains(simulation.status()))
+        .skip(offset)
+        .limit(limit)
+        .toList();
+  }
+
+  @Override
+  public long count(Collection<SimulationStatus> statuses) {
+    return findAll().stream()
+        .filter(simulation -> statuses.isEmpty() || statuses.contains(simulation.status()))
+        .count();
   }
 
   @Override

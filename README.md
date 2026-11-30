@@ -99,6 +99,7 @@ A random value of $0.30$ lies between $0.24$ and $0.52$, so particle $2$ is sele
 | `engine` | The simulation itself in plain Java, with no dependencies: particles, collisions, selection, decay, and a single-threaded runner that serves as the baseline. |
 | `spark` | A runner that executes the same simulation on Apache Spark, reusing the engine's collision, selection and decay code. |
 | `server` | Runs simulations on Spark one after another from a queue, and keeps their settings, status and run summaries in PostgreSQL and their snapshots in S3-compatible storage. Everything is done through its HTTP API. |
+| `web` | The web interface, in React: a live list of the simulations. Talks to the server through its HTTP API and its event streams. |
 
 Both runners follow the same fixed order for a run: bunch crossings, measuring the beam, selecting the seeds, and decay of the seeds into the next beam.
 
@@ -210,7 +211,7 @@ The server is used through a JSON API over HTTP. It has no sign-in, so by defaul
 | Request | What it does |
 | --- | --- |
 | `POST /api/simulations` | Creates a simulation from its settings and puts it in the queue. |
-| `GET /api/simulations` | Lists the simulations, the newest first. |
+| `GET /api/simulations` | Lists the simulations, the newest first, one page at a time: `?page=2&size=20&status=RUNNING`. |
 | `GET /api/simulations/{id}` | Gives one simulation: its status, progress and settings. |
 | `POST /api/simulations/{id}/stop` | Stops a simulation that is waiting or running. |
 | `POST /api/simulations/{id}/resume` | Continues a simulation, optionally to a higher number of runs: `{"targetRuns": 200}`. |
@@ -343,6 +344,25 @@ The API can be explored and tried at `http://localhost:8080/docs`.
 Use one or the other, not both at once: they want the same port. Spark runs inside the server in both.
 
 `make image` only builds the image, as `spark-collider-api:local`. The server in it runs as an ordinary user, not as root. Most of its size is the AWS library that Spark uses to reach the storage.
+
+### Web interface
+
+The web interface is in `web/`: React and TypeScript, built with Vite. It needs [Node.js](https://nodejs.org/) 26 and [pnpm](https://pnpm.io/).
+
+1. Start the server, with `make run` or `make up-all`.
+2. Run `make web-install` once, and then `make web`.
+3. Open `http://localhost:5173`.
+
+The development server passes every request for `/api` on to the server on `http://localhost:8080`, so the browser only ever talks to one address.
+
+| Command | What it does |
+| --- | --- |
+| `make web` | Starts the web interface for development. |
+| `make web-check` | Checks format, lint and types, and runs the tests. |
+| `make web-build` | Builds the web interface into `web/dist`. |
+| `make api-client` | Brings the client of the API up to date after the API changed. |
+
+The code that talks to the API, in `web/src/api/generated`, is generated from `web/openapi.json`, the OpenAPI description the server serves. Both are committed, so the web interface is built without a running server. After a change to the API, run `make api-client` and commit the result; a test of the server fails until then.
 
 ### Tests
 

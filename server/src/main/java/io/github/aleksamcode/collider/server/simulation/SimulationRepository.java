@@ -1,5 +1,6 @@
 package io.github.aleksamcode.collider.server.simulation;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,6 +24,21 @@ public interface SimulationRepository {
 
   /** All simulations, the newest first. */
   List<Simulation> findAll();
+
+  /**
+   * Some of the simulations, the newest first: what remains after leaving out the first {@code
+   * offset} of them, and of that at most {@code limit}.
+   *
+   * @param statuses the statuses to look in; empty for every status
+   */
+  List<Simulation> findPage(Collection<SimulationStatus> statuses, int limit, long offset);
+
+  /**
+   * How many simulations there are.
+   *
+   * @param statuses the statuses to look in; empty for every status
+   */
+  long count(Collection<SimulationStatus> statuses);
 
   /** The simulations in a status, the oldest first: the order in which they wait their turn. */
   List<Simulation> findByStatus(SimulationStatus status);

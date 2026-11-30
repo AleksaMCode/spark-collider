@@ -177,6 +177,45 @@ class SimulationServiceTest {
   }
 
   @Test
+  void simulationsAreGivenPageByPage() {
+    Simulation first = service.create(SPEC);
+    Simulation second = service.create(SPEC);
+    Simulation third = service.create(SPEC);
+    service.stop(second.id());
+
+    SimulationPage firstPage = service.page(1, 2, List.of());
+    SimulationPage lastPage = service.page(2, 2, List.of());
+    SimulationPage waiting = service.page(1, 2, List.of(SimulationStatus.QUEUED));
+
+    assertThat(firstPage.items())
+        .extracting(Simulation::id)
+        .containsExactly(third.id(), second.id());
+    assertThat(lastPage.items()).extracting(Simulation::id).containsExactly(first.id());
+    assertThat(firstPage.total()).isEqualTo(3);
+    assertThat(firstPage.pages()).isEqualTo(2);
+    assertThat(lastPage.page()).isEqualTo(2);
+    assertThat(waiting.items()).extracting(Simulation::id).containsExactly(third.id(), first.id());
+    assertThat(waiting.total()).isEqualTo(2);
+    assertThat(waiting.pages()).isEqualTo(1);
+    assertThat(service.page(1, 2, List.of(SimulationStatus.FAILED)).pages()).isZero();
+  }
+
+  @Test
+  void pageOutsideWhatMayBeAskedForIsRefused() {
+    int tooMany = SimulationService.MAX_PAGE_SIZE + 1;
+
+    assertThatIllegalArgumentException().isThrownBy(() -> service.page(0, 20, List.of()));
+    assertThatIllegalArgumentException().isThrownBy(() -> service.page(1, 0, List.of()));
+    assertThatIllegalArgumentException().isThrownBy(() -> service.page(1, tooMany, List.of()));
+    assertThatIllegalArgumentException().isThrownBy(() -> new SimulationPage(List.of(), 0, 20, 0));
+    assertThatIllegalArgumentException().isThrownBy(() -> new SimulationPage(List.of(), 1, 0, 0));
+    assertThatIllegalArgumentException().isThrownBy(() -> new SimulationPage(List.of(), 1, 20, -1));
+    // The furthest page that can be asked for does not overflow.
+    assertThat(service.page(Integer.MAX_VALUE, SimulationService.MAX_PAGE_SIZE, List.of()).items())
+        .isEmpty();
+  }
+
+  @Test
   void simulationsRunInTheOrderTheyWereCreated() {
     Simulation first = service.create(SPEC);
     Simulation second = service.create(SPEC);
