@@ -8,18 +8,36 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Checkbox } from '@/components/ui/checkbox'
 import { RunProgress } from './RunProgress'
 import { StatusBadge } from './StatusBadge'
 
 const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const NUMBER = new Intl.NumberFormat()
 
-/** The simulations of one page, one row each. */
-export function SimulationsTable({ simulations }: { simulations: SimulationView[] }) {
+type SimulationsTableProps = {
+  simulations: SimulationView[]
+  /** The ids of the simulations that are ticked, to be compared. */
+  chosen: string[]
+  /** Whether one more may be ticked. */
+  mayChooseMore: boolean
+  onChoose: (id: string, chosen: boolean) => void
+}
+
+/** The simulations of one page, one row each, each with a box to tick it for a comparison. */
+export function SimulationsTable({
+  simulations,
+  chosen,
+  mayChooseMore,
+  onChoose,
+}: SimulationsTableProps) {
   return (
     <Table>
       <TableHeader>
         <TableRow>
+          <TableHead className="w-8">
+            <span className="sr-only">Compare</span>
+          </TableHead>
           <TableHead>Simulation</TableHead>
           <TableHead>Status</TableHead>
           <TableHead>Progress</TableHead>
@@ -30,6 +48,14 @@ export function SimulationsTable({ simulations }: { simulations: SimulationView[
       <TableBody>
         {simulations.map((simulation) => (
           <TableRow key={simulation.id}>
+            <TableCell>
+              <Checkbox
+                aria-label={`Compare simulation ${simulation.id.slice(0, 8)}`}
+                checked={chosen.includes(simulation.id)}
+                disabled={!mayChooseMore && !chosen.includes(simulation.id)}
+                onCheckedChange={(ticked) => onChoose(simulation.id, ticked === true)}
+              />
+            </TableCell>
             <TableCell className="font-mono text-xs">
               <Link
                 to={`/simulations/${simulation.id}`}

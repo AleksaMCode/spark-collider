@@ -5,6 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { comparisonOf, MOST } from './compare/comparison'
 import { Pager } from './Pager'
 import { SimulationsTable } from './SimulationsTable'
 import { isStatusFilter, STATUS_FILTERS, type StatusFilter } from './status'
@@ -16,6 +17,14 @@ export function SimulationsPage() {
   const [page, setPage] = useState(1)
   const [filter, setFilter] = useState<StatusFilter>('all')
   const { connected } = useSimulationEvents()
+  // The simulations ticked for a comparison. They stay ticked from page to page of the list.
+  const [chosen, setChosen] = useState<string[]>([])
+  const choose = (id: string, ticked: boolean) =>
+    setChosen((current) =>
+      ticked
+        ? [...current.filter((other) => other !== id), id]
+        : current.filter((other) => other !== id),
+    )
   const { data, error, isPending } = useSimulationPage(page, filter)
 
   // The page that is shown can stop existing: its simulations were removed, or left the filter.
@@ -39,6 +48,15 @@ export function SimulationsPage() {
         <h1 className="text-xl font-semibold">Simulations</h1>
         <div className="flex items-center gap-4">
           <LiveSign connected={connected} />
+          {chosen.length >= 2 ? (
+            <Button variant="outline" asChild>
+              <Link to={comparisonOf(chosen)}>Compare {chosen.length}</Link>
+            </Button>
+          ) : (
+            <Button variant="outline" disabled title="Tick two to four simulations to compare them">
+              Compare
+            </Button>
+          )}
           <Button asChild>
             <Link to="/simulations/new">New simulation</Link>
           </Button>
@@ -82,7 +100,12 @@ export function SimulationsPage() {
             : `No simulations are ${STATUS_FILTERS[filter].label.toLowerCase()}.`}
         </p>
       ) : (
-        <SimulationsTable simulations={data.items} />
+        <SimulationsTable
+          simulations={data.items}
+          chosen={chosen}
+          mayChooseMore={chosen.length < MOST}
+          onChoose={choose}
+        />
       )}
 
       {data && <Pager page={data.page} pages={data.pages} total={data.total} onPage={setPage} />}

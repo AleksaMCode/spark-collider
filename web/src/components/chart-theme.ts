@@ -19,8 +19,8 @@ export type ChartOption = ComposeOption<
 
 /** The colours the charts are drawn in, which differ between the light and the dark theme. */
 export type ChartTheme = {
-  /** The colours of the series, in the order they are given out. */
-  series: [string, string]
+  /** The colours of the series, in the order they are given out. There are four. */
+  series: string[]
   /** Text on the axes and in the legend. */
   ink: string
   /** The lines of the grid, which stay in the background. */
@@ -37,7 +37,7 @@ export type ChartTheme = {
 
 /** Used where the page has no styles to read, as in tests. */
 const FALLBACK: ChartTheme = {
-  series: ['#3987e5', '#d95926'],
+  series: ['#3987e5', '#d95926', '#199e70', '#c98500'],
   ink: '#a3a199',
   grid: '#2c2c2a',
   axis: '#383835',
@@ -51,7 +51,7 @@ export function readChartTheme(): ChartTheme {
   const styles = getComputedStyle(document.documentElement)
   const read = (name: string, fallback: string) => styles.getPropertyValue(name).trim() || fallback
   return {
-    series: [read('--chart-1', FALLBACK.series[0]), read('--chart-2', FALLBACK.series[1])],
+    series: FALLBACK.series.map((fallback, slot) => read(`--chart-${slot + 1}`, fallback)),
     ink: read('--chart-ink', FALLBACK.ink),
     grid: read('--chart-grid', FALLBACK.grid),
     axis: read('--chart-axis', FALLBACK.axis),

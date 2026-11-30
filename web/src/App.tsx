@@ -12,6 +12,11 @@ const SimulationPage = lazy(() =>
     default: module.SimulationPage,
   })),
 )
+const ComparePage = lazy(() =>
+  import('@/features/simulations/compare/ComparePage').then((module) => ({
+    default: module.ComparePage,
+  })),
+)
 const NewSimulationPage = lazy(() =>
   import('@/features/simulations/form/NewSimulationPage').then((module) => ({
     default: module.NewSimulationPage,
@@ -53,6 +58,7 @@ export default function App() {
               <Routes>
                 <Route path="/" element={<SimulationsPage />} />
                 <Route path="/simulations/new" element={<NewSimulationPage />} />
+                <Route path="/compare" element={<ComparePage />} />
                 <Route path="/simulations/:id" element={<SimulationPage />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>

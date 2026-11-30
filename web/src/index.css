@@ -64,11 +64,13 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
-  /* The colours of the charts. The two series colours were checked to be told apart with every
+  /* The colours of the charts. The four series colours were checked to be told apart with every
      kind of colour vision, and to stand out from the background, in this theme. They are written
      as plain hex because the chart library reads them as they are. */
   --chart-1: #2a78d6;
   --chart-2: #eb6834;
+  --chart-3: #1baf7a;
+  --chart-4: #eda100;
   --chart-ink: #6b6a65;
   --chart-grid: #e1e0d9;
   --chart-axis: #c3c2b7;
@@ -111,6 +113,8 @@
   --ring: oklch(0.556 0 0);
   --chart-1: #3987e5;
   --chart-2: #d95926;
+  --chart-3: #199e70;
+  --chart-4: #c98500;
   --chart-ink: #a3a199;
   --chart-grid: #2c2c2a;
   --chart-axis: #383835;

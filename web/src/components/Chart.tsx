@@ -66,7 +66,8 @@ export function Chart({ option, label, onPick, className = 'h-64' }: ChartProps)
 
   useEffect(() => {
     // Only what changed is drawn again, so that a chart that grows by a run does not flicker.
-    chart.current?.setOption(option, { lazyUpdate: true })
+    // The series are the ones given, in the order given: one that is no longer among them goes.
+    chart.current?.setOption(option, { lazyUpdate: true, replaceMerge: ['series'] })
   }, [option])
 
   return (
