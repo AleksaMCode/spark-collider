@@ -100,7 +100,17 @@ export const zRunOverview = z.object({
         error: 'Invalid value: Expected int64 to be <= 9223372036854775807',
       }),
   ),
+  completedAt: z.iso.datetime().nullish(),
   decayMode: zDecayMode,
+  durationMillis: z.coerce
+    .bigint()
+    .min(BigInt('-9223372036854775808'), {
+      error: 'Invalid value: Expected int64 to be >= -9223372036854775808',
+    })
+    .max(BigInt('9223372036854775807'), {
+      error: 'Invalid value: Expected int64 to be <= 9223372036854775807',
+    })
+    .nullish(),
   maxEnergy: z.number(),
   meanCharge: z.number(),
   meanEnergy: z.number(),

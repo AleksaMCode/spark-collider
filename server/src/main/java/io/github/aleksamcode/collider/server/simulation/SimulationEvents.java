@@ -33,8 +33,8 @@ public final class SimulationEvents {
   }
 
   /** Reports that a simulation completed a run. */
-  void runCompleted(UUID simulationId, RunSummary summary) {
-    tell(listener -> listener.onRunCompleted(simulationId, summary));
+  void runCompleted(UUID simulationId, RunSummary summary, RunTiming timing) {
+    tell(listener -> listener.onRunCompleted(simulationId, summary, timing));
   }
 
   /** Reports that a simulation was removed. */

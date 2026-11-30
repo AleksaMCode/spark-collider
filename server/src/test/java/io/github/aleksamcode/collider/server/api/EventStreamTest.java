@@ -116,6 +116,8 @@ class EventStreamTest {
         runs.add(data(event).get("run").asInt());
         assertThat(data(event).get("particleCount").asLong()).isEqualTo(200);
         assertThat(data(event).has("sample")).isFalse();
+        assertThat(data(event).get("durationMillis").asLong()).isNotNegative();
+        assertThat(data(event).get("completedAt").asText()).isNotBlank();
       } else {
         statuses.add(data(event).get(STATUS).asText());
         progress.add(data(event).get(COMPLETED_RUNS).asInt());

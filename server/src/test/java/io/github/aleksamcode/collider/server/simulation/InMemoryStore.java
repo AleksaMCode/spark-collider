@@ -22,6 +22,7 @@ public final class InMemoryStore
   private final Set<UUID> vanishing = ConcurrentHashMap.newKeySet();
   private final AtomicInteger failingUpdates = new AtomicInteger();
   private final Map<UUID, Map<Integer, RunSummary>> summaries = new ConcurrentHashMap<>();
+  private final Map<UUID, Map<Integer, RunTiming>> timings = new ConcurrentHashMap<>();
   private final Map<UUID, Map<Integer, SnapshotRecord>> snapshots = new ConcurrentHashMap<>();
 
   @Override
@@ -89,13 +90,20 @@ public final class InMemoryStore
   @Override
   public boolean delete(UUID id) {
     summaries.remove(id);
+    timings.remove(id);
     snapshots.remove(id);
     return simulations.remove(id) != null;
   }
 
   @Override
-  public void save(UUID simulationId, RunSummary summary) {
+  public Map<Integer, RunTiming> timings(UUID simulationId) {
+    return new TreeMap<>(timings.getOrDefault(simulationId, Map.of()));
+  }
+
+  @Override
+  public void save(UUID simulationId, RunSummary summary, RunTiming timing) {
     summaries.computeIfAbsent(simulationId, _ -> new TreeMap<>()).put(summary.run(), summary);
+    timings.computeIfAbsent(simulationId, _ -> new TreeMap<>()).put(summary.run(), timing);
   }
 
   @Override

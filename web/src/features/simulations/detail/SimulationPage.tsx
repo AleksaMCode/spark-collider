@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { RunProgress } from '../RunProgress'
 import { StatusBadge } from '../StatusBadge'
 import { Controls } from './Controls'
+import { PaceLine } from './PaceLine'
 import { RunCharts } from './RunCharts'
 import { useSimulationLive } from './useSimulationLive'
 
@@ -110,7 +111,10 @@ export function SimulationPage() {
         <LiveSign connected={connected} />
       </div>
 
-      <RunProgress simulation={shown} wide />
+      <div className="flex flex-col gap-2">
+        <RunProgress simulation={shown} wide />
+        {runs.data && <PaceLine simulation={shown} runs={runs.data} />}
+      </div>
 
       {shown.status === 'FAILED' && (
         <Alert variant="destructive">

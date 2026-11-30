@@ -112,6 +112,23 @@ class SimulationServiceTest {
   }
 
   @Test
+  void runIsNeverSaidToHaveTakenLessThanNoTime() {
+    // A clock that is set back between the start of a run and its end.
+    InstantSource backwards =
+        () -> START.minusSeconds(nextSecond().getEpochSecond() - START.getEpochSecond());
+    SimulationService onSuchMachine =
+        new SimulationService(
+            store, store, store, sessions, SETTINGS, STORAGE, backwards, events, handedOver::add);
+    Simulation created = onSuchMachine.create(SPEC);
+
+    runHandedOver();
+
+    assertThat(onSuchMachine.timings(created.id()))
+        .hasSize(RUNS)
+        .allSatisfy((run, timing) -> assertThat(timing.took()).isZero());
+  }
+
+  @Test
   void everyRunIsReportedAsTheRunnerProducedIt() {
     Simulation created = service.create(SPEC);
 
@@ -122,6 +139,18 @@ class SimulationServiceTest {
     assertThat(service.summary(created.id(), 3)).contains(expected.get(2));
     assertThat(service.summary(created.id(), RUNS + 1)).isEmpty();
     assertThat(expected.getFirst().sample()).hasSize(50);
+    // The clock moves on a second every time it is read: once before a run, and once after it.
+    var timings = service.timings(created.id());
+    assertThat(timings)
+        .hasSize(RUNS)
+        .containsKeys(1, RUNS)
+        .allSatisfy((run, timing) -> assertThat(timing.took()).hasSeconds(1));
+    // Runs complete one after the other.
+    assertThat(timings.values())
+        .extracting(RunTiming::completedAt)
+        .isSorted()
+        .doesNotHaveDuplicates();
+    assertThat(service.timings(UUID.randomUUID())).isEmpty();
   }
 
   @Test
@@ -880,7 +909,7 @@ class SimulationServiceTest {
       }
 
       @Override
-      public void onRunCompleted(UUID simulationId, RunSummary summary) {
+      public void onRunCompleted(UUID simulationId, RunSummary summary, RunTiming timing) {
         told.add("run " + summary.run());
       }
 
@@ -938,7 +967,7 @@ class SimulationServiceTest {
           }
 
           @Override
-          public void onRunCompleted(UUID simulationId, RunSummary summary) {
+          public void onRunCompleted(UUID simulationId, RunSummary summary, RunTiming timing) {
             throw new IllegalStateException("the listener is broken");
           }
 

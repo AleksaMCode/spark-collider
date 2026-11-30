@@ -49,6 +49,9 @@ export function run(number: number, changes: Partial<RunOverview> = {}): RunOver
     meanCharge: 0.5,
     chargeHistogram: [100, 300, 800, 600, 200],
     decayMode: 'IDENTICAL',
+    durationMillis: 500,
+    // A run completes every second.
+    completedAt: new Date(Date.parse('2026-11-30T10:00:00Z') + number * 1000).toISOString(),
     ...changes,
   }
 }

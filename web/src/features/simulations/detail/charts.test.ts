@@ -5,6 +5,7 @@ import {
   chargeBins,
   chargeByRun,
   chargeDistribution,
+  durationByRun,
   energyByRun,
   figure,
   particleSample,
@@ -74,6 +75,25 @@ describe('the charts of the runs', () => {
     ])
     expect(option.yAxis).toMatchObject({ min: 0, max: 1 })
     expect(option.legend).toBeUndefined()
+  })
+
+  it('draw how long each run took in seconds, with a gap where that is not known', () => {
+    const option = durationByRun(
+      [run(1, { durationMillis: 250 }), run(2, { durationMillis: null }), run(3)],
+      THEME,
+      3,
+    )
+    const [line] = seriesOf(option)
+
+    expect(line.data).toEqual([
+      [1, 0.25],
+      [2, Number.NaN],
+      [3, 0.5],
+    ])
+    expect(option.yAxis).toMatchObject({ min: 0 })
+    expect(option.legend).toBeUndefined()
+    // The run that is shown is marked.
+    expect(line).toMatchObject({ markLine: { data: [{ xAxis: 3 }] } })
   })
 
   it('name the ranges of charge the bars of the distribution stand for', () => {

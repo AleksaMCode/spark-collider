@@ -272,6 +272,81 @@ describe('live updates of a simulation', () => {
   })
 })
 
+describe('how fast a simulation goes', () => {
+  /** The line that says how fast the simulation goes, if there is one. */
+  function pace() {
+    return screen
+      .getAllByRole('status')
+      .find((line) => /A run every|per run/.test(line.textContent ?? ''))?.textContent
+  }
+
+  it('is said as how often a run completes, and how long a running simulation still needs', async () => {
+    serve()
+    await open()
+
+    // 90 runs are left, and a run completes every second.
+    await waitFor(() =>
+      expect(pace()).toBe('A run every 1 s, 0.5 s of it computing · about 2 min left'),
+    )
+  })
+
+  it('follows the runs as they complete', async () => {
+    serve()
+    await open()
+    await waitFor(() => expect(pace()).toBeDefined())
+
+    FakeEventSource.latest().send('run', run(3, { durationMillis: 2000 }))
+    FakeEventSource.latest().send('simulation', simulation(1, { completedRuns: 11 }))
+
+    // The three runs were computed for 3 seconds together, and 89 are left.
+    await waitFor(() =>
+      expect(pace()).toBe('A run every 1 s, 1 s of it computing · about 1 min left'),
+    )
+  })
+
+  it('is said as the computing time once the simulation no longer runs', async () => {
+    held.simulation = simulation(1, { status: 'FINISHED', completedRuns: 100 })
+    serve()
+    await open()
+
+    await waitFor(() => expect(pace()).toBe('0.5 s of computing per run · 1 s of computing in all'))
+  })
+
+  it('is drawn for every run, and a click in that chart chooses a run too', async () => {
+    serve()
+    const user = await open()
+
+    const chart = await screen.findByRole('img', {
+      name: /^How long the server computed each of 2 runs/,
+    })
+    expect(chart).toHaveAccessibleName(
+      'How long the server computed each of 2 runs. The latest ones took 0.5 s each.',
+    )
+    expect(JSON.parse(chart.getAttribute('data-option') ?? '{}').series[0].data).toEqual([
+      [1, 0.5],
+      [2, 0.5],
+    ])
+
+    await user.click(screen.getByRole('button', { name: 'Click in: How long th' }))
+    expect(screen.getByText(/^Showing/).textContent).toContain('Showing run 1 of 2')
+  })
+
+  it('is left out for runs that do not say how long they took', async () => {
+    held.runs = [
+      run(1, { durationMillis: null, completedAt: null }),
+      run(2, { durationMillis: undefined, completedAt: undefined }),
+    ]
+    serve()
+    await open()
+    await screen.findByRole('img', { name: /^Mean and highest energy/ })
+
+    expect(pace()).toBeUndefined()
+    expect(
+      screen.queryByRole('img', { name: /^How long the server computed/ }),
+    ).not.toBeInTheDocument()
+  })
+})
+
 describe('the run that is shown', () => {
   beforeEach(() => {
     held.runs = [run(1), run(2), run(3)]

@@ -7,7 +7,15 @@ import { Chart } from '@/components/Chart'
 import { readChartTheme } from '@/components/chart-theme'
 import { Button } from '@/components/ui/button'
 import { BeamView } from './beam/BeamView'
-import { chargeByRun, chargeDistribution, energyByRun, figure, particleSample } from './charts'
+import {
+  chargeByRun,
+  chargeDistribution,
+  durationByRun,
+  energyByRun,
+  figure,
+  particleSample,
+} from './charts'
+import { computingPace, length } from './pace'
 
 function Panel({ title, note, children }: { title: string; note: string; children: ReactNode }) {
   return (
@@ -64,6 +72,8 @@ export function RunCharts({ id, runs, scaling }: RunChartsProps) {
   const marked = following ? undefined : shown?.run
   const energy = useMemo(() => energyByRun(runs, theme, marked), [runs, theme, marked])
   const charge = useMemo(() => chargeByRun(runs, theme, marked), [runs, theme, marked])
+  const duration = useMemo(() => durationByRun(runs, theme, marked), [runs, theme, marked])
+  const computing = computingPace(runs)
   const distribution = useMemo(
     () => (shown ? chargeDistribution(shown, theme) : undefined),
     [shown, theme],
@@ -173,6 +183,21 @@ export function RunCharts({ id, runs, scaling }: RunChartsProps) {
             <div className="h-64" />
           )}
         </Panel>
+        {computing !== undefined && (
+          <div className="lg:col-span-2">
+            <Panel
+              title="Computing time"
+              note="How long the server computed each run, without saving what it reported."
+            >
+              <Chart
+                option={duration}
+                onPick={choose}
+                className="h-48"
+                label={`How long the server computed each of ${runs.length} runs. The latest ones took ${length(computing)} each.`}
+              />
+            </Panel>
+          </div>
+        )}
       </div>
     </div>
   )

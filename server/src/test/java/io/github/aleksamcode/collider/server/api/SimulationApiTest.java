@@ -13,6 +13,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -386,6 +387,11 @@ class SimulationApiTest {
     assertThat(first.get("decayMode").asText()).isIn("IDENTICAL", "FLUCTUATION", "PAIR_PRODUCTION");
     assertThat(first.has("sample")).isFalse();
     assertThat(first.has("exampleCollisions")).isFalse();
+    // How long the run took, which is measured and so not the same every time.
+    assertThat(first.get("durationMillis").isIntegralNumber()).isTrue();
+    assertThat(first.get("durationMillis").asLong()).isNotNegative();
+    assertThat(Instant.parse(first.get("completedAt").asText()))
+        .isBeforeOrEqualTo(Instant.parse(runs.body().get(1).get("completedAt").asText()));
     assertThat(get(one(create()) + "/runs").body()).isEmpty();
   }
 

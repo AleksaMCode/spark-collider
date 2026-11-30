@@ -103,9 +103,17 @@ export type RunOverview = {
    */
   chargeHistogram: Array<number>
   /**
+   * when the run completed. The time between two runs is more than the second one took: what a run reports and the beam are saved in between. Absent for a run that was stored before this was measured
+   */
+  completedAt?: string | null
+  /**
    * the decay mode that created the next beam
    */
   decayMode: DecayMode
+  /**
+   * how long the run took, in milliseconds, measured by the server around the run itself; absent for a run that was stored before this was measured
+   */
+  durationMillis?: number | null
   /**
    * highest particle energy
    */

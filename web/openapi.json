@@ -199,9 +199,19 @@
             },
             "type" : "array"
           },
+          "completedAt" : {
+            "description" : "when the run completed. The time between two runs is more than the second one took: what a run reports and the beam are saved in between. Absent for a run that was stored before this was measured",
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
           "decayMode" : {
             "$ref" : "#/components/schemas/DecayMode",
             "description" : "the decay mode that created the next beam"
+          },
+          "durationMillis" : {
+            "description" : "how long the run took, in milliseconds, measured by the server around the run itself; absent for a run that was stored before this was measured",
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
           },
           "maxEnergy" : {
             "description" : "highest particle energy",

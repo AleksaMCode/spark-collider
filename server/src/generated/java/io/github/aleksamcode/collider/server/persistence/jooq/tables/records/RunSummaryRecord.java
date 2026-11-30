@@ -6,6 +6,7 @@ package io.github.aleksamcode.collider.server.persistence.jooq.tables.records;
 
 import io.github.aleksamcode.collider.server.persistence.jooq.tables.RunSummary;
 
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 import org.jooq.JSONB;
@@ -175,6 +176,34 @@ public class RunSummaryRecord extends UpdatableRecordImpl<RunSummaryRecord> {
         return (JSONB) get(10);
     }
 
+    /**
+     * Setter for <code>public.run_summary.duration_ms</code>.
+     */
+    public void setDurationMs(Long value) {
+        set(11, value);
+    }
+
+    /**
+     * Getter for <code>public.run_summary.duration_ms</code>.
+     */
+    public Long getDurationMs() {
+        return (Long) get(11);
+    }
+
+    /**
+     * Setter for <code>public.run_summary.completed_at</code>.
+     */
+    public void setCompletedAt(OffsetDateTime value) {
+        set(12, value);
+    }
+
+    /**
+     * Getter for <code>public.run_summary.completed_at</code>.
+     */
+    public OffsetDateTime getCompletedAt() {
+        return (OffsetDateTime) get(12);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -198,7 +227,7 @@ public class RunSummaryRecord extends UpdatableRecordImpl<RunSummaryRecord> {
     /**
      * Create a detached, initialised RunSummaryRecord
      */
-    public RunSummaryRecord(UUID simulationId, Integer run, Long particleCount, Double meanEnergy, Double maxEnergy, Double totalEnergy, Double meanCharge, Long[] chargeHistogram, String decayMode, JSONB sample, JSONB exampleCollisions) {
+    public RunSummaryRecord(UUID simulationId, Integer run, Long particleCount, Double meanEnergy, Double maxEnergy, Double totalEnergy, Double meanCharge, Long[] chargeHistogram, String decayMode, JSONB sample, JSONB exampleCollisions, Long durationMs, OffsetDateTime completedAt) {
         super(RunSummary.RUN_SUMMARY);
 
         setSimulationId(simulationId);
@@ -212,6 +241,8 @@ public class RunSummaryRecord extends UpdatableRecordImpl<RunSummaryRecord> {
         setDecayMode(decayMode);
         setSample(sample);
         setExampleCollisions(exampleCollisions);
+        setDurationMs(durationMs);
+        setCompletedAt(completedAt);
         resetTouchedOnNotNull();
     }
 }

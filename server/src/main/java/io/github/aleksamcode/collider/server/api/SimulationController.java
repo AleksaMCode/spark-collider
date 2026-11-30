@@ -11,12 +11,14 @@ import io.avaje.http.api.Produces;
 import io.avaje.http.api.QueryParam;
 import io.avaje.http.api.Valid;
 import io.github.aleksamcode.collider.engine.RunSummary;
+import io.github.aleksamcode.collider.server.simulation.RunTiming;
 import io.github.aleksamcode.collider.server.simulation.Simulation;
 import io.github.aleksamcode.collider.server.simulation.SimulationService;
 import io.github.aleksamcode.collider.server.simulation.SimulationSpec;
 import io.github.aleksamcode.collider.server.simulation.SimulationStatus;
 import io.github.aleksamcode.collider.server.simulation.SnapshotRecord;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -176,7 +178,10 @@ public final class SimulationController {
   @OpenAPIResponse(responseCode = 404, description = NO_SUCH_SIMULATION, type = ApiError.class)
   public List<RunOverview> runs(UUID id) {
     requireSimulation(id);
-    return service.summaries(id).stream().map(RunOverview::of).toList();
+    Map<Integer, RunTiming> timings = service.timings(id);
+    return service.summaries(id).stream()
+        .map(summary -> RunOverview.of(summary, timings.get(summary.run())))
+        .toList();
   }
 
   /**

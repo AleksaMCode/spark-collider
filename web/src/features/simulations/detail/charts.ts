@@ -115,6 +115,42 @@ export function chargeByRun(
   }
 }
 
+/**
+ * How long each run took, in seconds. A run that does not say how long it took, as one stored by
+ * an older server does not, leaves a gap in the line.
+ */
+export function durationByRun(
+  runs: RunOverview[],
+  theme: ChartTheme,
+  shownRun?: number,
+): ChartOption {
+  const shared = frame(theme)
+  const seconds = (run: RunOverview) =>
+    typeof run.durationMillis === 'number' ? run.durationMillis / 1000 : Number.NaN
+  return {
+    grid: shared.grid,
+    tooltip: {
+      ...shared.tooltip,
+      trigger: 'axis',
+      valueFormatter: (value) =>
+        Number.isFinite(Number(value)) ? `${figure(Number(value))} s` : 'not measured',
+    },
+    xAxis: runAxis(theme),
+    yAxis: {
+      ...shared.axis,
+      type: 'value',
+      min: 0,
+      axisLabel: { ...shared.axis.axisLabel, formatter: (value: number) => `${figure(value)} s` },
+    },
+    series: [
+      {
+        ...line('Time per run', theme.series[0], runs, seconds),
+        ...marker(shownRun, theme),
+      },
+    ],
+  }
+}
+
 /** The range of charges each bar of the distribution stands for: "0.2 to 0.3" for example. */
 export function chargeBins(count: number): string[] {
   const edge = (index: number) => PLAIN.format(Math.round((index / count) * 100) / 100)

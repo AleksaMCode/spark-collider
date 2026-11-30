@@ -6,6 +6,7 @@ import io.github.aleksamcode.collider.server.config.StorageSettings;
 import java.time.InstantSource;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -136,6 +137,14 @@ public final class SimulationService {
   /** What the runs of a simulation reported, in run order. */
   public List<RunSummary> summaries(UUID id) {
     return summaries.findAll(id);
+  }
+
+  /**
+   * The timing of the runs of a simulation, by the number of the run. A run that was stored before
+   * this was measured is not in it.
+   */
+  public Map<Integer, RunTiming> timings(UUID id) {
+    return summaries.timings(id);
   }
 
   /** What one run of a simulation reported. */

@@ -63,7 +63,7 @@ class SimulationStopRaceTest {
           }
 
           @Override
-          public void onRunCompleted(UUID simulationId, RunSummary summary) {
+          public void onRunCompleted(UUID simulationId, RunSummary summary, RunTiming timing) {
             // Not of interest here.
           }
 
