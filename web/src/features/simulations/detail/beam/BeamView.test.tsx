@@ -231,6 +231,21 @@ describe('the view of the beam', () => {
     expect(screen.getByRole('radio', { name: 'Ring' })).toBeChecked()
   })
 
+  it('says why the run could not be fetched, and asks for it again when told to', async () => {
+    const retry = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <BeamView {...shown} summary={undefined} failure={{ message: 'It went wrong', retry }} />,
+    )
+
+    expect(screen.getByText('The run could not be loaded.')).toBeInTheDocument()
+    expect(screen.getByText('It went wrong')).toBeInTheDocument()
+    expect(screen.queryByText('Loading the run.')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(retry).toHaveBeenCalledOnce()
+  })
+
   it('waits for the run while it is being fetched', () => {
     render(<BeamView {...shown} summary={undefined} />)
 

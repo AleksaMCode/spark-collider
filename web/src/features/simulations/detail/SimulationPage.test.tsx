@@ -30,7 +30,12 @@ const ID = idOf(1)
 const ONE = `/api/simulations/${ID}`
 
 /** What the fake server holds, which a test changes to say what the server would answer. */
-let held: { simulation: SimulationView | undefined; runs: RunOverview[] }
+let held: {
+  simulation: SimulationView | undefined
+  runs: RunOverview[]
+  /** Whether the server fails to give what a run reported. */
+  summariesFail?: boolean
+}
 let sent: Sent[]
 
 /** Answers what the screen asks for from what is held; anything else as the test says. */
@@ -43,7 +48,9 @@ function serve(other: (request: Sent) => object | Response | undefined = () => u
       return held.runs
     }
     if (request.method === 'GET' && request.path.startsWith(`${ONE}/runs/`)) {
-      return summary(Number(request.path.split('/').at(-1)))
+      return held.summariesFail
+        ? refusal(500, 'The run could not be read')
+        : summary(Number(request.path.split('/').at(-1)))
     }
     if (request.method === 'GET' && request.path === '/api/simulations') {
       const items = held.simulation ? [held.simulation] : []
@@ -450,6 +457,24 @@ describe('the run that is shown', () => {
     FakeEventSource.latest().send('run', run(1))
 
     await waitFor(() => expect(shownRun()).toContain('the latest run, run 1'))
+  })
+
+  it('says so when what it reported cannot be fetched, and can be asked for again', async () => {
+    held.summariesFail = true
+    serve()
+    const user = await open()
+
+    // Not loading for good: once the request is given up, the failure is said.
+    expect(
+      await screen.findByText('The run could not be loaded.', {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('The run could not be read')).toBeInTheDocument()
+    expect(screen.queryByText('Loading the run.')).not.toBeInTheDocument()
+
+    held.summariesFail = false
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByText('After run 3.')).toBeInTheDocument()
   })
 
   it('has its collisions shown one at a time when asked', async () => {

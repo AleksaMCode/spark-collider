@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { RunSummary, ScalingSpec } from '@/api/generated/types.gen'
 import type { ChartTheme } from '@/components/chart-theme'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { EventDisplay } from './EventDisplay'
 import { RingView } from './RingView'
@@ -51,6 +53,8 @@ function ChargeScale({ ramp }: { ramp: string[] }) {
 type BeamViewProps = {
   /** Everything the run that is shown reported; absent while it is being fetched. */
   summary: RunSummary | undefined
+  /** Why the run could not be fetched, and how to ask for it again; absent unless it failed. */
+  failure?: { message: string; retry: () => void }
   scaling: ScalingSpec
   theme: ChartTheme
 }
@@ -59,7 +63,7 @@ type BeamViewProps = {
  * The beam after a run, looked at in one of two ways: as a whole, in a ring, or one recorded
  * collision at a time.
  */
-export function BeamView({ summary, scaling, theme }: BeamViewProps) {
+export function BeamView({ summary, failure, scaling, theme }: BeamViewProps) {
   const [view, setView] = useState<View>(rememberedView)
 
   const choose = (value: string) => {
@@ -76,7 +80,11 @@ export function BeamView({ summary, scaling, theme }: BeamViewProps) {
         <div>
           <h3 className="text-sm font-medium">Beam</h3>
           <p className="text-xs text-muted-foreground">
-            {summary ? `After run ${summary.run}.` : 'Loading the run.'}
+            {summary
+              ? `After run ${summary.run}.`
+              : failure
+                ? 'The run could not be loaded.'
+                : 'Loading the run.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-4">
@@ -98,7 +106,17 @@ export function BeamView({ summary, scaling, theme }: BeamViewProps) {
         </div>
       </div>
 
-      {!summary ? (
+      {!summary && failure ? (
+        <Alert variant="destructive" className="h-72 content-center">
+          <AlertTitle>The beam of this run could not be loaded</AlertTitle>
+          <AlertDescription className="flex flex-col items-start gap-3">
+            {failure.message}
+            <Button variant="outline" size="sm" onClick={failure.retry}>
+              Try again
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : !summary ? (
         <div className="h-72" />
       ) : view === 'ring' ? (
         <RingView sample={summary.sample} run={summary.run} theme={theme} />

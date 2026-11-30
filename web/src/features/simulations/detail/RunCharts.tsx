@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
+import { describeFailure } from '@/api/errors'
 import { getApiSimulationsByIdRunsByRunOptions } from '@/api/generated/@tanstack/react-query.gen'
 import type { RunOverview, ScalingSpec } from '@/api/generated/types.gen'
 import { Chart } from '@/components/Chart'
@@ -64,11 +65,19 @@ export function RunCharts({ id, runs, scaling }: RunChartsProps) {
 
   // The particles and the collisions are only in the full summary of a run. While another one is
   // on its way the previous one stays on screen.
-  const { data: summary } = useQuery({
+  // A run that could not be fetched says so, and can be asked for again.
+  const {
+    data: summary,
+    error,
+    refetch,
+  } = useQuery({
     ...getApiSimulationsByIdRunsByRunOptions({ path: { id, run: shown?.run ?? 0 } }),
     enabled: shown !== undefined,
     placeholderData: keepPreviousData,
   })
+  const failure = error
+    ? { message: describeFailure(error), retry: () => void refetch() }
+    : undefined
 
   const marked = following ? undefined : shown?.run
   const energy = useMemo(() => energyByRun(runs, theme, marked), [runs, theme, marked])
@@ -150,7 +159,7 @@ export function RunCharts({ id, runs, scaling }: RunChartsProps) {
         <Figure name="Mean charge" value={figure(shown.meanCharge)} />
       </dl>
 
-      <BeamView summary={summary} scaling={scaling} theme={theme} />
+      <BeamView summary={summary} failure={failure} scaling={scaling} theme={theme} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Energy" note="Of the particles in the beam, after each run.">
@@ -181,7 +190,9 @@ export function RunCharts({ id, runs, scaling }: RunChartsProps) {
           note={
             summary
               ? `A sample of ${summary.sample.length} particles after run ${summary.run}, by charge and energy.`
-              : 'A sample of the particles, by charge and energy.'
+              : failure
+                ? 'The sample of the particles could not be loaded.'
+                : 'A sample of the particles, by charge and energy.'
           }
         >
           {sample && summary ? (
