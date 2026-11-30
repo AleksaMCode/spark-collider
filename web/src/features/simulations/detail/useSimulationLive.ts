@@ -52,22 +52,42 @@ export function useSimulationLive(id: string): { connected: boolean; removed: bo
       }
     }
 
+    // Everything a run reported, for the runs from the given one on. A run that is done again
+    // reports something else, so what was fetched for it before is fetched again: at once for a
+    // run that is shown, and for any other when it is shown next.
+    const fetchSummariesAgain = (from: number) =>
+      void queryClient.invalidateQueries({
+        predicate: ({ queryKey: [key] }) =>
+          typeof key === 'object' &&
+          key !== null &&
+          '_id' in key &&
+          key._id === 'getApiSimulationsByIdRunsByRun' &&
+          'path' in key &&
+          (key.path as { id: string; run: number }).id === id &&
+          (key.path as { id: string; run: number }).run >= from,
+      })
+
     const onRun = (event: MessageEvent<string>) => {
       const run = readRun(event.data)
       if (!run) {
         return
       }
       let missed = false
+      let replaced = false
       queryClient.setQueryData<RunOverview[]>(runsKey, (known) => {
         if (!known) {
           return known
         }
         const before = known.filter((earlier) => earlier.run < run.run)
         missed = before.length !== run.run - 1
+        replaced = known.some((later) => later.run >= run.run)
         return missed ? known : [...before, run]
       })
       if (missed) {
         void queryClient.invalidateQueries({ queryKey: runsKey })
+      }
+      if (replaced) {
+        fetchSummariesAgain(run.run)
       }
     }
 

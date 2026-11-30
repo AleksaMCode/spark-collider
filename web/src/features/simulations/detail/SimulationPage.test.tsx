@@ -239,6 +239,19 @@ describe('live updates of a simulation', () => {
     )
   })
 
+  it('fetches what a run reported again when the run is done again', async () => {
+    serve()
+    await open()
+    await screen.findByText('After run 2.')
+    expect(requests('GET', `${ONE}/runs/2`)).toHaveLength(1)
+
+    // Continued from the snapshot after run 1, the simulation does run 2 again.
+    FakeEventSource.latest().send('run', run(2, { meanEnergy: 21 }))
+
+    await waitFor(() => expect(requests('GET', `${ONE}/runs/2`)).toHaveLength(2))
+    expect(requests('GET', `${ONE}/runs/1`)).toHaveLength(0)
+  })
+
   it('fetches the runs again when one was missed', async () => {
     serve()
     await open()
