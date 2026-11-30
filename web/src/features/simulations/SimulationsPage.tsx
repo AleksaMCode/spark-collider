@@ -25,11 +25,14 @@ export function SimulationsPage() {
         ? [...current.filter((other) => other !== id), id]
         : current.filter((other) => other !== id),
     )
-  const { data, error, isPending } = useSimulationPage(page, filter)
+  const { data, error, isPending, isFetching, isPlaceholderData } = useSimulationPage(page, filter)
 
   // The page that is shown can stop existing: its simulations were removed, or left the filter.
   // Then the last page there is takes its place, decided while rendering and not afterwards.
-  const lastPage = data ? Math.max(data.pages, 1) : undefined
+  // Only the server's latest answer for this very page counts: a page kept from earlier, or one
+  // still being fetched again, can tell of fewer pages than there are by now.
+  const confirmed = data !== undefined && !isPlaceholderData && !isFetching && !error
+  const lastPage = confirmed ? Math.max(data.pages, 1) : undefined
   if (lastPage !== undefined && page > lastPage) {
     setPage(lastPage)
   }

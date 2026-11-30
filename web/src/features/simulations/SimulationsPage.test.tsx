@@ -253,4 +253,32 @@ describe('live updates of the list', () => {
     expect(await screen.findByText('Page 1 of 1')).toBeInTheDocument()
     expect(await screen.findByText('00000001')).toBeInTheDocument()
   })
+
+  it('does not go back because of a page count that was kept from earlier', async () => {
+    let pages = 2
+    serveList((address) => {
+      const page = Number(address.searchParams.get('page'))
+      return page > pages
+        ? pageOf([], { page, total: 20, pages })
+        : pageOf([simulation(page)], { page, total: pages === 2 ? 21 : 20, pages })
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText('00000001')
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    await screen.findByText('00000002')
+    // A removal leaves page 2 kept with one page in all, and the list goes back to page 1.
+    pages = 1
+    FakeEventSource.latest().send('removed', { id: simulation(2).id })
+    expect(await screen.findByText('Page 1 of 1')).toBeInTheDocument()
+    // A creation makes a second page again. Page 2 is not shown, so it is not fetched again yet.
+    pages = 2
+    FakeEventSource.latest().send('simulation', simulation(21, { status: 'QUEUED' }))
+    expect(await screen.findByText('Page 1 of 2')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+
+    expect(await screen.findByText('Page 2 of 2')).toBeInTheDocument()
+    expect(screen.getByText('00000002')).toBeInTheDocument()
+  })
 })
