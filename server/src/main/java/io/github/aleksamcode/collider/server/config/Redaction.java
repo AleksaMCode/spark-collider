@@ -1,5 +1,7 @@
 package io.github.aleksamcode.collider.server.config;
 
+import java.util.regex.Pattern;
+
 /** Makes settings safe to print or log. */
 final class Redaction {
 
@@ -7,6 +9,9 @@ final class Redaction {
   private static final String AUTHORITY_START = "//";
   private static final char USER_END = '@';
   private static final char PARAMETERS_START = '?';
+
+  /** One or more names that each end in a colon, such as {@code https:} or {@code jdbc:x:}. */
+  private static final Pattern SCHEME = Pattern.compile("([A-Za-z][A-Za-z0-9+.-]*:)+");
 
   private Redaction() {}
 
@@ -22,6 +27,10 @@ final class Redaction {
    * password contains an at sign, a slash or a question mark, so nothing of it is shown beyond its
    * scheme. Showing too little is the safe mistake.
    *
+   * <p>What stands in front of the two slashes is only shown if it is a scheme and nothing else,
+   * such as {@code jdbc:postgresql:}. Anything more there, as in {@code scheme:user:secret@host//},
+   * may be a user and a password, and then the address is not shown at all.
+   *
    * <p>Where the at signs are is looked at in the whole address, before anything is left out of it.
    * Otherwise a question mark in a password would pass for the start of the parameters, and what
    * stands in front of it, the user and the first part of the password, would be shown.
@@ -34,7 +43,7 @@ final class Redaction {
     if (lastAt < 0) {
       return withoutParameters(address, parameters);
     }
-    if (authority < 0) {
+    if (authority < 0 || !SCHEME.matcher(address.substring(0, authority)).matches()) {
       // Not of the form scheme://host, so there is no telling where a user would be.
       return MASK;
     }

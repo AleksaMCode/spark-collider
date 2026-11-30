@@ -205,6 +205,10 @@ class ServerConfigTest {
     "jdbc:postgresql://db/collider?user=ops@example.com&ssl=true, jdbc:postgresql://****?****",
     "jdbc:oracle:thin:user/database-password?rest@db:1521/collider, ****",
     "user:database-password?next=//rest@db/collider, ****",
+    // Something other than a scheme in front of the two slashes: a user may be written there.
+    "jdbc:postgresql:user:database-password@db//collider, ****",
+    "jdbc:postgresql:user:database-password@db//collider?ssl=true, ****",
+    "user:database-password//rest@db/collider, ****",
     // Parameters are left out as before, whatever the rest looks like.
     "jdbc:postgresql://a@b:database-password@db/collider?ssl=true, jdbc:postgresql://****?****",
     "jdbc:postgresql://u:database-password@db/c?ssl=true, jdbc:postgresql://****@db/c?****"
