@@ -209,6 +209,11 @@ class ServerConfigTest {
     "jdbc:postgresql:user:database-password@db//collider, ****",
     "jdbc:postgresql:user:database-password@db//collider?ssl=true, ****",
     "user:database-password//rest@db/collider, ****",
+    // A user and a password that look like part of the scheme.
+    "jdbc:postgresql:user:database-password://rest@db/collider, ****",
+    "jdbc:database-password://rest@db/collider, ****",
+    "user:database-password://db/collider, ****",
+    "JDBC:PostgreSQL://u:database-password@db/c, JDBC:PostgreSQL://****@db/c",
     // Parameters are left out as before, whatever the rest looks like.
     "jdbc:postgresql://a@b:database-password@db/collider?ssl=true, jdbc:postgresql://****?****",
     "jdbc:postgresql://u:database-password@db/c?ssl=true, jdbc:postgresql://****@db/c?****"
