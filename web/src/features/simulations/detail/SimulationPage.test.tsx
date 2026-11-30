@@ -528,6 +528,29 @@ describe('what can be done to a simulation', () => {
     )
   })
 
+  it('offers the run it would go on to again once it was continued from somewhere else', async () => {
+    held.simulation = simulation(1, { status: 'FINISHED', completedRuns: 100 })
+    serve()
+    const user = await open()
+    const target = screen.getByLabelText('Run until run')
+    await user.clear(target)
+    await user.type(target, '150')
+
+    // Someone else continues it to run 300, and it gets there.
+    const stream = FakeEventSource.latest()
+    stream.send(
+      'simulation',
+      simulation(1, { status: 'RUNNING', completedRuns: 101, targetRuns: 300 }),
+    )
+    await screen.findByRole('button', { name: 'Stop' })
+    stream.send(
+      'simulation',
+      simulation(1, { status: 'FINISHED', completedRuns: 300, targetRuns: 300 }),
+    )
+
+    expect(await screen.findByLabelText('Run until run')).toHaveValue('400')
+  })
+
   it('is removing it, after being asked whether that is meant', async () => {
     held.simulation = simulation(1, { status: 'FINISHED', completedRuns: 100 })
     serve((request) =>

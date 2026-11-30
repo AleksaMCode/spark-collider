@@ -44,7 +44,8 @@ export function Controls({ simulation }: { simulation: SimulationView }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [failure, setFailure] = useState<string>()
-  const [target, setTarget] = useState<string>()
+  // What was typed as the run to stop at, with the state it was typed in.
+  const [target, setTarget] = useState<{ typed: string; in: string }>()
   const path = { id: simulation.id }
 
   const answered = {
@@ -62,8 +63,11 @@ export function Controls({ simulation }: { simulation: SimulationView }) {
     onError: answered.onError,
   })
 
-  // What was typed is kept only for the state it was typed in.
-  const typedTarget = target ?? String(nextTarget(simulation))
+  // What was typed is kept only for the state it was typed in. Once the simulation was continued
+  // from somewhere else, ran, or has another target, the run it would go on to is offered again:
+  // what was typed may no longer even be above the runs it has completed.
+  const state = `${simulation.status} ${simulation.targetRuns}`
+  const typedTarget = target?.in === state ? target.typed : String(nextTarget(simulation))
   const targetRuns = Number(typedTarget)
   const targetIsValid = Number.isSafeInteger(targetRuns) && targetRuns > 0
 
@@ -120,7 +124,7 @@ export function Controls({ simulation }: { simulation: SimulationView }) {
                 autoComplete="off"
                 value={typedTarget}
                 aria-invalid={targetIsValid ? undefined : true}
-                onChange={(event) => setTarget(event.target.value)}
+                onChange={(event) => setTarget({ typed: event.target.value, in: state })}
               />
             </label>
             <Button type="submit" disabled={!targetIsValid || resume.isPending}>
