@@ -154,6 +154,16 @@ export function NewSimulationPage() {
     )
   }
 
+  // Choosing another kind of first beam or decay hides some fields. What was wrong with them is
+  // no longer said, since they are not sent; what is wrong with the fields still shown stays.
+  const chooseKind = (chosen: FormValues) => {
+    setValues(chosen)
+    const shown = new Set(shownFields(chosen).map((field) => field.name))
+    setProblems((current) =>
+      Object.fromEntries(Object.entries(current).filter(([at]) => shown.has(at))),
+    )
+  }
+
   const submit = (event: FormEvent) => {
     event.preventDefault()
     setRefusal(undefined)
@@ -208,7 +218,7 @@ export function NewSimulationPage() {
               id="source.type"
               value={values.source}
               onChange={(event) =>
-                setValues({ ...values, source: event.target.value as SourceSpec['type'] })
+                chooseKind({ ...values, source: event.target.value as SourceSpec['type'] })
               }
             >
               {Object.entries(SOURCES).map(([kind, { label }]) => (
@@ -230,7 +240,9 @@ export function NewSimulationPage() {
               id="decay.type"
               value={values.decay}
               aria-describedby="decay.type-hint"
-              onChange={(event) => setValues({ ...values, decay: event.target.value as DecayMode })}
+              onChange={(event) =>
+                chooseKind({ ...values, decay: event.target.value as DecayMode })
+              }
             >
               {Object.entries(DECAYS).map(([mode, { label }]) => (
                 <NativeSelectOption key={mode} value={mode}>

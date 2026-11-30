@@ -239,6 +239,21 @@ describe('values that cannot be sent', () => {
     expect(screen.getByLabelText('Beam size')).toBeValid()
     expect(screen.queryByText(NOT_CREATED)).not.toBeInTheDocument()
   })
+
+  it('are no longer counted once another kind hides them', async () => {
+    serve(accepted)
+    const user = await openForm()
+    await type(user, 'Fluctuation rate', '')
+    await type(user, 'Beam size', '')
+    await send(user)
+    expect(await summary()).toHaveTextContent('2 values have to be changed')
+
+    await user.selectOptions(screen.getByLabelText('Mode'), 'IDENTICAL')
+
+    // The beam size is still shown, so what is wrong with it still is.
+    expect(await summary()).toHaveTextContent('One value has to be changed')
+    expect(screen.getByLabelText('Beam size')).toBeInvalid()
+  })
 })
 
 describe('a simulation the server refuses', () => {
