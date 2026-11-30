@@ -1,5 +1,11 @@
-# How the web interface is served when it runs in a container. ${API_URL} is filled in when the
-# container starts; everything else that begins with a dollar sign is nginx's own.
+# How the web interface is served when it runs in a container. ${API_URL} and
+# ${NGINX_LOCAL_RESOLVERS} are filled in when the container starts; everything else that begins
+# with a dollar sign is nginx's own.
+
+# The name servers of the container, which the image reads from /etc/resolv.conf. The address of
+# the server is looked up again once the answer is older than this, so a server that was replaced
+# and came back at another address is found.
+resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
 
 server {
     listen 8080;
@@ -16,7 +22,11 @@ server {
     # Everything under /api is the server's. The browser only ever talks to this address, so the
     # server needs no settings for requests from other origins.
     location /api/ {
-        proxy_pass ${API_URL};
+        # Through a variable, so that the name is looked up with the resolver above while
+        # requests are served, not only once when nginx starts. The address has no path, so
+        # the request is passed on with its own path, /api/... as it came.
+        set $api ${API_URL};
+        proxy_pass $api;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;

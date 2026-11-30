@@ -34,4 +34,6 @@ COPY --from=build /web/dist /usr/share/nginx/html
 
 # Where requests for /api are passed on to. Docker Compose sets it to the API's service.
 ENV API_URL=http://api:8080
+# Has the image put the container's name servers in NGINX_LOCAL_RESOLVERS, for the template.
+ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 EXPOSE 8080
