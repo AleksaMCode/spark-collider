@@ -23,8 +23,8 @@ import java.util.Map;
  *       annotations that tell the JSON library how to write it.
  *   <li>The API always writes every value, except the few that may be absent, and expects the same
  *       in requests. The generator marks hardly any value as required. Here every value is marked
- *       required unless its type allows {@code null}. The API also refuses values it does not
- *       know, so no other values are allowed.
+ *       required unless its type allows {@code null}. The API also refuses values it does not know,
+ *       so no other values are allowed.
  * </ul>
  *
  * <p>It also adds the event streams, which are not written as controllers, and examples, so that
