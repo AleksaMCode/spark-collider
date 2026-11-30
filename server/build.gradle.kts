@@ -74,6 +74,7 @@ dependencies {
         implementation(libs.spark.patched.guava)
         implementation(libs.spark.patched.lz4)
         implementation(libs.spark.patched.snappy)
+        runtimeOnly(libs.spark.patched.aws.bundle)
     }
 
     // Wires the server's objects together. The generator writes the wiring code while compiling.
@@ -203,6 +204,35 @@ tasks.register<JavaExec>("run") {
     // The settings are read from the .env file in the directory the program runs in.
     workingDir = rootProject.projectDir
     jvmArgs(sparkJvmArgs)
+}
+
+// Writes the JVM options Spark needs into a file the "java" command can read ("java @file").
+val serverJvmOptions =
+    tasks.register("serverJvmOptions") {
+        description = "Writes the JVM options the server needs into a file."
+        group = "distribution"
+        val options = sparkJvmArgs
+        val file = layout.buildDirectory.file("jvm-options/jvm.options")
+        inputs.property("options", options)
+        outputs.file(file)
+        doLast { file.get().asFile.writeText(options.joinToString("\n", postfix = "\n")) }
+    }
+
+// Gathers what the server needs to run without Gradle into build/distribution: every jar in
+// "lib", and the JVM options in "jvm.options". The image of the server is built from it (see
+// server/Dockerfile), and it is started with
+//   java @jvm.options -cp "lib/*" io.github.aleksamcode.collider.server.ColliderServer
+tasks.register<Sync>("serverDistribution") {
+    description = "Gathers the jars and JVM options the server needs to run without Gradle."
+    group = "distribution"
+    into(layout.buildDirectory.dir("distribution"))
+    from(serverJvmOptions)
+    into("lib") {
+        from(tasks.named("jar"))
+        from(configurations.runtimeClasspath)
+        // Two different jars with one name would silently replace each other.
+        duplicatesStrategy = DuplicatesStrategy.FAIL
+    }
 }
 
 // Creates the next migration file, numbered one above the highest there is, ready to be filled

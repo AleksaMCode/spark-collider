@@ -64,6 +64,50 @@ services:
         mcli mb --ignore-existing "local/$$S3_BUCKET"
     restart: "no"
 
+  # The server: the API, with Spark running inside it. It is only started when asked for
+  # ("make up-all"), so that "make up" still starts the database and the storage alone, for a
+  # server run from the source with "make run".
+  api:
+    profiles: [api]
+    image: spark-collider-api:local
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+      args:
+        JAVA_VERSION: ${JAVA_VERSION:?Run through "make up-all", or set JAVA_VERSION to the contents of .java-version}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      silo:
+        condition: service_healthy
+    environment:
+      # Inside Compose the other services are reached by their names, not through the ports
+      # published on this machine, so these two are not taken from .env.
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-collider}
+      S3_ENDPOINT: http://silo:9000
+      DB_USER: ${DB_USER:?Set DB_USER in .env (see .env.example)}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env (see .env.example)}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY in .env (see .env.example)}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?Set S3_SECRET_KEY in .env (see .env.example)}
+      S3_BUCKET: ${S3_BUCKET:-beams}
+      # Passed on if they are set in .env; the server has its own defaults otherwise.
+      SPARK_MASTER:
+      SIMULATION_MAX_CONCURRENT:
+      SIMULATION_SNAPSHOT_EVERY_RUNS:
+      SIMULATION_SAMPLE_SIZE:
+    ports:
+      # Reachable from this machine only. Inside the container the server always listens on 8080.
+      - "127.0.0.1:${SERVER_PORT:-8080}:8080"
+    healthcheck:
+      # The server only starts listening once the database is migrated and Spark is up, so an
+      # open port means it is ready. The image has no curl; bash can open a connection itself.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
+    restart: unless-stopped
+
 volumes:
   postgres-data:
   silo-data:

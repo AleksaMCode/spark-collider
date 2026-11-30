@@ -23,6 +23,7 @@ dependencies {
         implementation(libs.spark.patched.guava)
         implementation(libs.spark.patched.lz4)
         implementation(libs.spark.patched.snappy)
+        testRuntimeOnly(libs.spark.patched.aws.bundle)
     }
 
     testImplementation(libs.spark.core)
