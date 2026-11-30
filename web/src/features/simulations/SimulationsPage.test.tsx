@@ -1,0 +1,256 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SimulationPageView, SimulationView } from '@/api/generated/types.gen'
+import App from '@/App'
+import { FakeEventSource } from '@/test/FakeEventSource'
+
+const SPEC: SimulationView['spec'] = {
+  beamSize: 2000,
+  numberOfSeeds: 40,
+  runs: 100,
+  crossingsPerRun: 20,
+  decay: { type: 'MIXED', fluctuationRate: 0.1 },
+  scaling: { k1: 0.5, k2: 0.5, k3: 1, c1: 15, c2: 15, collisionEnergy: 5.25 },
+  source: { type: 'RANGED', minEnergy: 0, maxEnergy: 1, minCharge: 0, maxCharge: 1 },
+  selection: 'ENERGY',
+  seed: 42,
+  partitions: 8,
+}
+
+function simulation(number: number, changes: Partial<SimulationView> = {}): SimulationView {
+  return {
+    id: `${String(number).padStart(8, '0')}-0000-4000-8000-000000000000`,
+    status: 'RUNNING',
+    completedRuns: 10,
+    targetRuns: 100,
+    spec: SPEC,
+    createdAt: '2026-11-30T10:00:00Z',
+    updatedAt: '2026-11-30T10:05:00Z',
+    ...changes,
+  }
+}
+
+function pageOf(items: SimulationView[], changes: Partial<SimulationPageView> = {}) {
+  return { items, page: 1, size: 20, total: items.length, pages: 1, ...changes }
+}
+
+/** The requests for the list that were sent, as the page, size and statuses they asked for. */
+let asked: { page: string | null; size: string | null; statuses: string[] }[]
+
+/** Answers every request for the list with what the given function says for its address. */
+function serveList(answer: (address: URL) => SimulationPageView | Response) {
+  asked = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const address = new URL(input instanceof Request ? input.url : String(input))
+      asked.push({
+        page: address.searchParams.get('page'),
+        size: address.searchParams.get('size'),
+        statuses: address.searchParams.getAll('status'),
+      })
+      const answered = answer(address)
+      return answered instanceof Response ? answered : Response.json(answered)
+    }),
+  )
+}
+
+beforeEach(() => {
+  FakeEventSource.reset()
+  vi.stubGlobal('EventSource', FakeEventSource)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('the list of simulations', () => {
+  it('shows the first page, with the status and the progress of each simulation', async () => {
+    serveList(() =>
+      pageOf([simulation(1), simulation(2, { status: 'FINISHED', completedRuns: 100 })]),
+    )
+
+    render(<App />)
+
+    const rows = await screen.findAllByRole('row')
+    // The header and one row for each simulation.
+    expect(rows).toHaveLength(3)
+    expect(within(rows[1]).getByText('00000001')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Running')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('10 of 100 runs')).toBeInTheDocument()
+    expect(within(rows[1]).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '10')
+    expect(within(rows[2]).getByText('Finished')).toBeInTheDocument()
+    expect(screen.getByText('2 simulations')).toBeInTheDocument()
+    expect(asked[0]).toEqual({ page: '1', size: '20', statuses: [] })
+  })
+
+  it('says so when there are no simulations', async () => {
+    serveList(() => pageOf([], { pages: 0 }))
+
+    render(<App />)
+
+    expect(await screen.findByText('There are no simulations yet.')).toBeInTheDocument()
+    expect(screen.getByText('Page 1 of 1')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled()
+  })
+
+  it('goes to the next page and back', async () => {
+    serveList((address) => {
+      const page = Number(address.searchParams.get('page'))
+      return pageOf([simulation(page)], { page, total: 21, pages: 2 })
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText('00000001')
+
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+
+    expect(await screen.findByText('00000002')).toBeInTheDocument()
+    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled()
+    expect(asked.at(-1)?.page).toBe('2')
+
+    await user.click(screen.getByRole('button', { name: 'Previous page' }))
+
+    expect(await screen.findByText('00000001')).toBeInTheDocument()
+  })
+
+  it('asks only for the statuses of the chosen filter, from the first page', async () => {
+    serveList((address) => {
+      const page = Number(address.searchParams.get('page'))
+      return pageOf([simulation(page)], { page, total: 21, pages: 2 })
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText('00000001')
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    await screen.findByText('00000002')
+
+    await user.click(screen.getByRole('radio', { name: 'Active' }))
+
+    await waitFor(() =>
+      expect(asked.at(-1)).toEqual({ page: '1', size: '20', statuses: ['QUEUED', 'RUNNING'] }),
+    )
+  })
+
+  it('says which filter found nothing', async () => {
+    serveList((address) =>
+      address.searchParams.has('status') ? pageOf([], { pages: 0 }) : pageOf([simulation(1)]),
+    )
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText('00000001')
+
+    await user.click(screen.getByRole('radio', { name: 'Failed' }))
+
+    expect(await screen.findByText('No simulations are failed.')).toBeInTheDocument()
+  })
+
+  it('says so when the server cannot be reached', async () => {
+    serveList(() => Response.json({ status: 500, message: 'The server failed' }, { status: 500 }))
+
+    render(<App />)
+
+    expect(
+      await screen.findByText('The simulations could not be loaded', {}, { timeout: 4000 }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('The server failed')).toBeInTheDocument()
+  })
+})
+
+describe('live updates of the list', () => {
+  it('follows the event stream of every simulation, and says when it is connected', async () => {
+    serveList(() => pageOf([simulation(1)]))
+    const { unmount } = render(<App />)
+    await screen.findByText('00000001')
+    const stream = FakeEventSource.latest()
+
+    expect(stream.url).toBe('/api/events')
+    expect(screen.getByRole('status')).toHaveTextContent('Not connected')
+
+    stream.open()
+    expect(await screen.findByText('Live')).toBeInTheDocument()
+
+    stream.fail()
+    expect(await screen.findByText('Not connected')).toBeInTheDocument()
+
+    unmount()
+    expect(stream.closed).toBe(true)
+  })
+
+  it('shows progress as it is reported, without asking the server again', async () => {
+    serveList(() => pageOf([simulation(1)]))
+    render(<App />)
+    await screen.findByText('10 of 100 runs')
+    const requests = asked.length
+
+    FakeEventSource.latest().send('simulation', simulation(1, { completedRuns: 37 }))
+
+    expect(await screen.findByText('37 of 100 runs')).toBeInTheDocument()
+    expect(asked).toHaveLength(requests)
+  })
+
+  it.each([
+    ['a simulation changes status', 'simulation', simulation(1, { status: 'FINISHED' })],
+    ['a simulation is created', 'simulation', simulation(9, { status: 'QUEUED' })],
+    ['a simulation is removed', 'removed', { id: simulation(1).id }],
+  ])('fetches the page again when %s', async (_, event, data) => {
+    serveList(() => pageOf([simulation(1)]))
+    render(<App />)
+    await screen.findByText('00000001')
+    const requests = asked.length
+
+    FakeEventSource.latest().send(event, data)
+
+    await waitFor(() => expect(asked.length).toBeGreaterThan(requests))
+  })
+
+  it('fetches the page again when the connection comes back', async () => {
+    serveList(() => pageOf([simulation(1)]))
+    render(<App />)
+    await screen.findByText('00000001')
+    const requests = asked.length
+
+    FakeEventSource.latest().open()
+
+    await waitFor(() => expect(asked.length).toBeGreaterThan(requests))
+  })
+
+  it('leaves the list alone when the stream sends something that is not a simulation', async () => {
+    serveList(() => pageOf([simulation(1)]))
+    render(<App />)
+    await screen.findByText('10 of 100 runs')
+    const requests = asked.length
+    const stream = FakeEventSource.latest()
+
+    stream.send('simulation', { not: 'a simulation' })
+    stream.dispatchEvent(new MessageEvent('simulation', { data: 'not JSON' }))
+    stream.send('simulation', simulation(1, { completedRuns: 11 }))
+
+    expect(await screen.findByText('11 of 100 runs')).toBeInTheDocument()
+    expect(asked).toHaveLength(requests)
+  })
+
+  it('goes back to the last page when the page that is shown no longer exists', async () => {
+    let pages = 2
+    serveList((address) => {
+      const page = Number(address.searchParams.get('page'))
+      return page > pages
+        ? pageOf([], { page, total: 1, pages })
+        : pageOf([simulation(page)], { page, total: pages === 2 ? 21 : 1, pages })
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText('00000001')
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    await screen.findByText('00000002')
+
+    pages = 1
+    FakeEventSource.latest().send('removed', { id: simulation(2).id })
+
+    expect(await screen.findByText('Page 1 of 1')).toBeInTheDocument()
+    expect(await screen.findByText('00000001')).toBeInTheDocument()
+  })
+})

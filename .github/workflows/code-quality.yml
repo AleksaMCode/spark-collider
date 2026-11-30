@@ -110,3 +110,33 @@ jobs:
       # Runs the ArchUnit rules. Run locally with "make architecture".
       - name: Check architecture rules
         run: ./gradlew architectureTest
+
+  web:
+    name: Web interface
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.node-version
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      # Fails if any file of the web interface is not formatted with Prettier.
+      # Fix locally with "pnpm --dir web format".
+      - name: Check formatting
+        run: pnpm --dir web format:check
+
+      - name: Lint
+        run: pnpm --dir web lint
+
+      - name: Check types
+        run: pnpm --dir web typecheck

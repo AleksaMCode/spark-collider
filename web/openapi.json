@@ -1,0 +1,1068 @@
+{
+  "components" : {
+    "schemas" : {
+      "ApiError" : {
+        "properties" : {
+          "message" : {
+            "description" : "what went wrong, in a sentence",
+            "type" : "string"
+          },
+          "problems" : {
+            "description" : "the values of the request that are not allowed; empty when the request as a whole is the problem",
+            "items" : {
+              "$ref" : "#/components/schemas/Problem"
+            },
+            "type" : "array"
+          },
+          "status" : {
+            "description" : "the HTTP status code of the answer",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "status", "message", "problems" ],
+        "type" : "object"
+      },
+      "ChargeHistogram" : {
+        "properties" : {
+          "counts" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "counts" ],
+        "type" : "object"
+      },
+      "CollisionEvent" : {
+        "properties" : {
+          "crossing" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "outcome" : {
+            "$ref" : "#/components/schemas/CollisionOutcome"
+          }
+        },
+        "required" : [ "crossing", "outcome" ],
+        "type" : "object"
+      },
+      "CollisionOutcome" : {
+        "properties" : {
+          "collisionPenalty" : {
+            "type" : "number"
+          },
+          "first" : {
+            "$ref" : "#/components/schemas/Particle"
+          },
+          "firstIndividualPenalty" : {
+            "type" : "number"
+          },
+          "firstScale" : {
+            "type" : "number"
+          },
+          "firstSplit" : {
+            "type" : "number"
+          },
+          "second" : {
+            "$ref" : "#/components/schemas/Particle"
+          },
+          "secondIndividualPenalty" : {
+            "type" : "number"
+          },
+          "secondScale" : {
+            "type" : "number"
+          },
+          "secondSplit" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "first", "second", "firstSplit", "secondSplit", "firstIndividualPenalty", "secondIndividualPenalty", "collisionPenalty", "firstScale", "secondScale" ],
+        "type" : "object"
+      },
+      "DecayMode" : {
+        "enum" : [ "IDENTICAL", "FLUCTUATION", "PAIR_PRODUCTION", "MIXED" ],
+        "type" : "string"
+      },
+      "DecaySpec" : {
+        "discriminator" : {
+          "mapping" : {
+            "FLUCTUATION" : "#/components/schemas/DecaySpecFluctuation",
+            "IDENTICAL" : "#/components/schemas/DecaySpecIdentical",
+            "MIXED" : "#/components/schemas/DecaySpecMixed",
+            "PAIR_PRODUCTION" : "#/components/schemas/DecaySpecPairProduction"
+          },
+          "propertyName" : "type"
+        },
+        "oneOf" : [ {
+          "$ref" : "#/components/schemas/DecaySpecIdentical"
+        }, {
+          "$ref" : "#/components/schemas/DecaySpecFluctuation"
+        }, {
+          "$ref" : "#/components/schemas/DecaySpecPairProduction"
+        }, {
+          "$ref" : "#/components/schemas/DecaySpecMixed"
+        } ]
+      },
+      "DecaySpecFluctuation" : {
+        "properties" : {
+          "fluctuationRate" : {
+            "type" : "number"
+          },
+          "type" : {
+            "enum" : [ "FLUCTUATION" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "type", "fluctuationRate" ],
+        "type" : "object"
+      },
+      "DecaySpecIdentical" : {
+        "properties" : {
+          "type" : {
+            "enum" : [ "IDENTICAL" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "type" ],
+        "type" : "object"
+      },
+      "DecaySpecMixed" : {
+        "properties" : {
+          "fluctuationRate" : {
+            "type" : "number"
+          },
+          "type" : {
+            "enum" : [ "MIXED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "type", "fluctuationRate" ],
+        "type" : "object"
+      },
+      "DecaySpecPairProduction" : {
+        "properties" : {
+          "type" : {
+            "enum" : [ "PAIR_PRODUCTION" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "type" ],
+        "type" : "object"
+      },
+      "Particle" : {
+        "properties" : {
+          "charge" : {
+            "type" : "number"
+          },
+          "energy" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "energy", "charge" ],
+        "type" : "object"
+      },
+      "Problem" : {
+        "properties" : {
+          "field" : {
+            "description" : "where the value is in the request, for example decay.fluctuationRate",
+            "type" : "string"
+          },
+          "message" : {
+            "description" : "what is wrong with it",
+            "type" : "string"
+          }
+        },
+        "required" : [ "field", "message" ],
+        "type" : "object"
+      },
+      "ResumeRequest" : {
+        "properties" : {
+          "targetRuns" : {
+            "description" : "the run to stop at from now on; leave out to keep the current target. A simulation that finished needs a higher target to have anything left to do.",
+            "format" : "int32",
+            "type" : [ "integer", "null" ]
+          }
+        },
+        "required" : [ ],
+        "type" : "object"
+      },
+      "RunOverview" : {
+        "properties" : {
+          "chargeHistogram" : {
+            "description" : "number of particles in each equally wide charge bin between 0 and 1",
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "decayMode" : {
+            "$ref" : "#/components/schemas/DecayMode",
+            "description" : "the decay mode that created the next beam"
+          },
+          "maxEnergy" : {
+            "description" : "highest particle energy",
+            "type" : "number"
+          },
+          "meanCharge" : {
+            "description" : "mean particle charge",
+            "type" : "number"
+          },
+          "meanEnergy" : {
+            "description" : "mean particle energy",
+            "type" : "number"
+          },
+          "particleCount" : {
+            "description" : "number of particles in the beam",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "run" : {
+            "description" : "the run number, starting at 1",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalEnergy" : {
+            "description" : "sum of all particle energies",
+            "type" : "number"
+          }
+        },
+        "required" : [ "run", "particleCount", "meanEnergy", "maxEnergy", "totalEnergy", "meanCharge", "chargeHistogram", "decayMode" ],
+        "type" : "object"
+      },
+      "RunSummary" : {
+        "properties" : {
+          "chargeHistogram" : {
+            "$ref" : "#/components/schemas/ChargeHistogram"
+          },
+          "decayMode" : {
+            "$ref" : "#/components/schemas/DecayMode"
+          },
+          "exampleCollisions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CollisionEvent"
+            },
+            "type" : "array"
+          },
+          "maxEnergy" : {
+            "type" : "number"
+          },
+          "meanCharge" : {
+            "type" : "number"
+          },
+          "meanEnergy" : {
+            "type" : "number"
+          },
+          "particleCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "run" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sample" : {
+            "items" : {
+              "$ref" : "#/components/schemas/Particle"
+            },
+            "type" : "array"
+          },
+          "totalEnergy" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "run", "particleCount", "meanEnergy", "maxEnergy", "totalEnergy", "meanCharge", "chargeHistogram", "decayMode", "sample", "exampleCollisions" ],
+        "type" : "object"
+      },
+      "ScalingSpec" : {
+        "properties" : {
+          "c1" : {
+            "type" : "number"
+          },
+          "c2" : {
+            "type" : "number"
+          },
+          "collisionEnergy" : {
+            "type" : "number"
+          },
+          "k1" : {
+            "type" : "number"
+          },
+          "k2" : {
+            "type" : "number"
+          },
+          "k3" : {
+            "type" : "number"
+          }
+        },
+        "required" : [ "k1", "k2", "k3", "c1", "c2", "collisionEnergy" ],
+        "type" : "object"
+      },
+      "SelectionKind" : {
+        "enum" : [ "ENERGY" ],
+        "type" : "string"
+      },
+      "SimulationPageView" : {
+        "properties" : {
+          "items" : {
+            "description" : "the simulations on this page, the newest first",
+            "items" : {
+              "$ref" : "#/components/schemas/SimulationView"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "description" : "the number of this page, starting at 1",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "pages" : {
+            "description" : "how many pages there are; 0 when there are no simulations",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "description" : "how many simulations a page holds",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "total" : {
+            "description" : "how many simulations there are on all pages together",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "items", "page", "size", "total", "pages" ],
+        "type" : "object"
+      },
+      "SimulationSpec" : {
+        "examples" : [ {
+          "beamSize" : 50,
+          "crossingsPerRun" : 20,
+          "decay" : {
+            "fluctuationRate" : 0.1,
+            "type" : "MIXED"
+          },
+          "numberOfSeeds" : 20,
+          "partitions" : 8,
+          "runs" : 5,
+          "scaling" : {
+            "c1" : 15.0,
+            "c2" : 15.0,
+            "collisionEnergy" : 5.25,
+            "k1" : 0.5,
+            "k2" : 0.5,
+            "k3" : 1.0
+          },
+          "seed" : 42,
+          "selection" : "ENERGY",
+          "source" : {
+            "maxCharge" : 1.0,
+            "maxEnergy" : 1.0,
+            "minCharge" : 0.0,
+            "minEnergy" : 0.0,
+            "type" : "RANGED"
+          }
+        } ],
+        "properties" : {
+          "beamSize" : {
+            "description" : "number of particles in the beam",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "crossingsPerRun" : {
+            "description" : "bunch crossings in each run",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "decay" : {
+            "$ref" : "#/components/schemas/DecaySpec",
+            "description" : "how seeds become the next beam"
+          },
+          "numberOfSeeds" : {
+            "description" : "particles selected to seed the next run",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "partitions" : {
+            "description" : "number of partitions the beam is split into on Spark. Particles only collide with particles in their own partition, so this is part of what decides the results.",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "runs" : {
+            "description" : "number of runs asked for",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "scaling" : {
+            "$ref" : "#/components/schemas/ScalingSpec",
+            "description" : "collision and scaling-equation parameters"
+          },
+          "seed" : {
+            "description" : "seed of every random choice in the simulation",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "selection" : {
+            "$ref" : "#/components/schemas/SelectionKind",
+            "description" : "how strongly each particle is favoured when seeds are selected"
+          },
+          "source" : {
+            "$ref" : "#/components/schemas/SourceSpec",
+            "description" : "where the first beam comes from"
+          }
+        },
+        "required" : [ "beamSize", "numberOfSeeds", "runs", "crossingsPerRun", "decay", "scaling", "source", "selection", "seed", "partitions" ],
+        "type" : "object"
+      },
+      "SimulationStatus" : {
+        "enum" : [ "QUEUED", "RUNNING", "FINISHED", "STOPPED", "FAILED", "INTERRUPTED" ],
+        "type" : "string"
+      },
+      "SimulationView" : {
+        "properties" : {
+          "completedRuns" : {
+            "description" : "number of runs completed so far",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "createdAt" : {
+            "description" : "when it was created",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "error" : {
+            "description" : "why it failed, in general terms; absent unless the status is FAILED. The details are in the server log.",
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "description" : "identifies the simulation",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "spec" : {
+            "$ref" : "#/components/schemas/SimulationSpec",
+            "description" : "the settings it was created with"
+          },
+          "status" : {
+            "$ref" : "#/components/schemas/SimulationStatus",
+            "description" : "where it is in its life"
+          },
+          "targetRuns" : {
+            "description" : "the run it stops at",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "description" : "when it last changed",
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "status", "completedRuns", "targetRuns", "createdAt", "updatedAt", "spec" ],
+        "type" : "object"
+      },
+      "SnapshotRecord" : {
+        "properties" : {
+          "createdAt" : {
+            "description" : "when the snapshot was taken",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "location" : {
+            "description" : "the URI the snapshot was saved to",
+            "type" : "string"
+          },
+          "particleCount" : {
+            "description" : "number of particles in the saved beam",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "run" : {
+            "description" : "number of runs the simulation had completed when the beam was saved",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "simulationId" : {
+            "description" : "the simulation the beam belongs to",
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "simulationId", "run", "location", "particleCount", "createdAt" ],
+        "type" : "object"
+      },
+      "SourceSpec" : {
+        "discriminator" : {
+          "mapping" : {
+            "FIXED" : "#/components/schemas/SourceSpecFixed",
+            "RANGED" : "#/components/schemas/SourceSpecRanged"
+          },
+          "propertyName" : "type"
+        },
+        "oneOf" : [ {
+          "$ref" : "#/components/schemas/SourceSpecFixed"
+        }, {
+          "$ref" : "#/components/schemas/SourceSpecRanged"
+        } ]
+      },
+      "SourceSpecFixed" : {
+        "properties" : {
+          "charge" : {
+            "type" : "number"
+          },
+          "energy" : {
+            "type" : "number"
+          },
+          "type" : {
+            "enum" : [ "FIXED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "type", "energy", "charge" ],
+        "type" : "object"
+      },
+      "SourceSpecRanged" : {
+        "properties" : {
+          "maxCharge" : {
+            "type" : "number"
+          },
+          "maxEnergy" : {
+            "type" : "number"
+          },
+          "minCharge" : {
+            "type" : "number"
+          },
+          "minEnergy" : {
+            "type" : "number"
+          },
+          "type" : {
+            "enum" : [ "RANGED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "type", "minEnergy", "maxEnergy", "minCharge", "maxCharge" ],
+        "type" : "object"
+      }
+    }
+  },
+  "info" : {
+    "description" : "Creates, follows, stops and continues simulations.",
+    "title" : "Spark Collider API",
+    "version" : "1"
+  },
+  "jsonSchemaDialect" : "https://spec.openapis.org/oas/3.1/dialect/base",
+  "openapi" : "3.1.2",
+  "paths" : {
+    "/api/events" : {
+      "get" : {
+        "description" : "A stream of server-sent events. Sends a 'simulation' event, carrying the simulation, whenever one is created or changes, and a 'removed' event, carrying its id, when one is removed.",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "A stream of server-sent events, which stays open"
+          }
+        },
+        "summary" : "Follow every simulation",
+        "tags" : [ ]
+      }
+    },
+    "/api/simulations" : {
+      "get" : {
+        "description" : "Gives one page of the simulations, the newest first, together with how many simulations and pages there are. A page after the last one is empty.",
+        "parameters" : [ {
+          "description" : "the number of the page, starting at 1",
+          "in" : "query",
+          "name" : "page",
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "description" : "how many simulations a page holds, from 1 to 100",
+          "in" : "query",
+          "name" : "size",
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "description" : "only simulations in this status; may be given more than once, and left out for every status",
+          "in" : "query",
+          "name" : "status",
+          "schema" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SimulationStatus"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SimulationPageView"
+                }
+              }
+            },
+            "description" : "the page"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "The page or the size is outside its range, or a status is not known"
+          }
+        },
+        "summary" : "List the simulations",
+        "tags" : [ ]
+      },
+      "post" : {
+        "description" : "The simulation is stored and waits in the queue until it is its turn to run.",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "example" : {
+                "beamSize" : 50,
+                "crossingsPerRun" : 20,
+                "decay" : {
+                  "fluctuationRate" : 0.1,
+                  "type" : "MIXED"
+                },
+                "numberOfSeeds" : 20,
+                "partitions" : 8,
+                "runs" : 5,
+                "scaling" : {
+                  "c1" : 15.0,
+                  "c2" : 15.0,
+                  "collisionEnergy" : 5.25,
+                  "k1" : 0.5,
+                  "k2" : 0.5,
+                  "k3" : 1.0
+                },
+                "seed" : 42,
+                "selection" : "ENERGY",
+                "source" : {
+                  "maxCharge" : 1.0,
+                  "maxEnergy" : 1.0,
+                  "minCharge" : 0.0,
+                  "minEnergy" : 0.0,
+                  "type" : "RANGED"
+                }
+              },
+              "schema" : {
+                "$ref" : "#/components/schemas/SimulationSpec"
+              }
+            }
+          },
+          "description" : "the settings of the simulation",
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SimulationView"
+                }
+              }
+            },
+            "description" : "the new simulation, waiting to run"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "The settings are not valid"
+          }
+        },
+        "summary" : "Create a simulation",
+        "tags" : [ ]
+      }
+    },
+    "/api/simulations/{id}" : {
+      "delete" : {
+        "description" : "Removes the simulation with its run summaries and its snapshot. A simulation that is waiting or running has to be stopped first.",
+        "parameters" : [ {
+          "description" : "the id of the simulation",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No content"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "There is no such simulation"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "The simulation is waiting or running"
+          }
+        },
+        "summary" : "Remove a simulation",
+        "tags" : [ ]
+      },
+      "get" : {
+        "description" : "",
+        "parameters" : [ {
+          "description" : "the id of the simulation",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SimulationView"
+                }
+              }
+            },
+            "description" : "the simulation"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "There is no such simulation"
+          }
+        },
+        "summary" : "Get a simulation",
+        "tags" : [ ]
+      }
+    },
+    "/api/simulations/{id}/events" : {
+      "get" : {
+        "description" : "A stream of server-sent events. Starts with a 'simulation' event carrying the simulation as it is now. Then sends a 'run' event, carrying the figures of the run, for every run it completes, a 'simulation' event whenever it changes, and a 'removed' event if it is removed, after which the stream ends.",
+        "parameters" : [ {
+          "description" : "the id of the simulation",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "A stream of server-sent events, which stays open"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "There is no such simulation"
+          }
+        },
+        "summary" : "Follow a simulation",
+        "tags" : [ ]
+      }
+    },
+    "/api/simulations/{id}/resume" : {
+      "post" : {
+        "description" : "Puts a simulation that finished, was stopped, was interrupted or failed back in the queue. It continues from its last snapshot and gives the results it would have given without the pause.",
+        "parameters" : [ {
+          "description" : "the id of the simulation",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResumeRequest"
+              }
+            }
+          },
+          "description" : "how far to run; an empty object keeps the current target",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SimulationView"
+                }
+              }
+            },
+            "description" : "the simulation, waiting to run"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "The target is not above the runs already completed"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "There is no such simulation"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "The simulation is waiting or running, or is being removed"
+          }
+        },
+        "summary" : "Continue a simulation",
+        "tags" : [ ]
+      }
+    },
+    "/api/simulations/{id}/runs" : {
+      "get" : {
+        "description" : "Gives the figures of every completed run, without the particle samples and example collisions.",
+        "parameters" : [ {
+          "description" : "the id of the simulation",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/RunOverview"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "the runs, in run order"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "There is no such simulation"
+          }
+        },
+        "summary" : "List the runs of a simulation",
+        "tags" : [ ]
+      }
+    },
+    "/api/simulations/{id}/runs/{run}" : {
+      "get" : {
+        "description" : "Gives everything the run reported, including a sample of the beam and example collisions.",
+        "parameters" : [ {
+          "description" : "the id of the simulation",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "the number of the run, starting at 1",
+          "in" : "path",
+          "name" : "run",
+          "required" : true,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RunSummary"
+                }
+              }
+            },
+            "description" : "the summary of the run"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "There is no such simulation, or it has not completed this run"
+          }
+        },
+        "summary" : "Get a run of a simulation",
+        "tags" : [ ]
+      }
+    },
+    "/api/simulations/{id}/snapshot" : {
+      "get" : {
+        "description" : "Says where the beam was last saved, which is where the simulation would continue from.",
+        "parameters" : [ {
+          "description" : "the id of the simulation",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SnapshotRecord"
+                }
+              }
+            },
+            "description" : "the latest snapshot"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "There is no such simulation, or it has no snapshot yet"
+          }
+        },
+        "summary" : "Get the snapshot of a simulation",
+        "tags" : [ ]
+      }
+    },
+    "/api/simulations/{id}/stop" : {
+      "post" : {
+        "description" : "A simulation that is waiting is stopped at once. One that is running finishes its current run and saves a snapshot first, so it is still RUNNING in the answer and becomes STOPPED shortly after.",
+        "parameters" : [ {
+          "description" : "the id of the simulation",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SimulationView"
+                }
+              }
+            },
+            "description" : "the simulation"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "There is no such simulation"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "The simulation is neither waiting nor running"
+          }
+        },
+        "summary" : "Stop a simulation",
+        "tags" : [ ]
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+# Written by tools, in their own style.
+pnpm-lock.yaml
+openapi.json
+dist
+coverage
+src/components/ui

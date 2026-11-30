@@ -25,7 +25,7 @@ export JAVA_VERSION := $(strip $(file < .java-version))
 export SILO_VERSION := $(strip $(file < .silo-version))
 export POSTGRES_VERSION := $(strip $(file < .postgres-version))
 
-.PHONY: build test test-all test-fresh integration-test coverage up up-all down format format-check lint analyze architecture fmt lock audit secrets image clean jooq migrate migration run engine-test spark-test server-test
+.PHONY: build test test-all test-fresh integration-test coverage up up-all down format format-check lint analyze architecture fmt lock audit secrets image clean jooq migrate migration run web web-install web-check web-build api-client engine-test spark-test server-test
 
 # Compiles everything and runs every check that needs no Docker: format, lint, bug analysis,
 # architecture and unit tests.
@@ -139,6 +139,34 @@ up-all: up
 # in a Docker volume.
 down:
 	docker compose --profile api down
+
+# --- web interface ---
+
+# Installs the dependencies of the web interface, exactly as the lock file names them. Needs
+# Node.js and pnpm.
+web-install:
+	pnpm --dir web install --frozen-lockfile
+
+# Starts the web interface for development, on http://localhost:5173. It passes /api on to the
+# server on http://localhost:8080, so start that first, with "make run" or "make up-all".
+web:
+	pnpm --dir web dev
+
+# Runs every check of the web interface: format, lint, types and tests.
+web-check:
+	pnpm --dir web check
+
+# Builds the web interface into web/dist, as it is served when deployed.
+web-build:
+	pnpm --dir web build
+
+# Brings the client of the web interface up to date with the API: writes the description the
+# server serves to web/openapi.json, and generates web/src/api/generated from it. Run it after
+# changing anything the API takes or gives, and commit the result. A test of the server fails
+# while web/openapi.json is out of date.
+api-client:
+	$(GRADLE) :server:exportOpenApi
+	pnpm --dir web api
 
 clean:
 	$(GRADLE) clean

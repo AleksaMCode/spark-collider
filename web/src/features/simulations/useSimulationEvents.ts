@@ -1,0 +1,98 @@
+import { type Query, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import type { SimulationPageView, SimulationView } from '@/api/generated/types.gen'
+import { STATUS_LABELS } from './status'
+
+/** Where the server streams what happens to every simulation. */
+export const EVENTS_URL = '/api/events'
+
+/** Whether a cached query is one of the pages of the list of simulations. */
+function isSimulationPage(query: Query): boolean {
+  const key = query.queryKey[0]
+  return typeof key === 'object' && key !== null && '_id' in key && key._id === 'getApiSimulations'
+}
+
+/**
+ * What the stream sent, if it is a simulation; nothing if it is anything else. Only what the list
+ * relies on is checked: the generated checks expect whole numbers of 64 bits as "bigint", which
+ * is not what JSON gives.
+ */
+function readSimulation(data: string): SimulationView | undefined {
+  let sent: unknown
+  try {
+    sent = JSON.parse(data)
+  } catch {
+    return undefined
+  }
+  if (typeof sent !== 'object' || sent === null) {
+    return undefined
+  }
+  const { id, status, completedRuns, targetRuns, spec } = sent as Record<string, unknown>
+  const isSimulation =
+    typeof id === 'string' &&
+    typeof status === 'string' &&
+    status in STATUS_LABELS &&
+    typeof completedRuns === 'number' &&
+    typeof targetRuns === 'number' &&
+    typeof spec === 'object' &&
+    spec !== null
+  return isSimulation ? (sent as SimulationView) : undefined
+}
+
+/**
+ * Keeps the pages of the list up to date with the server's event stream, and says whether the
+ * stream is connected.
+ *
+ * A simulation that only progressed is changed in place, in every page that shows it. That is
+ * the common case, and needs no request. Anything that can move simulations between pages, or
+ * in and out of a filter, makes the pages be fetched again: a new simulation, a change of status,
+ * a removal, or a connection that was lost and came back.
+ */
+export function useSimulationEvents(): { connected: boolean } {
+  const queryClient = useQueryClient()
+  const [connected, setConnected] = useState(false)
+
+  useEffect(() => {
+    const stream = new EventSource(EVENTS_URL)
+    const fetchAgain = () => void queryClient.invalidateQueries({ predicate: isSimulationPage })
+
+    const onSimulation = (event: MessageEvent<string>) => {
+      const simulation = readSimulation(event.data)
+      if (!simulation) {
+        return
+      }
+      let onlyProgressed = false
+      queryClient.setQueriesData<SimulationPageView>({ predicate: isSimulationPage }, (page) => {
+        const shown = page?.items.find((item) => item.id === simulation.id)
+        if (!page || !shown) {
+          return page
+        }
+        if (shown.status === simulation.status) {
+          onlyProgressed = true
+        }
+        return {
+          ...page,
+          items: page.items.map((item) => (item.id === simulation.id ? simulation : item)),
+        }
+      })
+      if (!onlyProgressed) {
+        fetchAgain()
+      }
+    }
+
+    const onOpen = () => {
+      setConnected(true)
+      // Whatever happened while there was no connection was not told.
+      fetchAgain()
+    }
+    const onError = () => setConnected(false)
+
+    stream.addEventListener('simulation', onSimulation)
+    stream.addEventListener('removed', fetchAgain)
+    stream.addEventListener('open', onOpen)
+    stream.addEventListener('error', onError)
+    return () => stream.close()
+  }, [queryClient])
+
+  return { connected }
+}
