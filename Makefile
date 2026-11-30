@@ -21,11 +21,15 @@ GITLEAKS_VERSION := $(strip $(file < .gitleaks-version))
 # The Java version the image of the server is built with, passed on to Docker Compose.
 export JAVA_VERSION := $(strip $(file < .java-version))
 
+# The versions the image of the web interface is built with, passed on to Docker Compose.
+export NODE_VERSION := $(strip $(file < web/.node-version))
+export NGINX_VERSION := $(strip $(file < .nginx-version))
+
 # Versions of the images of the local services, passed on to Docker Compose.
 export SILO_VERSION := $(strip $(file < .silo-version))
 export POSTGRES_VERSION := $(strip $(file < .postgres-version))
 
-.PHONY: build test test-all test-fresh integration-test coverage up up-all down format format-check lint analyze architecture fmt lock audit secrets image clean jooq migrate migration run web web-install web-check web-build api-client engine-test spark-test server-test
+.PHONY: build test test-all test-fresh integration-test coverage up up-all down format format-check lint analyze architecture fmt lock audit secrets image web-image clean jooq migrate migration run web web-install web-check web-build api-client engine-test spark-test server-test
 
 # Compiles everything and runs every check that needs no Docker: format, lint, bug analysis,
 # architecture and unit tests.
@@ -117,6 +121,10 @@ secrets:
 image:
 	docker build --file server/Dockerfile --build-arg JAVA_VERSION=$(JAVA_VERSION) --tag spark-collider-api:local .
 
+# Builds the Docker image of the web interface, named spark-collider-web:local. Needs Docker.
+web-image:
+	docker build --build-arg NODE_VERSION=$(NODE_VERSION) --build-arg NGINX_VERSION=$(NGINX_VERSION) --tag spark-collider-web:local web
+
 # Starts the local development services: the database and the S3-compatible storage.
 # Needs a .env file.
 up:
@@ -128,17 +136,17 @@ up:
 run:
 	$(GRADLE) :server:run
 
-# Starts the local services and the server itself in Docker, on http://localhost:8080 unless
-# SERVER_PORT in .env says otherwise. The image of the server is built first, which takes a few
-# minutes the first time. Needs a .env file. Use this or "make run", not both: they want the
-# same port.
+# Starts everything in Docker: the local services, the server and the web interface. The web
+# interface is on http://localhost:3000 and the server on http://localhost:8080, unless WEB_PORT
+# and SERVER_PORT in .env say otherwise. Their images are built first, which takes a few minutes
+# the first time. Needs a .env file. Use this or "make run", not both: they want the same port.
 up-all: up
-	docker compose --profile api up --detach --wait --build api
+	docker compose --profile app up --detach --wait --build api web
 
-# Stops the local development services, and the server if it runs in Docker. Their data stays
-# in a Docker volume.
+# Stops the local development services, and the server and the web interface if they run in
+# Docker. Their data stays in a Docker volume.
 down:
-	docker compose --profile api down
+	docker compose --profile app down
 
 # --- web interface ---
 
