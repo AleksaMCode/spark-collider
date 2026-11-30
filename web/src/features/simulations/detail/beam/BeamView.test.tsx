@@ -21,6 +21,16 @@ let circles: { radius: number; color: string }[]
 /** The frames that are waiting to be drawn. */
 let frames: FrameRequestCallback[]
 let lessMotion: boolean
+/** Who is told when the system is asked for less motion, or for motion again. */
+let motionListeners: Set<(change: { matches: boolean }) => void>
+
+/** Asks the system for less motion, or for motion again, while the page is open. */
+function askForLessMotion(asked: boolean) {
+  lessMotion = asked
+  for (const listener of motionListeners) {
+    listener({ matches: asked })
+  }
+}
 
 /** Lets the canvas be drawn on, and keeps what is drawn. */
 function giveCanvasSomethingToDrawOn() {
@@ -60,7 +70,16 @@ beforeEach(() => {
   vi.stubGlobal('cancelAnimationFrame', () => {
     frames = []
   })
-  vi.stubGlobal('matchMedia', () => ({ matches: lessMotion }))
+  motionListeners = new Set()
+  vi.stubGlobal('matchMedia', () => ({
+    get matches() {
+      return lessMotion
+    },
+    addEventListener: (_: string, listener: (change: { matches: boolean }) => void) =>
+      motionListeners.add(listener),
+    removeEventListener: (_: string, listener: (change: { matches: boolean }) => void) =>
+      motionListeners.delete(listener),
+  }))
   giveCanvasSomethingToDrawOn()
   // No flashes, which come at random and are circles too.
   vi.spyOn(Math, 'random').mockReturnValue(1)
@@ -135,6 +154,30 @@ describe('the ring', () => {
     expect(frames).toHaveLength(0)
   })
 
+  it('stands still as soon as less motion is asked for while it is shown', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    render(<RingView sample={sample} run={4} theme={THEME} />)
+    drawFrame(0)
+    drawFrame(100)
+
+    askForLessMotion(true)
+
+    // Drawn again at once, with the particles and without the flashes, and no frame waits.
+    expect(circles.filter((circle) => circle.radius <= 5)).toHaveLength(2)
+    expect(circles.filter((circle) => circle.radius > 5).length).toBe(1)
+    expect(frames).toHaveLength(0)
+  })
+
+  it('moves again when motion is asked for again', () => {
+    lessMotion = true
+    render(<RingView sample={sample} run={4} theme={THEME} />)
+    expect(frames).toHaveLength(0)
+
+    askForLessMotion(false)
+
+    expect(frames).toHaveLength(1)
+  })
+
   it('stops drawing when it is no longer shown', () => {
     const { unmount } = render(<RingView sample={sample} run={4} theme={THEME} />)
     drawFrame(0)
@@ -142,6 +185,8 @@ describe('the ring', () => {
     unmount()
 
     expect(frames).toHaveLength(0)
+    // Nor does it listen for a change of the wish for less motion any more.
+    expect(motionListeners.size).toBe(0)
   })
 })
 

@@ -21,8 +21,9 @@ type Scene = {
   flashes: Flash[]
 }
 
-function wantsLessMotion(): boolean {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+/** Whether the system was asked for less motion, which can change while the ring is shown. */
+function lessMotionQuery(): MediaQueryList | undefined {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)')
 }
 
 function draw(
@@ -101,7 +102,8 @@ export function RingView({ sample, run, theme }: RingViewProps) {
     if (!element || !context) {
       return
     }
-    const still = wantsLessMotion()
+    const lessMotion = lessMotionQuery()
+    let still = lessMotion?.matches ?? false
     let size = { width: 0, height: 0 }
     let frame = 0
 
@@ -153,8 +155,27 @@ export function RingView({ sample, run, theme }: RingViewProps) {
     if (!still) {
       frame = requestAnimationFrame(nextFrame)
     }
+
+    // Asking for less motion while the ring is shown stops it at once. Asking for motion again
+    // starts it where it stood: the clock goes on from the moment it was stopped at.
+    const motionChanged = (change: MediaQueryListEvent) => {
+      if (change.matches === still) {
+        return
+      }
+      still = change.matches
+      cancelAnimationFrame(frame)
+      if (still) {
+        paint()
+      } else {
+        clock.current.startedAt = performance.now() - clock.current.seconds * 1000
+        frame = requestAnimationFrame(nextFrame)
+      }
+    }
+    lessMotion?.addEventListener?.('change', motionChanged)
+
     return () => {
       cancelAnimationFrame(frame)
+      lessMotion?.removeEventListener?.('change', motionChanged)
       resized.disconnect()
       redraw.current = () => {}
     }
