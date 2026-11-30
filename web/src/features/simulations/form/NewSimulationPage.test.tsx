@@ -322,6 +322,23 @@ describe('a simulation the server refuses', () => {
     expect(created).toHaveLength(2)
   })
 
+  it('does not open the new simulation when the form was left while it was sent', async () => {
+    let answer: () => void = () => {}
+    serve(() => new Promise<Response>((resolve) => (answer = () => resolve(accepted()))))
+    const user = await openForm()
+    await send(user)
+    await waitFor(() => expect(created).toHaveLength(1))
+
+    await user.click(screen.getByRole('link', { name: 'Cancel' }))
+    expect(await screen.findByRole('heading', { name: 'Simulations' })).toBeInTheDocument()
+    answer()
+
+    // Created all the same, but the list stays.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.getByRole('heading', { name: 'Simulations' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/')
+  })
+
   it('does not mark a value that was changed while the server was answering', async () => {
     let answer: (response: Response) => void = () => {}
     serve(() => new Promise<Response>((resolve) => (answer = resolve)))

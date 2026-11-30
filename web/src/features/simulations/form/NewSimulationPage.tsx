@@ -112,7 +112,6 @@ export function NewSimulationPage() {
 
   const create = useMutation({
     ...postApiSimulationsMutation(),
-    onSuccess: (created) => navigate(`/simulations/${created.id}`),
     onError: (answer) => {
       // The types promise the server's own description of what is wrong. A request that never
       // reached the server fails with something else.
@@ -171,7 +170,13 @@ export function NewSimulationPage() {
     setProblems(found)
     if (Object.keys(found).length === 0) {
       sent.current = values
-      create.mutate({ body: toSpec(values) })
+      // The new simulation is opened only while the form is still there: whoever left it while
+      // it was being sent is not taken back. Given here and not to useMutation, which would
+      // still do it after the form is gone.
+      create.mutate(
+        { body: toSpec(values) },
+        { onSuccess: (created) => navigate(`/simulations/${created.id}`) },
+      )
     }
   }
 
