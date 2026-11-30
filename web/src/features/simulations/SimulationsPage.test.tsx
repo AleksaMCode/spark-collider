@@ -278,6 +278,25 @@ describe('live updates of the list', () => {
     },
   )
 
+  it('fetches the pages again when one page holds the simulation with another status', async () => {
+    serveList((address) =>
+      address.searchParams.getAll('status').includes('FINISHED')
+        ? pageOf([simulation(1, { status: 'FINISHED' })])
+        : pageOf([simulation(1)]),
+    )
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText('10 of 100 runs')
+    await user.click(screen.getByRole('radio', { name: 'Finished' }))
+    await waitFor(() => expect(asked.at(-1)?.statuses).toEqual(['FINISHED']))
+    const requests = asked.length
+
+    // The page that is shown already has it as finished; the page of all still has it running.
+    FakeEventSource.latest().send('simulation', simulation(1, { status: 'FINISHED' }))
+
+    await waitFor(() => expect(asked.length).toBeGreaterThan(requests))
+  })
+
   it('fetches the page again when the connection comes back', async () => {
     serveList(() => pageOf([simulation(1)]))
     render(<App />)

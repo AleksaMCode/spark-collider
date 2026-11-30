@@ -67,7 +67,10 @@ export function useSimulationEvents(): { connected: boolean } {
       if (!simulation) {
         return
       }
-      let onlyProgressed = false
+      // Only progress when every page that shows the simulation shows it with the same status:
+      // a page that holds it with another status, or none that holds it, may now be wrong.
+      let shownAnywhere = false
+      let statusChanged = false
       for (const query of queryClient.getQueryCache().findAll({ predicate: isSimulationPage })) {
         // Changing a page counts as a new answer for it, which would make a page that is to be
         // fetched again look up to date. A page that does not show the simulation is left
@@ -78,8 +81,9 @@ export function useSimulationEvents(): { connected: boolean } {
         if (!page || !shown) {
           continue
         }
-        if (shown.status === simulation.status) {
-          onlyProgressed = true
+        shownAnywhere = true
+        if (shown.status !== simulation.status) {
+          statusChanged = true
         }
         queryClient.setQueryData<SimulationPageView>(query.queryKey, {
           ...page,
@@ -93,7 +97,7 @@ export function useSimulationEvents(): { connected: boolean } {
           })
         }
       }
-      if (!onlyProgressed) {
+      if (!shownAnywhere || statusChanged) {
         fetchAgain()
       }
     }
