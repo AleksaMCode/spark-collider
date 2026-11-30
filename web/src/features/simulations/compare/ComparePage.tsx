@@ -152,6 +152,7 @@ export function ComparePage() {
   const compared: Compared[] = useMemo(
     () =>
       loaded.map(({ simulation, runs: ofIt, color }) => ({
+        id: simulation.id,
         name: simulation.id.slice(0, 8),
         color,
         runs: ofIt,

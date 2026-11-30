@@ -71,8 +71,11 @@ export function differences(specs: SimulationSpec[]): SettingRow[] {
     .filter((row) => new Set(row.values).size > 1)
 }
 
-/** A simulation as a chart of the comparison draws it: its name, its colour and its runs. */
-export type Compared = { name: string; color: string; runs: RunOverview[] }
+/**
+ * A simulation as a chart of the comparison draws it: its whole id, the name it is shown by,
+ * its colour and its runs. The name is short, and two simulations can have the same one.
+ */
+export type Compared = { id: string; name: string; color: string; runs: RunOverview[] }
 
 /**
  * One value of every run of each simulation, as a line for each, over the number of the run.
@@ -116,11 +119,12 @@ export function overlay(
       scale: axis.lowest === undefined,
       axisLabel: { ...shared.axis.axisLabel, formatter: written },
     },
-    series: compared.map(({ name, color, runs }) => ({
+    series: compared.map(({ id, name, color, runs }) => ({
       type: 'line',
       // Its own line whatever the others are: simulations are fetched one after the other, and
-      // a line must not take over what was drawn for another.
-      id: name,
+      // a line must not take over what was drawn for another. The whole id, as two simulations
+      // can have the same short name, and a chart refuses two lines with the same id.
+      id,
       name,
       data: runs.map((run) => [run.run, value(run) ?? Number.NaN]),
       showSymbol: false,

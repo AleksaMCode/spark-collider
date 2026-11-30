@@ -81,8 +81,8 @@ describe('the settings simulations differ in', () => {
 
 describe('a chart of the comparison', () => {
   const compared = [
-    { name: 'first', color: '#111111', runs: [run(1), run(2)] },
-    { name: 'second', color: '#222222', runs: [run(1), run(2), run(3)] },
+    { id: 'first-id', name: 'first', color: '#111111', runs: [run(1), run(2)] },
+    { id: 'second-id', name: 'second', color: '#222222', runs: [run(1), run(2), run(3)] },
   ]
 
   function seriesOf(option: object) {
@@ -105,6 +105,19 @@ describe('a chart of the comparison', () => {
     expect(option.legend).toMatchObject({ data: ['first', 'second'] })
   })
 
+  it('tells apart two simulations with the same short name by their whole ids', () => {
+    const alike = [
+      { id: 'abcdef12-0000-4000-8000-000000000001', name: 'abcdef12', color: '#111111', runs: [] },
+      { id: 'abcdef12-0000-4000-8000-000000000002', name: 'abcdef12', color: '#222222', runs: [] },
+    ]
+
+    const ids = (overlay(alike, (each) => each.meanEnergy, THEME).series as { id: string }[]).map(
+      (line) => line.id,
+    )
+
+    expect(ids).toEqual(alike.map(({ id }) => id))
+  })
+
   it('keeps to the range it is given, and otherwise to that of the values', () => {
     expect(
       overlay(compared, (each) => each.meanCharge, THEME, { lowest: 0, highest: 1 }).yAxis,
@@ -114,7 +127,12 @@ describe('a chart of the comparison', () => {
 
   it('leaves a gap where a run does not have the value', () => {
     const partly = [
-      { name: 'first', color: '#111111', runs: [run(1), run(2, { durationMillis: null })] },
+      {
+        id: 'first-id',
+        name: 'first',
+        color: '#111111',
+        runs: [run(1), run(2, { durationMillis: null })],
+      },
     ]
 
     const [line] = seriesOf(overlay(partly, (each) => each.durationMillis, THEME))
