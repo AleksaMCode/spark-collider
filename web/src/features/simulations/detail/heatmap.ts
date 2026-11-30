@@ -177,19 +177,20 @@ export function chargesOverRuns(
         // All of it at once. Drawn a part at a time, as the library does with many cells, a chart
         // that is drawn again with every run would never be seen whole.
         progressive: 0,
-        // A thin upright line at the run whose particles and collisions are shown.
-        ...(shown >= 0
-          ? {
-              markLine: {
+        // A thin upright line at the run whose particles and collisions are shown. Following the
+        // latest run there is none, said in so many words: this series keeps its id from one
+        // option to the next, so the chart merges it, and would keep a line that is left out.
+        markLine:
+          shown >= 0
+            ? {
                 silent: true,
                 symbol: 'none',
                 animation: false,
                 label: { show: false },
                 lineStyle: { color: theme.text, width: 1, type: 'dashed' as const },
                 data: [{ xAxis: names[shown] }],
-              },
-            }
-          : {}),
+              }
+            : { data: [] },
       },
       ...(withDecays
         ? [

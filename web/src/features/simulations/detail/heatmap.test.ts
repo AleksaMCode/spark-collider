@@ -106,7 +106,9 @@ describe('the heat map of the charges over the runs', () => {
 
     expect(one.series[0].markLine?.data).toEqual([{ xAxis: '2' }])
     expect(several.series[0].markLine?.data).toEqual([{ xAxis: '4 to 6' }])
-    expect(partsOf(chargesOverRuns(runs(3), THEME)).series[0].markLine).toBeUndefined()
+    // Following the latest run, no run is marked, and that is said: left out, the line marked
+    // before would stay in the chart, which merges this series with the one before.
+    expect(partsOf(chargesOverRuns(runs(3), THEME)).series[0].markLine?.data).toEqual([])
   })
 
   it('has no strip of decays when every run decayed the same way', () => {
