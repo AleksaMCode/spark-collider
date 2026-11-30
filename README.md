@@ -99,7 +99,7 @@ A random value of $0.30$ lies between $0.24$ and $0.52$, so particle $2$ is sele
 | `engine` | The simulation itself in plain Java, with no dependencies: particles, collisions, selection, decay, and a single-threaded runner that serves as the baseline. |
 | `spark` | A runner that executes the same simulation on Apache Spark, reusing the engine's collision, selection and decay code. |
 | `server` | Runs simulations on Spark one after another from a queue, and keeps their settings, status and run summaries in PostgreSQL and their snapshots in S3-compatible storage. Everything is done through its HTTP API. |
-| `web` | The web interface, in React: a live list of the simulations. Talks to the server through its HTTP API and its event streams. |
+| `web` | The web interface, in React: a live list of the simulations, a form to create one that draws what the collision settings do as they are typed, and a live view of each with its charts, a heat map of how its charges spread over the runs, an animated ring of its beam, its recorded collisions one at a time, and the means to stop, continue and remove it; and a comparison of up to four simulations, with the settings they differ in. Talks to the server through its HTTP API and its event streams. |
 
 Both runners follow the same fixed order for a run: bunch crossings, measuring the beam, selecting the seeds, and decay of the seeds into the next beam.
 
@@ -327,23 +327,30 @@ curl http://localhost:8080/api/simulations
 
 The API can be explored and tried at `http://localhost:8080/docs`.
 
-### Running the server in Docker
+### Running everything in Docker
 
-`make up-all` starts the local services and the server itself in Docker, so nothing has to keep running in a terminal. It is meant for using the API, for example while working on the frontend. For work on the server, `make run` is quicker, because it needs no image to be built.
+`make up-all` starts the local services, the server and the web interface in Docker, so nothing has to keep running in a terminal. It is meant for using the application. For work on the server or the web interface, `make run` and `make web` are quicker, because they need no image to be built.
 
-1. Run `make up-all`. The first time, it builds the image of the server, which takes a few minutes.
-2. The server listens on `http://localhost:8080`, or on the port `SERVER_PORT` in `.env` names.
+1. Run `make up-all`. The first time, it builds the two images, which takes a few minutes.
+2. Open the web interface at `http://localhost:3000`. The server itself is at `http://localhost:8080`.
 3. Stop everything with `make down`.
 
-| | `make run` | `make up-all` |
+| What | Where | Port set by |
 | --- | --- | --- |
-| The server runs | from the source, in the terminal | in a container, in the background |
+| Web interface | `http://localhost:3000` | `WEB_PORT` in `.env` |
+| Server (API) | `http://localhost:8080` | `SERVER_PORT` in `.env` |
+
+| | `make run` and `make web` | `make up-all` |
+| --- | --- | --- |
+| The server and the web interface run | from the source, in two terminals | in containers, in the background |
 | Database and storage are reached at | `DB_URL` and `S3_ENDPOINT` in `.env` | `postgres` and `silo`, their names inside Compose |
-| After a change to the code | run it again | run `make up-all` again, which rebuilds the image |
+| After a change to the code | the web interface updates by itself; the server is run again | run `make up-all` again, which rebuilds the images |
 
-Use one or the other, not both at once: they want the same port. Spark runs inside the server in both.
+Use one or the other for the server, not both at once: they want the same port. Spark runs inside the server in both.
 
-`make image` only builds the image, as `spark-collider-api:local`. The server in it runs as an ordinary user, not as root. Most of its size is the AWS library that Spark uses to reach the storage.
+In the container, the web interface is served by [nginx](https://nginx.org/), which passes every request for `/api` on to the server, live event streams included. Neither container runs as root.
+
+`make image` and `make web-image` only build the images, as `spark-collider-api:local` and `spark-collider-web:local`. Most of the size of the first is the AWS library that Spark uses to reach the storage.
 
 ### Web interface
 
