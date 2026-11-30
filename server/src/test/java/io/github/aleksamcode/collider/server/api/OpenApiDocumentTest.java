@@ -74,6 +74,23 @@ class OpenApiDocumentTest {
   }
 
   @Test
+  void shapesAllowNoOtherValues() throws JsonProcessingException {
+    JsonNode schemas =
+        JSON.readTree(
+                OpenApiDocument.complete(GENERATED, List.of(Shape.class), Map.of(), List.of()))
+            .get("components")
+            .get("schemas");
+
+    JsonNode circle = schemas.get("ShapeCircle");
+    assertThat(circle.get("additionalProperties").isBoolean()).isTrue();
+    assertThat(circle.get("additionalProperties").asBoolean()).isFalse();
+    // The type value is one of the values, so it is still allowed.
+    assertThat(circle.get("properties").has(KIND)).isTrue();
+    // The choice between shapes has no values of its own and is left open.
+    assertThat(schemas.get("Shape").has("additionalProperties")).isFalse();
+  }
+
+  @Test
   void unionThatCannotBeDescribedIsRefused() {
     assertThatIllegalArgumentException()
         .isThrownBy(

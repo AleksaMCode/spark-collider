@@ -2,6 +2,7 @@
   "components" : {
     "schemas" : {
       "ApiError" : {
+        "additionalProperties" : false,
         "properties" : {
           "message" : {
             "description" : "what went wrong, in a sentence",
@@ -24,6 +25,7 @@
         "type" : "object"
       },
       "ChargeHistogram" : {
+        "additionalProperties" : false,
         "properties" : {
           "counts" : {
             "items" : {
@@ -37,6 +39,7 @@
         "type" : "object"
       },
       "CollisionEvent" : {
+        "additionalProperties" : false,
         "properties" : {
           "crossing" : {
             "format" : "int32",
@@ -50,6 +53,7 @@
         "type" : "object"
       },
       "CollisionOutcome" : {
+        "additionalProperties" : false,
         "properties" : {
           "collisionPenalty" : {
             "type" : "number"
@@ -107,6 +111,7 @@
         } ]
       },
       "DecaySpecFluctuation" : {
+        "additionalProperties" : false,
         "properties" : {
           "fluctuationRate" : {
             "type" : "number"
@@ -120,6 +125,7 @@
         "type" : "object"
       },
       "DecaySpecIdentical" : {
+        "additionalProperties" : false,
         "properties" : {
           "type" : {
             "enum" : [ "IDENTICAL" ],
@@ -130,6 +136,7 @@
         "type" : "object"
       },
       "DecaySpecMixed" : {
+        "additionalProperties" : false,
         "properties" : {
           "fluctuationRate" : {
             "type" : "number"
@@ -143,6 +150,7 @@
         "type" : "object"
       },
       "DecaySpecPairProduction" : {
+        "additionalProperties" : false,
         "properties" : {
           "type" : {
             "enum" : [ "PAIR_PRODUCTION" ],
@@ -153,6 +161,7 @@
         "type" : "object"
       },
       "Particle" : {
+        "additionalProperties" : false,
         "properties" : {
           "charge" : {
             "type" : "number"
@@ -165,6 +174,7 @@
         "type" : "object"
       },
       "Problem" : {
+        "additionalProperties" : false,
         "properties" : {
           "field" : {
             "description" : "where the value is in the request, for example decay.fluctuationRate",
@@ -179,6 +189,7 @@
         "type" : "object"
       },
       "ResumeRequest" : {
+        "additionalProperties" : false,
         "properties" : {
           "targetRuns" : {
             "description" : "the run to stop at from now on; leave out to keep the current target. A simulation that finished needs a higher target to have anything left to do.",
@@ -190,6 +201,7 @@
         "type" : "object"
       },
       "RunOverview" : {
+        "additionalProperties" : false,
         "properties" : {
           "chargeHistogram" : {
             "description" : "number of particles in each equally wide charge bin between 0 and 1",
@@ -244,6 +256,7 @@
         "type" : "object"
       },
       "RunSummary" : {
+        "additionalProperties" : false,
         "properties" : {
           "chargeHistogram" : {
             "$ref" : "#/components/schemas/ChargeHistogram"
@@ -288,6 +301,7 @@
         "type" : "object"
       },
       "ScalingSpec" : {
+        "additionalProperties" : false,
         "properties" : {
           "c1" : {
             "type" : "number"
@@ -316,6 +330,7 @@
         "type" : "string"
       },
       "SimulationPageView" : {
+        "additionalProperties" : false,
         "properties" : {
           "items" : {
             "description" : "the simulations on this page, the newest first",
@@ -349,6 +364,7 @@
         "type" : "object"
       },
       "SimulationSpec" : {
+        "additionalProperties" : false,
         "examples" : [ {
           "beamSize" : 50,
           "crossingsPerRun" : 20,
@@ -433,6 +449,7 @@
         "type" : "string"
       },
       "SimulationView" : {
+        "additionalProperties" : false,
         "properties" : {
           "completedRuns" : {
             "description" : "number of runs completed so far",
@@ -476,6 +493,7 @@
         "type" : "object"
       },
       "SnapshotRecord" : {
+        "additionalProperties" : false,
         "properties" : {
           "createdAt" : {
             "description" : "when the snapshot was taken",
@@ -520,6 +538,7 @@
         } ]
       },
       "SourceSpecFixed" : {
+        "additionalProperties" : false,
         "properties" : {
           "charge" : {
             "type" : "number"
@@ -536,6 +555,7 @@
         "type" : "object"
       },
       "SourceSpecRanged" : {
+        "additionalProperties" : false,
         "properties" : {
           "maxCharge" : {
             "type" : "number"
