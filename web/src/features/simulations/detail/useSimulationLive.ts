@@ -106,7 +106,8 @@ export function useSimulationLive(id: string): { connected: boolean; removed: bo
       // Runs completed while there was no connection were not told of.
       void queryClient.invalidateQueries({ queryKey: runsKey })
       // Nor were runs done again, by a simulation continued meanwhile: what they reported is
-      // fetched again. Not the first time, when it has only just been fetched.
+      // fetched again. Not the first time: the view fetches what it shows when it opens, also
+      // when it was fetched on an earlier visit (see RunCharts).
       if (connectedBefore) {
         fetchSummariesAgain(1)
       }

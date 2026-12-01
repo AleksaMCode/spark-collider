@@ -286,6 +286,20 @@ describe('live updates of a simulation', () => {
     expect(requests('GET', `${ONE}/runs/1`)).toHaveLength(0)
   })
 
+  it('fetches what a run reported again when the view opens again, however recently', async () => {
+    serve()
+    const user = await open()
+    await screen.findByText('After run 2.')
+    expect(requests('GET', `${ONE}/runs/2`)).toHaveLength(1)
+
+    // Away and back within moments; run 2 may have been done again meanwhile.
+    await user.click(screen.getByRole('link', { name: 'Simulations' }))
+    await user.click(await screen.findByRole('link', { name: '00000001' }))
+
+    await screen.findByText('After run 2.')
+    await waitFor(() => expect(requests('GET', `${ONE}/runs/2`)).toHaveLength(2))
+  })
+
   it('fetches what a run reported again when the stream connects again, not the first time', async () => {
     serve()
     await open()

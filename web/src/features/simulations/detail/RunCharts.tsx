@@ -74,6 +74,10 @@ export function RunCharts({ id, runs, scaling }: RunChartsProps) {
     ...getApiSimulationsByIdRunsByRunOptions({ path: { id, run: shown?.run ?? 0 } }),
     enabled: shown !== undefined,
     placeholderData: keepPreviousData,
+    // What was fetched on an earlier visit may be of a run that was done again since, while no
+    // stream told of it: it is fetched again when the view opens, however recently it was
+    // fetched. While the view is open, its stream keeps what was fetched up to date.
+    refetchOnMount: 'always',
   })
   const failure = error
     ? { message: describeFailure(error), retry: () => void refetch() }
