@@ -144,13 +144,21 @@ export function ComparePage() {
   })
   const waiting = simulations.some((query) => query.isPending)
 
-  // What the charts draw changes only when a simulation got further: the same runs, fetched
-  // again, are not drawn again. The signature says how far each simulation is.
+  // What the charts draw changes only when what they draw changed: the same runs, fetched again,
+  // are not drawn again. The signature holds every value they draw, of every run, so a run that
+  // is done again by a simulation continued from an older snapshot is drawn again too, though
+  // there are no more runs than before.
   const signature = loaded
-    .map(({ simulation, runs: ofIt }) => {
-      const last = ofIt.at(-1)
-      return `${simulation.id}:${ofIt.length}:${last?.run ?? 0}:${last?.meanEnergy ?? 0}`
-    })
+    .map(
+      ({ simulation, runs: ofIt }) =>
+        `${simulation.id}:` +
+        ofIt
+          .map(
+            (run) =>
+              `${run.run},${run.meanCharge},${run.meanEnergy},${run.maxEnergy},${run.durationMillis ?? ''}`,
+          )
+          .join(';'),
+    )
     .join('|')
   const compared: Compared[] = useMemo(
     () =>

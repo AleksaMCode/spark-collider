@@ -353,6 +353,27 @@ describe('a comparison of simulations', () => {
     expect(within(await rowOf('00000001')).getByText('0.4')).toBeInTheDocument()
   })
 
+  it('draws a run again that was done again, though there are no more runs', async () => {
+    hold(3, { status: 'RUNNING', completedRuns: 2 }, [run(1), run(2)])
+    serve()
+    openComparison(1, 3)
+    await rowOf('00000003')
+    /** How long simulation 3's runs took, as the chart of the computing time draws them. */
+    const computing = () => {
+      const option = screen
+        .getByRole('img', { name: /^How long the server computed/ })
+        .getAttribute('data-option')
+      const series: { name: string; data: [number, number][] }[] = JSON.parse(option ?? '{}').series
+      return series.find(({ name }) => name === '00000003')?.data.map(([, took]) => took)
+    }
+    await waitFor(() => expect(computing()).toEqual([0.5, 0.5]))
+
+    // Continued from the snapshot after run 1, it does run 2 again, which takes longer.
+    hold(3, { status: 'RUNNING', completedRuns: 2 }, [run(1), run(2, { durationMillis: 1500 })])
+
+    await waitFor(() => expect(computing()).toEqual([0.5, 1.5]), { timeout: 5000 })
+  }, 12_000)
+
   it('says which simulation could not be loaded, and compares the others', async () => {
     serve()
     openComparison(1, 2, 9)
