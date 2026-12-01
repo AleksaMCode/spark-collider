@@ -314,6 +314,30 @@ describe('live updates of a simulation', () => {
     expect(screen.getByText('Running')).toBeInTheDocument()
   })
 
+  it('does not carry a removal over to the next simulation shown', async () => {
+    const two = `/api/simulations/${idOf(2)}`
+    serve((request) => {
+      if (request.path === two) {
+        return simulation(2)
+      }
+      if (request.path === `${two}/runs`) {
+        return [run(1)]
+      }
+      return request.path.startsWith(`${two}/runs/`) ? summary(1) : undefined
+    })
+    await open()
+    FakeEventSource.latest().send('removed', { id: ID })
+    expect(await screen.findByText('This simulation was removed')).toBeInTheDocument()
+
+    // Another simulation, without leaving the page, as with the browser's Back or Forward.
+    window.history.pushState({}, '', `/simulations/${idOf(2)}`)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+
+    expect(await screen.findByRole('heading', { name: /Simulation 00000002/ })).toBeInTheDocument()
+    expect(screen.queryByText('This simulation was removed')).not.toBeInTheDocument()
+    expect(FakeEventSource.latest().url).toBe(`${two}/events`)
+  })
+
   it('says that the simulation was removed, and stops following it', async () => {
     serve()
     await open()

@@ -52,9 +52,17 @@ function Settings({ simulation }: { simulation: SimulationView }) {
   )
 }
 
-/** The live view of the simulation the address names. */
+/**
+ * The live view of the simulation the address names. Another simulation's address, as reached
+ * with the browser's Back and Forward, gets a view of its own: nothing of the one before, as that
+ * it was removed, the run chosen in it or the target typed for it, carries over.
+ */
 export function SimulationPage() {
   const { id = '' } = useParams()
+  return <OneSimulation key={id} id={id} />
+}
+
+function OneSimulation({ id }: { id: string }) {
   const { connected, removed } = useSimulationLive(id)
   const simulation = useQuery(getApiSimulationsByIdOptions({ path: { id } }))
   const runs = useQuery(getApiSimulationsByIdRunsOptions({ path: { id } }))
