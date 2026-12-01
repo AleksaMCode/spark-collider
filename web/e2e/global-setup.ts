@@ -21,7 +21,8 @@ export const PROJECT_VARIABLE = 'E2E_PROJECT'
  * What is set here in the environment reaches the tests and the configuration they read.
  */
 export default async function globalSetup(): Promise<() => Promise<void>> {
-  const given = process.env[BASE_URL_VARIABLE]
+  // Set but empty, as in "E2E_BASE_URL= make e2e", is the same as not set.
+  const given = process.env[BASE_URL_VARIABLE]?.trim() || undefined
   const stack = given ? undefined : await startStack()
   const url = given ?? stack!.url
   process.env[BASE_URL_VARIABLE] = url
