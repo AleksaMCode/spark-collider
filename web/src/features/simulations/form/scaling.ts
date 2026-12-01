@@ -160,7 +160,14 @@ export function bestCharge(partner: number, scaling: ScalingSpec): number {
   return best
 }
 
-/** A charge as it is written next to the curves. */
+/** A charge below a hundredth that is not 0, written to as many places as it takes. */
+const SMALL = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 3 })
+
+/**
+ * A charge as it is written next to the curves: to three decimals, as 0.07, or to three
+ * significant digits when it is below a hundredth. A steep penalty can make the best charge
+ * as small as 0.000009, which three decimals would write as 0, a charge that gains nothing.
+ */
 export function writtenCharge(charge: number): string {
-  return SHORT.format(charge)
+  return charge !== 0 && Math.abs(charge) < 0.01 ? SMALL.format(charge) : SHORT.format(charge)
 }

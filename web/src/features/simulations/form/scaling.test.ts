@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest'
 import type { ChartTheme } from '@/components/chart-theme'
 import { SPEC } from '@/test/data'
 import { initialValues } from './settings'
-import { bestCharge, effectOn, energyGained, PARTNERS, scalingOf, shareKept } from './scaling'
+import {
+  bestCharge,
+  effectOn,
+  energyGained,
+  PARTNERS,
+  scalingOf,
+  shareKept,
+  writtenCharge,
+} from './scaling'
 
 const THEME: ChartTheme = {
   series: ['#111111', '#222222'],
@@ -146,5 +154,26 @@ describe('the curves of the collision settings', () => {
     expect(line.data.at(-1)?.[0]).toBe(1)
     const charges = line.data.map(([charge]) => charge)
     expect(charges).toEqual([...charges].sort((one, other) => one - other))
+  })
+
+  it('write the best charge so that a tiny one is not written as 0', () => {
+    // The penalty rises around a charge of 0.000009, so the best charge is about that.
+    const tiny = { ...scaling, k1: 1, k2: 0.000009, c1: 1_000_000_000 }
+    const best = bestCharge(PARTNERS[0], tiny)
+    expect(best).toBeGreaterThan(0)
+    expect(effectOn(best, PARTNERS[0], tiny).gained).toBeGreaterThan(0)
+
+    const written = writtenCharge(best)
+    expect(written).not.toBe('0')
+    expect(Number(written)).toBeCloseTo(best, 7)
+  })
+
+  it('write ordinary charges to three decimals, and nothing as 0', () => {
+    expect(writtenCharge(0)).toBe('0')
+    expect(writtenCharge(0.07)).toBe('0.07')
+    expect(writtenCharge(0.123456)).toBe('0.123')
+    expect(writtenCharge(1)).toBe('1')
+    expect(writtenCharge(0.008995)).toBe('0.009')
+    expect(writtenCharge(0.000008995)).toBe('0.000009')
   })
 })
