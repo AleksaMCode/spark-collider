@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { matchPath, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { followStream } from '@/api/eventStream'
 import type { SimulationStatus } from '@/api/generated/types.gen'
@@ -30,8 +30,7 @@ export function EndNotices() {
   })
 
   useEffect(() => {
-    // The status the stream last told of for each simulation, which tells an end from more of
-    // the same.
+    // The status the stream last told of for each simulation, which tells an end from more of the same.
     const told = new Map<string, SimulationStatus>()
 
     const onSimulation = (event: MessageEvent<string>) => {
@@ -42,7 +41,10 @@ export function EndNotices() {
       const notice = endNoticeFor(simulation, told.get(simulation.id))
       told.set(simulation.id, simulation.status)
       const page = `/simulations/${simulation.id}`
-      if (!notice || now.current.pathname === page) {
+      // Asked of the route, not of the spelling of the address: the page of a simulation is
+      // also shown for an address in capitals, or with a slash at its end.
+      const openId = matchPath('/simulations/:id', now.current.pathname)?.params.id
+      if (!notice || openId === simulation.id) {
         return
       }
       const say =

@@ -181,6 +181,21 @@ describe('a notice that a simulation ended', () => {
     expect(screen.queryByText('Simulation 00000001 finished')).not.toBeInTheDocument()
   })
 
+  // The page of a simulation is shown for these addresses too, spelled as they are.
+  it.each([`/simulations/${idOf(1)}/`, `/SIMULATIONS/${idOf(1)}`])(
+    'is not shown for the simulation whose own page is open at %s',
+    async (address) => {
+      const stream = openAt(address)
+      await screen.findByRole('heading', { name: /Simulation 00000001/ })
+
+      stream.send('simulation', FINISHED)
+      stream.send('simulation', simulation(2, { status: 'FINISHED', completedRuns: 100 }))
+
+      expect(await screen.findByText('Simulation 00000002 finished')).toBeInTheDocument()
+      expect(screen.queryByText('Simulation 00000001 finished')).not.toBeInTheDocument()
+    },
+  )
+
   it('stops following the stream when the web interface is closed', async () => {
     window.history.pushState({}, '', '/nowhere')
     const { unmount } = render(<App />)
