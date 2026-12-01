@@ -190,11 +190,16 @@ function numbersOf(settings: object, prefix = ''): Record<string, string> {
   return numbers
 }
 
-export function initialValues(): FormValues {
+/**
+ * What the form starts with: the settings it is given, which are those of a simulation that is
+ * copied, or the defaults. The fields of the kinds of first beam and decay that those settings
+ * do not use start with the defaults, for when one of them is chosen.
+ */
+export function initialValues(settings: SimulationSpec = DEFAULTS): FormValues {
   return {
-    numbers: { ...OTHER_NUMBERS, ...numbersOf(DEFAULTS) },
-    source: DEFAULTS.source.type,
-    decay: DEFAULTS.decay.type,
+    numbers: { ...OTHER_NUMBERS, ...numbersOf(DEFAULTS), ...numbersOf(settings) },
+    source: settings.source.type,
+    decay: settings.decay.type,
   }
 }
 

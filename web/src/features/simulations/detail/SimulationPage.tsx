@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, Copy } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { describeFailure } from '@/api/errors'
 import {
@@ -9,9 +9,11 @@ import {
 import type { SimulationView } from '@/api/generated/types.gen'
 import { LiveSign } from '@/components/LiveSign'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { RunProgress } from '../RunProgress'
 import { StatusBadge } from '../StatusBadge'
+import { copyOf } from '../form/copy'
 import { Controls } from './Controls'
 import { PaceLine } from './PaceLine'
 import { RunCharts } from './RunCharts'
@@ -135,6 +137,12 @@ function OneSimulation({ id }: { id: string }) {
       )}
 
       <Controls simulation={shown} />
+      <Button variant="outline" size="sm" className="w-fit" asChild>
+        <Link to={copyOf(shown.id)}>
+          <Copy />
+          New simulation with these settings
+        </Link>
+      </Button>
       <Settings simulation={shown} />
 
       <h2 className="sr-only">Runs</h2>

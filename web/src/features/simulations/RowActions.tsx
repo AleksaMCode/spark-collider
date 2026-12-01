@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
-import { LoaderCircle, Play, Square, Trash2 } from 'lucide-react'
+import { Copy, LoaderCircle, Play, Square, Trash2 } from 'lucide-react'
 import { useEffect } from 'react'
+import { Link } from 'react-router'
 import { describeFailure } from '@/api/errors'
 import {
   deleteApiSimulationsByIdMutation,
@@ -20,6 +21,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { copyOf } from './form/copy'
 import { actionsFor } from './status'
 
 type RowActionsProps = {
@@ -62,6 +64,16 @@ export function RowActions({ simulation, onFailure, onDone }: RowActionsProps) {
 
   return (
     <div className="flex items-center justify-end gap-1">
+      {/* Always there, and first, so that it is in the same place in every row. */}
+      <Button variant="ghost" size="icon-sm" asChild>
+        <Link
+          to={copyOf(simulation.id)}
+          aria-label={`New simulation with the settings of ${name}`}
+          title="New simulation with these settings"
+        >
+          <Copy />
+        </Link>
+      </Button>
       {can.stop &&
         (stopping ? (
           <Button

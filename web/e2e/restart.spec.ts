@@ -66,7 +66,7 @@ test('the list is live again after the server was gone, and came back at another
     // The page connects again by itself, and follows what happens from then on.
     await expect(page.getByText('Live', { exact: true })).toBeVisible({ timeout: 60_000 })
     const { id } = await own.create({ runs: 1000 })
-    await expect(page.getByRole('link', { name: shortName(id) })).toBeVisible()
+    await expect(page.getByRole('link', { name: shortName(id), exact: true })).toBeVisible()
   } finally {
     await docker('rm', '--force', holder)
   }

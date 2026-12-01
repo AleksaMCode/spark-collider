@@ -53,8 +53,8 @@ export function SimulationsTable({
           <TableHead>Progress</TableHead>
           <TableHead className="text-right">Beam size</TableHead>
           <TableHead>Created</TableHead>
-          {/* As wide as two icons, so that rows with one, two or none are alike. */}
-          <TableHead className="w-20">
+          {/* As wide as three icons, so that rows with one, two or three are alike. */}
+          <TableHead className="w-28">
             <span className="sr-only">Actions</span>
           </TableHead>
         </TableRow>

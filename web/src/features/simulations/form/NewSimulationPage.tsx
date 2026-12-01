@@ -1,9 +1,12 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { type FormEvent, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
-import { isApiError } from '@/api/errors'
-import { postApiSimulationsMutation } from '@/api/generated/@tanstack/react-query.gen'
-import type { DecayMode, SourceSpec } from '@/api/generated/types.gen'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import { describeFailure, isApiError } from '@/api/errors'
+import {
+  getApiSimulationsByIdOptions,
+  postApiSimulationsMutation,
+} from '@/api/generated/@tanstack/react-query.gen'
+import type { DecayMode, SimulationView, SourceSpec } from '@/api/generated/types.gen'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -17,6 +20,8 @@ import {
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Skeleton } from '@/components/ui/skeleton'
+import { COPY_OF } from './copy'
 import { PenaltyCurves } from './PenaltyCurves'
 import {
   BEAM,
@@ -101,10 +106,13 @@ function SectionOf({ section, children }: { section: Section; children: React.Re
   )
 }
 
-/** The form that creates a simulation. */
-export function NewSimulationPage() {
+/**
+ * The form that creates a simulation. It starts with the settings of the simulation it is given
+ * a copy of, or with the defaults.
+ */
+function SimulationForm({ copied }: { copied?: SimulationView }) {
   const navigate = useNavigate()
-  const [values, setValues] = useState(initialValues)
+  const [values, setValues] = useState(() => initialValues(copied?.spec))
   const [problems, setProblems] = useState<Record<string, string>>({})
   const [refusal, setRefusal] = useState<string>()
   // The values the last request was made of. They can be changed while it is on its way.
@@ -194,8 +202,23 @@ export function NewSimulationPage() {
       <div>
         <h1 className="text-xl font-semibold">New simulation</h1>
         <p className="text-sm text-muted-foreground">
-          It starts with the settings the simulation uses by itself. It waits in the queue until it
-          is its turn to run.
+          {copied ? (
+            <>
+              It starts with the settings of simulation{' '}
+              <Link
+                to={`/simulations/${copied.id}`}
+                title={copied.id}
+                className="font-mono text-xs underline underline-offset-4"
+              >
+                {copied.id.slice(0, 8)}
+              </Link>
+              . With the same random seed and settings it would give the same results, so change
+              what is to be tried.
+            </>
+          ) : (
+            'It starts with the settings the simulation uses by itself.'
+          )}{' '}
+          It waits in the queue until it is its turn to run.
         </p>
       </div>
 
@@ -282,4 +305,46 @@ export function NewSimulationPage() {
       </div>
     </form>
   )
+}
+
+/**
+ * The screen on which a simulation is created: the form, with the defaults, or with the settings
+ * of the simulation the address names. Those are fetched first, since the form starts with them.
+ */
+export function NewSimulationPage() {
+  const [parameters] = useSearchParams()
+  const from = parameters.get(COPY_OF)?.trim() || undefined
+  const copied = useQuery({
+    ...getApiSimulationsByIdOptions({ path: { id: from ?? '' } }),
+    enabled: from !== undefined,
+  })
+
+  if (from !== undefined && copied.isPending) {
+    return (
+      <div
+        className="flex max-w-4xl flex-col gap-4"
+        aria-busy="true"
+        aria-label="Loading the settings"
+      >
+        <Skeleton className="h-9 w-64" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    )
+  }
+  if (from !== undefined && copied.error) {
+    // The form is still of use: it starts with the defaults, and says why.
+    return (
+      <div className="flex flex-col gap-6">
+        <Alert variant="destructive" className="max-w-4xl">
+          <AlertTitle>The settings of simulation {from.slice(0, 8)} could not be copied</AlertTitle>
+          <AlertDescription>
+            {describeFailure(copied.error)} The form starts with the usual settings.
+          </AlertDescription>
+        </Alert>
+        <SimulationForm />
+      </div>
+    )
+  }
+  // Another simulation to copy is another form: what was typed into the one before is not kept.
+  return <SimulationForm key={copied.data?.id ?? 'new'} copied={copied.data} />
 }
