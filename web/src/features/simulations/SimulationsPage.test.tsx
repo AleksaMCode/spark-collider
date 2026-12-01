@@ -411,6 +411,73 @@ describe('live updates of the list', () => {
     await waitFor(() => expect(asked.length).toBeGreaterThan(requests))
   })
 
+  it('asks for the list again after it could not be fetched, when the stream tells of anything', async () => {
+    // The server is back at another address, and what is between it and the browser still
+    // sends some requests to the old one for a while: the stream is connected, the list fails.
+    let reachable = true
+    let held = [simulation(1)]
+    serveList(() =>
+      reachable
+        ? pageOf(held)
+        : new Response('Bad Gateway', { status: 502, statusText: 'Bad Gateway' }),
+    )
+    render(<App />)
+    await screen.findByText('00000001')
+    const stream = FakeEventSource.latest()
+
+    reachable = false
+    stream.open()
+    // A simulation is created meanwhile, and starts. The list is asked for, to no avail.
+    held = [simulation(2), simulation(1)]
+    stream.send('simulation', simulation(2, { status: 'QUEUED', completedRuns: 0 }))
+    stream.send('simulation', simulation(2, { completedRuns: 0 }))
+    expect(
+      await screen.findByText('The simulations could not be loaded', {}, { timeout: 5000 }),
+    ).toBeInTheDocument()
+
+    // The list can be fetched again. Nothing but the progress of that simulation is told from
+    // here on, which is no news to any page: the list is still owed, and is asked for.
+    reachable = true
+    stream.send('simulation', simulation(2, { completedRuns: 1 }))
+
+    expect(await screen.findByText('00000002')).toBeInTheDocument()
+    expect(screen.queryByText('The simulations could not be loaded')).not.toBeInTheDocument()
+    // Once it is there, progress is shown in place again, without asking.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const requests = asked.length
+    stream.send('simulation', simulation(2, { completedRuns: 2 }))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(asked).toHaveLength(requests)
+  }, 15_000)
+
+  it('asks for the list again after it could not be fetched, also for a simulation it shows', async () => {
+    let reachable = true
+    let held = [simulation(1)]
+    serveList(() =>
+      reachable
+        ? pageOf(held)
+        : new Response('Bad Gateway', { status: 502, statusText: 'Bad Gateway' }),
+    )
+    render(<App />)
+    await screen.findByText('00000001')
+    const stream = FakeEventSource.latest()
+
+    reachable = false
+    stream.open()
+    expect(
+      await screen.findByText('The simulations could not be loaded', {}, { timeout: 5000 }),
+    ).toBeInTheDocument()
+
+    // Another simulation was created while the list could not be fetched, which nothing tells
+    // of now. The one the list had makes progress: the list is asked for again, and has both.
+    held = [simulation(2), simulation(1, { completedRuns: 11 })]
+    reachable = true
+    stream.send('simulation', simulation(1, { completedRuns: 11 }))
+
+    expect(await screen.findByText('00000002')).toBeInTheDocument()
+    expect(screen.getByText('00000001')).toBeInTheDocument()
+  }, 15_000)
+
   it('leaves the list alone when the stream sends something that is not a simulation', async () => {
     serveList(() => pageOf([simulation(1)]))
     render(<App />)

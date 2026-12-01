@@ -59,7 +59,8 @@ function readRemovedId(data: string): string | undefined {
  * A simulation that only progressed is changed in place, in every page that shows it. That is
  * the common case, and needs no request. Anything that can move simulations between pages, or
  * in and out of a filter, makes the pages be fetched again: a new simulation, a change of status,
- * a removal, or a connection that was lost and came back.
+ * a removal, or a connection that was lost and came back. So does anything at all while a page
+ * could not be fetched.
  *
  * @param onRemoved told the id of every simulation the server says was removed
  */
@@ -126,20 +127,26 @@ export function useSimulationEvents(onRemoved?: (id: string) => void): { connect
       const before = told.get(simulation.id)?.status
       told.set(simulation.id, simulation)
 
+      // A page that could not be fetched is still owed. The stream being connected does not mean
+      // every request gets through, as when the server came back at another address and some
+      // requests still go to the old one for a while. So anything the stream tells of is a
+      // reason to ask again, unless a page is being asked for already.
+      const pages = queryClient.getQueryCache().findAll({ predicate: isSimulationPage })
+      const owed =
+        pages.some((query) => query.state.status === 'error') &&
+        !pages.some((query) => query.state.fetchStatus === 'fetching')
+
       // No page that was fetched shows it, so there is no row to change. The pages are fetched
       // again only for news: a simulation not told of before, which may be new, or another
       // status, which may move it into a page. More progress of one that no page shows, as a
       // running one while the finished ones are shown, changes none of them.
-      const showing = queryClient
-        .getQueryCache()
-        .findAll({ predicate: isSimulationPage })
-        .some((query) =>
-          (query.state.data as SimulationPageView | undefined)?.items.some(
-            (item) => item.id === simulation.id,
-          ),
-        )
+      const showing = pages.some((query) =>
+        (query.state.data as SimulationPageView | undefined)?.items.some(
+          (item) => item.id === simulation.id,
+        ),
+      )
       if (!showing) {
-        if (before !== simulation.status) {
+        if (before !== simulation.status || owed) {
           fetchAgain()
         }
         return
@@ -155,10 +162,10 @@ export function useSimulationEvents(onRemoved?: (id: string) => void): { connect
         .map(({ queryKey }) => queryKey)
       void queryClient
         .cancelQueries({ predicate: isSimulationPage })
-        .then(() => showChange(simulation, onTheirWay))
+        .then(() => showChange(simulation, onTheirWay, owed))
     }
 
-    const showChange = (simulation: SimulationView, onTheirWay: QueryKey[]) => {
+    const showChange = (simulation: SimulationView, onTheirWay: QueryKey[], owed: boolean) => {
       // Only progress when every page that shows the simulation shows it with the same status:
       // a page that holds it with another status, or none that holds it, may now be wrong.
       let shownAnywhere = false
@@ -189,7 +196,9 @@ export function useSimulationEvents(onRemoved?: (id: string) => void): { connect
           })
         }
       }
-      if (!shownAnywhere || statusChanged) {
+      // Changing a row makes a page that could not be fetched look as if it had been: it is
+      // shown again, with what it had before. It is still owed, and asked for.
+      if (!shownAnywhere || statusChanged || owed) {
         fetchAgain()
         return
       }
