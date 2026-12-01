@@ -66,10 +66,29 @@ export async function makeSeeds(api: Api): Promise<Seeds> {
     ])
     return { plain, mixed, long, paused }
   } catch (failure) {
-    // What cannot be removed does not hide why the seeds could not be made.
-    await Promise.allSettled(made.map((id) => api.discard(id)))
-    throw failure
+    // Every one is tried, whatever happens to the others. What cannot be removed is said too,
+    // so that it is known what was left behind, but it does not hide why the seeds could not be
+    // made: that stays the error, and is the cause of the one that says both.
+    const removals = await Promise.allSettled(made.map((id) => api.discard(id)))
+    const left = removals.flatMap((removal, index) =>
+      removal.status === 'rejected' ? [{ id: made[index], why: removal.reason as unknown }] : [],
+    )
+    if (left.length === 0) {
+      throw failure
+    }
+    throw new AggregateError(
+      [failure, ...left.map(({ why }) => why)],
+      `The seeds could not be made (${messageOf(failure)}), and ${left.length} of the ` +
+        `simulations made for them could not be removed: ` +
+        left.map(({ id, why }) => `${id} (${messageOf(why)})`).join(', '),
+      { cause: failure },
+    )
   }
+}
+
+/** What went wrong, in words. */
+function messageOf(failure: unknown): string {
+  return failure instanceof Error ? failure.message : String(failure)
 }
 
 /** Every simulation of the seeds. */
