@@ -297,6 +297,45 @@ describe('live updates of the list', () => {
     await waitFor(() => expect(asked.length).toBeGreaterThan(requests))
   })
 
+  it('keeps progress that is told while the page is being fetched again', async () => {
+    // The first answer is from before; the second is read before the progress, and held back
+    // until the test lets it go; every later one has the progress.
+    let answers = 0
+    let answerHeld: () => void = () => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        answers++
+        if (answers === 1) {
+          return Response.json(pageOf([simulation(1)]))
+        }
+        if (answers === 2) {
+          return new Promise<Response>(
+            (resolve) => (answerHeld = () => resolve(Response.json(pageOf([simulation(1)])))),
+          )
+        }
+        return Response.json(pageOf([simulation(1, { completedRuns: 37 })]))
+      }),
+    )
+    render(<App />)
+    await screen.findByText('10 of 100 runs')
+
+    // Connecting fetches the page again; while that is on its way, progress is told.
+    const stream = FakeEventSource.latest()
+    stream.open()
+    await waitFor(() => expect(answers).toBe(2))
+    stream.send('simulation', simulation(1, { completedRuns: 37 }))
+    expect(await screen.findByText('37 of 100 runs')).toBeInTheDocument()
+
+    // The answer read before the progress arrives last.
+    answerHeld()
+
+    // The progress stays, and the page was asked for again after it.
+    await waitFor(() => expect(answers).toBe(3))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.getByText('37 of 100 runs')).toBeInTheDocument()
+  })
+
   it('fetches the page again when the connection comes back', async () => {
     serveList(() => pageOf([simulation(1)]))
     render(<App />)

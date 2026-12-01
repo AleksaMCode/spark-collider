@@ -1,4 +1,4 @@
-import { type Query, useQueryClient } from '@tanstack/react-query'
+import { type Query, type QueryKey, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { followStream } from '@/api/eventStream'
 import type { SimulationPageView, SimulationView } from '@/api/generated/types.gen'
@@ -86,6 +86,20 @@ export function useSimulationEvents(onRemoved?: (id: string) => void): { connect
       if (!simulation) {
         return
       }
+      // A page on its way may have been read before this, and its answer would take the place
+      // of the row changed here. So pages on their way are cancelled first, and the row changed
+      // once that is done: a cancelled page puts back what it had, which would otherwise undo the
+      // change. They were on their way for a reason, so they are asked for again after it.
+      const onTheirWay = queryClient
+        .getQueryCache()
+        .findAll({ predicate: isSimulationPage, fetchStatus: 'fetching' })
+        .map(({ queryKey }) => queryKey)
+      void queryClient
+        .cancelQueries({ predicate: isSimulationPage })
+        .then(() => showChange(simulation, onTheirWay))
+    }
+
+    const showChange = (simulation: SimulationView, onTheirWay: QueryKey[]) => {
       // Only progress when every page that shows the simulation shows it with the same status:
       // a page that holds it with another status, or none that holds it, may now be wrong.
       let shownAnywhere = false
@@ -118,6 +132,10 @@ export function useSimulationEvents(onRemoved?: (id: string) => void): { connect
       }
       if (!shownAnywhere || statusChanged) {
         fetchAgain()
+        return
+      }
+      for (const queryKey of onTheirWay) {
+        void queryClient.invalidateQueries({ queryKey, exact: true })
       }
     }
 
