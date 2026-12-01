@@ -51,3 +51,8 @@ class NothingResizes {
   disconnect() {}
 }
 globalThis.ResizeObserver ??= NothingResizes
+
+// Nor does it have a pointer to capture, which the notices ask for when one of them is pressed.
+Element.prototype.setPointerCapture ??= () => {}
+Element.prototype.releasePointerCapture ??= () => {}
+Element.prototype.hasPointerCapture ??= () => false
