@@ -126,16 +126,33 @@ export class Api {
     }
   }
 
-  /** Removes a simulation, stopping it first if it is waiting or running. Gone already is fine. */
+  /**
+   * Removes a simulation, stopping it first if it is waiting or running. Gone already is fine,
+   * and so is one that stopped by itself before it was told to. Anything else the server answers
+   * fails, so that a simulation left behind does not go unnoticed.
+   */
   async discard(id: string): Promise<void> {
-    const found = await this.send<SimulationView>('GET', `/api/simulations/${id}`)
+    const path = `/api/simulations/${id}`
+    const found = await this.send<SimulationView>('GET', path)
     if (found.status === 404) {
       return
     }
+    expectAnswer(found, [200], `GET ${path}`)
     if (isActive(found.body.status)) {
-      await this.send('POST', `/api/simulations/${id}/stop`)
+      // 409: it is no longer waiting or running, as it finished in the meantime.
+      expectAnswer(await this.send('POST', `${path}/stop`), [200, 409], `POST ${path}/stop`)
       await this.until(id, ['STOPPED', 'FINISHED', 'FAILED', 'INTERRUPTED'])
     }
-    await this.send('DELETE', `/api/simulations/${id}`)
+    // 404: it was removed in the meantime.
+    expectAnswer(await this.send('DELETE', path), [204, 404], `DELETE ${path}`)
+  }
+}
+
+/** Fails unless the server answered with one of the statuses that are expected. */
+function expectAnswer(answer: Answer<unknown>, expected: number[], request: string): void {
+  if (!expected.includes(answer.status)) {
+    throw new Error(
+      `${request} answered ${answer.status}, not ${expected.join(' or ')}: ${JSON.stringify(answer.body)}`,
+    )
   }
 }
