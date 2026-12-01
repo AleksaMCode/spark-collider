@@ -99,10 +99,18 @@ export function useSimulationLive(id: string): { connected: boolean; removed: bo
       }
     }
 
+    // Whether the stream was connected before, so that this connection is a connection again.
+    let connectedBefore = false
     const onOpen = () => {
       setConnected(true)
       // Runs completed while there was no connection were not told of.
       void queryClient.invalidateQueries({ queryKey: runsKey })
+      // Nor were runs done again, by a simulation continued meanwhile: what they reported is
+      // fetched again. Not the first time, when it has only just been fetched.
+      if (connectedBefore) {
+        fetchSummariesAgain(1)
+      }
+      connectedBefore = true
     }
     const onError = () => setConnected(false)
 

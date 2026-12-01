@@ -286,6 +286,25 @@ describe('live updates of a simulation', () => {
     expect(requests('GET', `${ONE}/runs/1`)).toHaveLength(0)
   })
 
+  it('fetches what a run reported again when the stream connects again, not the first time', async () => {
+    serve()
+    await open()
+    await screen.findByText('After run 2.')
+    const stream = FakeEventSource.latest()
+    const asked = () => requests('GET', `${ONE}/runs/2`).length
+
+    // The first connection: what run 2 reported has only just been fetched.
+    stream.open()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(asked()).toBe(1)
+
+    // Connected again: run 2 may have been done again meanwhile.
+    stream.fail()
+    stream.open()
+
+    await waitFor(() => expect(asked()).toBe(2))
+  })
+
   it('fetches the runs again when one was missed', async () => {
     serve()
     await open()
