@@ -30,6 +30,8 @@ type RowActionsProps = {
   onFailure: (why: string | undefined) => void
   /** Called once something was done, so that the list can be fetched again. */
   onDone: () => void
+  /** Called once the simulation was removed, with its id. */
+  onRemoved: (id: string) => void
 }
 
 /**
@@ -37,7 +39,7 @@ type RowActionsProps = {
  * it where it was stopped, was interrupted or failed, and remove it otherwise. Each is an icon
  * with its meaning as a name and a tooltip.
  */
-export function RowActions({ simulation, onFailure, onDone }: RowActionsProps) {
+export function RowActions({ simulation, onFailure, onDone, onRemoved }: RowActionsProps) {
   const name = simulation.id.slice(0, 8)
   const path = { id: simulation.id }
   const can = actionsFor(simulation.status)
@@ -49,7 +51,16 @@ export function RowActions({ simulation, onFailure, onDone }: RowActionsProps) {
   }
   const stop = useMutation({ ...postApiSimulationsByIdStopMutation(), ...answered })
   const resume = useMutation({ ...postApiSimulationsByIdResumeMutation(), ...answered })
-  const remove = useMutation({ ...deleteApiSimulationsByIdMutation(), ...answered })
+  const remove = useMutation({
+    ...deleteApiSimulationsByIdMutation(),
+    ...answered,
+    // The server's answer is enough to know that it is gone. The stream tells of it too, but
+    // may not be connected just then.
+    onSuccess: () => {
+      onRemoved(simulation.id)
+      onDone()
+    },
+  })
 
   // A running simulation finishes its run before it stops, which can take a while. Once it has
   // stopped, the request to stop it is over and done with: if it runs again later, it is not

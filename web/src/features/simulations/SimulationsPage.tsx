@@ -22,9 +22,8 @@ export function SimulationsPage() {
   // are no longer ticked once the server says they were removed. Since a removal can also happen
   // while the stream is not connected, they can all be unticked at once too.
   const [chosen, setChosen] = useState<string[]>([])
-  const { connected } = useSimulationEvents((removed) =>
-    setChosen((current) => current.filter((id) => id !== removed)),
-  )
+  const untick = (removed: string) => setChosen((current) => current.filter((id) => id !== removed))
+  const { connected } = useSimulationEvents(untick)
   const choose = (id: string, ticked: boolean) =>
     setChosen((current) =>
       ticked
@@ -131,6 +130,7 @@ export function SimulationsPage() {
           onChoose={choose}
           onFailure={setFailure}
           onDone={fetchAgain}
+          onRemoved={untick}
         />
       )}
 

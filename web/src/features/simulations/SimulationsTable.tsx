@@ -27,6 +27,8 @@ type SimulationsTableProps = {
   onFailure: (why: string | undefined) => void
   /** Called once something was done to a simulation. */
   onDone: () => void
+  /** Called once a simulation was removed, with its id. */
+  onRemoved: (id: string) => void
 }
 
 /**
@@ -40,6 +42,7 @@ export function SimulationsTable({
   onChoose,
   onFailure,
   onDone,
+  onRemoved,
 }: SimulationsTableProps) {
   return (
     <Table>
@@ -94,7 +97,12 @@ export function SimulationsTable({
               </time>
             </TableCell>
             <TableCell>
-              <RowActions simulation={simulation} onFailure={onFailure} onDone={onDone} />
+              <RowActions
+                simulation={simulation}
+                onFailure={onFailure}
+                onDone={onDone}
+                onRemoved={onRemoved}
+              />
             </TableCell>
           </TableRow>
         ))}

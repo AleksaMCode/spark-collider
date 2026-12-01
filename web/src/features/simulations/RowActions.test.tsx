@@ -203,6 +203,33 @@ describe('removing a simulation from the list', () => {
     )
   })
 
+  it('is no longer ticked for a comparison, also when the stream does not tell of it', async () => {
+    serve((request) => {
+      if (request.method === 'DELETE' && request.path === ONE) {
+        held = held.filter((each) => each.id !== idOf(1))
+        return new Response(null, { status: 204 })
+      }
+      return undefined
+    })
+    const user = await openList()
+    await user.click(screen.getByRole('checkbox', { name: 'Compare simulation 00000001' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Compare simulation 00000002' }))
+    expect(screen.getByRole('link', { name: 'Compare 2' })).toBeInTheDocument()
+
+    // The stream is not connected: nothing but the answer says the simulation is gone.
+    await user.click(action('Remove')!)
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Remove simulation',
+      }),
+    )
+
+    // Only the one that was removed is unticked.
+    expect(await screen.findByRole('button', { name: 'Clear the 1 ticked' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /^Compare \d/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Compare simulation 00000002' })).toBeChecked()
+  })
+
   it('removes it once that is confirmed, and shows the list without it', async () => {
     serve((request) => {
       if (request.method === 'DELETE' && request.path === ONE) {
