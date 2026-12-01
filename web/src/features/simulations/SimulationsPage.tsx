@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { describeFailure } from '@/api/errors'
@@ -10,7 +11,7 @@ import { comparisonOf, MOST } from './compare/comparison'
 import { Pager } from './Pager'
 import { SimulationsTable } from './SimulationsTable'
 import { isStatusFilter, STATUS_FILTERS, type StatusFilter } from './status'
-import { useSimulationEvents } from './useSimulationEvents'
+import { isSimulationPage, useSimulationEvents } from './useSimulationEvents'
 import { useSimulationPage } from './useSimulationPage'
 
 /** The list of simulations: a filter, the table of one page, and the way to the other pages. */
@@ -31,6 +32,13 @@ export function SimulationsPage() {
         : current.filter((other) => other !== id),
     )
   const { data, error, isPending, isFetching, isPlaceholderData } = useSimulationPage(page, filter)
+
+  // What was asked of a simulation from its row and could not be done.
+  const [failure, setFailure] = useState<string>()
+  const queryClient = useQueryClient()
+  // The stream tells of what was done, and the list follows it. It is fetched again all the same:
+  // the stream may not be connected just then.
+  const fetchAgain = () => void queryClient.invalidateQueries({ predicate: isSimulationPage })
 
   // The page that is shown can stop existing: its simulations were removed, or left the filter.
   // Then the last page there is takes its place, decided while rendering and not afterwards.
@@ -91,6 +99,13 @@ export function SimulationsPage() {
         ))}
       </ToggleGroup>
 
+      {failure && (
+        <Alert variant="destructive">
+          <AlertTitle>That could not be done</AlertTitle>
+          <AlertDescription>{failure}</AlertDescription>
+        </Alert>
+      )}
+
       {error ? (
         <Alert variant="destructive">
           <AlertTitle>The simulations could not be loaded</AlertTitle>
@@ -114,6 +129,8 @@ export function SimulationsPage() {
           chosen={chosen}
           mayChooseMore={chosen.length < MOST}
           onChoose={choose}
+          onFailure={setFailure}
+          onDone={fetchAgain}
         />
       )}
 

@@ -9,6 +9,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Checkbox } from '@/components/ui/checkbox'
+import { RowActions } from './RowActions'
 import { RunProgress } from './RunProgress'
 import { StatusBadge } from './StatusBadge'
 
@@ -22,14 +23,23 @@ type SimulationsTableProps = {
   /** Whether one more may be ticked. */
   mayChooseMore: boolean
   onChoose: (id: string, chosen: boolean) => void
+  /** Called when something is asked of a simulation, with nothing, and when it failed, with why. */
+  onFailure: (why: string | undefined) => void
+  /** Called once something was done to a simulation. */
+  onDone: () => void
 }
 
-/** The simulations of one page, one row each, each with a box to tick it for a comparison. */
+/**
+ * The simulations of one page, one row each, each with a box to tick it for a comparison and,
+ * at its end, what can be done to it.
+ */
 export function SimulationsTable({
   simulations,
   chosen,
   mayChooseMore,
   onChoose,
+  onFailure,
+  onDone,
 }: SimulationsTableProps) {
   return (
     <Table>
@@ -43,6 +53,10 @@ export function SimulationsTable({
           <TableHead>Progress</TableHead>
           <TableHead className="text-right">Beam size</TableHead>
           <TableHead>Created</TableHead>
+          {/* As wide as two icons, so that rows with one, two or none are alike. */}
+          <TableHead className="w-20">
+            <span className="sr-only">Actions</span>
+          </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -78,6 +92,9 @@ export function SimulationsTable({
               <time dateTime={simulation.createdAt}>
                 {WHEN.format(new Date(simulation.createdAt))}
               </time>
+            </TableCell>
+            <TableCell>
+              <RowActions simulation={simulation} onFailure={onFailure} onDone={onDone} />
             </TableCell>
           </TableRow>
         ))}

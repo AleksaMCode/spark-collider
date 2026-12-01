@@ -68,3 +68,37 @@ test('the list is shown a page at a time, and filtered by status', async ({ page
   await page.getByRole('button', { name: 'Previous page' }).click()
   await expect(page.getByText(/^Page 1 of [2-9]$/)).toBeVisible()
 })
+
+test('a simulation is stopped, continued and removed from its row of the list', async ({
+  page,
+  own,
+}) => {
+  // Far more runs than it completes while the test goes on.
+  const { id } = await own.create({ runs: 100_000 })
+  const name = shortName(id)
+  await page.goto('/')
+  const row = page.getByRole('row').filter({ has: page.getByRole('link', { name }) })
+
+  // It waits or runs, so it can only be stopped.
+  await expect(row.getByRole('button', { name: `Remove simulation ${name}` })).toBeHidden()
+  await row.getByRole('button', { name: `Stop simulation ${name}` }).click()
+  await expect(row.getByText('Stopped', { exact: true })).toBeVisible()
+
+  // Stopped, it can be continued, without saying how far.
+  await row.getByRole('button', { name: `Continue simulation ${name}` }).click()
+  await expect(row.getByText(/^(Queued|Running)$/)).toBeVisible()
+
+  await row.getByRole('button', { name: `Stop simulation ${name}` }).click()
+  await expect(row.getByText('Stopped', { exact: true })).toBeVisible()
+
+  // And removed, after being asked whether that is meant.
+  await row.getByRole('button', { name: `Remove simulation ${name}` }).click()
+  const question = page.getByRole('alertdialog')
+  await expect(question).toContainText(`Remove simulation ${name}?`)
+  await question.getByRole('button', { name: 'Remove simulation' }).click()
+
+  // While the question is open the rest of the page counts as hidden, so the question has to be
+  // gone before the row can be said to be.
+  await expect(question).toBeHidden()
+  await expect(page.getByRole('link', { name })).toBeHidden()
+})

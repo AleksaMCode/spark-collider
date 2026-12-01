@@ -8,7 +8,7 @@ import { STATUS_LABELS } from './status'
 export const EVENTS_URL = '/api/events'
 
 /** Whether a cached query is one of the pages of the list of simulations. */
-function isSimulationPage(query: Query): boolean {
+export function isSimulationPage(query: Query): boolean {
   const key = query.queryKey[0]
   return typeof key === 'object' && key !== null && '_id' in key && key._id === 'getApiSimulations'
 }
