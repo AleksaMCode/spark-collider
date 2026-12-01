@@ -1,3 +1,4 @@
+import { focusManager } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -60,6 +61,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
+  focusManager.setFocused(undefined)
   vi.unstubAllGlobals()
   window.history.pushState({}, '', '/')
 })
@@ -152,6 +155,35 @@ describe('a new simulation with the settings of another', () => {
 
     await waitFor(() => expect(created()).toHaveLength(1))
     expect(created()[0]).toEqual({ ...OTHER, scaling: { ...OTHER.scaling, k1: 0.1 } })
+  })
+
+  it('keeps what was typed when the copied simulation cannot be fetched again later', async () => {
+    serve()
+    window.history.pushState({}, '', copyOf(idOf(1)))
+    const user = userEvent.setup()
+    render(<App />)
+    const beamSize = await screen.findByLabelText('Beam size')
+    await user.clear(beamSize)
+    await user.type(beamSize, '123')
+
+    // Later, the simulation that was copied is gone, and the window gets the focus again, at
+    // which what was fetched a while ago is fetched again.
+    const fetched = () => sent.filter((request) => request.path === `/api/simulations/${idOf(1)}`)
+    const before = fetched().length
+    held = undefined
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 60_000)
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    // It is asked for again, and once more after that failed.
+    await waitFor(() => expect(fetched().length).toBeGreaterThanOrEqual(before + 2), {
+      timeout: 5000,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+
+    expect(screen.getByLabelText('Beam size')).toHaveValue('123')
+    expect(screen.queryByText(/could not be copied/)).not.toBeInTheDocument()
+    expect(screen.getByText(/^It starts with the settings of simulation/)).toBeInTheDocument()
   })
 
   it('starts with the usual settings, and says why, when that simulation is gone', async () => {

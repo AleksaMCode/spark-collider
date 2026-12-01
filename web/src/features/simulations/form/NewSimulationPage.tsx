@@ -331,7 +331,11 @@ export function NewSimulationPage() {
       </div>
     )
   }
-  if (from !== undefined && copied.error) {
+  // Only when the settings could never be fetched. Once the form has them, they are fetched again
+  // now and then, as when the window gets the focus back, and that can fail: the simulation may
+  // have been removed, or the server be gone. The form is then kept as it is, with what was typed
+  // into it; it has all it needs from the simulation already.
+  if (from !== undefined && copied.error && !copied.data) {
     // The form is still of use: it starts with the defaults, and says why.
     return (
       <div className="flex flex-col gap-6">
