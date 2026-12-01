@@ -238,6 +238,7 @@ export function ComparePage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Simulation</TableHead>
+                <TableHead>Name</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Runs</TableHead>
                 <TableHead className="text-right">Mean charge</TableHead>
@@ -252,7 +253,11 @@ export function ComparePage() {
                 return (
                   <TableRow key={simulation.id}>
                     <TableCell>
-                      <Named color={color} id={simulation.id} name={nameOf(simulation)} />
+                      <Named color={color} id={simulation.id} />
+                    </TableCell>
+                    {/* Empty for a simulation without a name; a long one is whole on hover. */}
+                    <TableCell className="max-w-64 truncate" title={nameOf(simulation)}>
+                      {nameOf(simulation)}
                     </TableCell>
                     <TableCell>
                       <StatusBadge status={simulation.status} />

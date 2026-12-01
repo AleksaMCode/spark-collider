@@ -102,15 +102,24 @@ describe('what a simulation is called', () => {
 })
 
 describe('the name of a simulation on screen', () => {
-  it('is in the list, next to the start of its id', async () => {
+  it('is in the list, in a column of its own next to the id', async () => {
     serve()
     render(<App />)
 
-    const row = (await screen.findByRole('link', { name: '00000001' })).closest('tr')!
-    expect(within(row).getByText('k1 at 0.9')).toBeInTheDocument()
-    // A simulation without a name is shown by its id alone.
+    const link = await screen.findByRole('link', { name: '00000001' })
+    expect(screen.getAllByRole('columnheader').map((head) => head.textContent)).toEqual(
+      expect.arrayContaining(['Simulation', 'Name']),
+    )
+    // The id is alone in its cell, and the name is in the next one, whole on hover.
+    expect(link.closest('td')).toHaveTextContent(/^00000001$/)
+    const cell = within(link.closest('tr')!).getByRole('cell', { name: 'k1 at 0.9' })
+    expect(cell).toBe(link.closest('td')!.nextElementSibling)
+    expect(cell).toHaveAttribute('title', 'k1 at 0.9')
+    // A simulation without a name has nothing there.
     const other = screen.getByRole('link', { name: '00000002' }).closest('td')!
     expect(other).toHaveTextContent(/^00000002$/)
+    expect(other.nextElementSibling).toBeEmptyDOMElement()
+    expect(other.nextElementSibling).not.toHaveAttribute('title')
   })
 
   it('is the heading of its page, or "Simulation" for one without a name', async () => {
@@ -142,7 +151,11 @@ describe('the name of a simulation on screen', () => {
     render(<App />)
 
     const [first] = await screen.findAllByRole('link', { name: '00000001' })
-    expect(first.closest('td')).toHaveTextContent('k1 at 0.9')
+    // In the table it has a column of its own, which is empty for one without a name.
+    expect(first.closest('td')).toHaveTextContent(/^00000001$/)
+    expect(first.closest('td')!.nextElementSibling).toHaveTextContent(/^k1 at 0.9$/)
+    const [second] = screen.getAllByRole('link', { name: '00000002' })
+    expect(second.closest('td')!.nextElementSibling).toBeEmptyDOMElement()
     const chart = await screen.findByRole('img', { name: /^Mean charge after each run/ })
     await waitFor(() =>
       expect(

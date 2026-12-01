@@ -34,7 +34,7 @@ test('a simulation is given a name when it is created, and another on its page',
   const row = page
     .getByRole('row')
     .filter({ has: page.getByRole('link', { name: short, exact: true }) })
-  await expect(row).toContainText('Second try')
+  await expect(row.getByRole('cell', { name: 'Second try', exact: true })).toBeVisible()
 })
 
 test('a name given somewhere else shows at once, and is taken away again', async ({

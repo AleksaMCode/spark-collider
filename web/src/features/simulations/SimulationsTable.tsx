@@ -53,6 +53,7 @@ export function SimulationsTable({
             <span className="sr-only">Compare</span>
           </TableHead>
           <TableHead>Simulation</TableHead>
+          <TableHead>Name</TableHead>
           <TableHead>Status</TableHead>
           <TableHead>Progress</TableHead>
           <TableHead className="text-right">Beam size</TableHead>
@@ -82,9 +83,10 @@ export function SimulationsTable({
               >
                 {simulation.id.slice(0, 8)}
               </Link>
-              {nameOf(simulation) && (
-                <span className="ml-2 font-sans text-sm">{nameOf(simulation)}</span>
-              )}
+            </TableCell>
+            {/* Empty for a simulation without a name. A long name is cut off, and whole on hover. */}
+            <TableCell className="max-w-64 truncate" title={nameOf(simulation)}>
+              {nameOf(simulation)}
             </TableCell>
             <TableCell>
               <StatusBadge status={simulation.status} />
