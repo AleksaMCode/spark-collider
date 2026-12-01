@@ -330,13 +330,24 @@ final class SimulationExecution {
             }));
   }
 
+  /**
+   * Stores how far a simulation is and tells of it. Under the lock, as a rename is: each of the two
+   * reads the simulation and then tells of what it read, and whoever read first must tell first.
+   * Otherwise the last thing told could be the name the simulation had, or a number of runs it has
+   * long passed, and stay on screen.
+   */
   private Simulation store(Simulation simulation) {
-    simulations.update(simulation);
-    // What is stored here is how far the simulation is. Its name is not: it can be changed by
-    // someone else while the simulation runs, and what is told of here carries the name it has
-    // now, not the one it had when it started.
-    Simulation current = simulation.withName(simulations.nameOf(simulation.id()));
-    events.changed(current);
-    return current;
+    lock.lock();
+    try {
+      simulations.update(simulation);
+      // What is stored here is how far the simulation is. Its name is not: it can be changed by
+      // someone else while the simulation runs, and what is told of here carries the name it has
+      // now, not the one it had when it started.
+      Simulation current = simulation.withName(simulations.nameOf(simulation.id()));
+      events.changed(current);
+      return current;
+    } finally {
+      lock.unlock();
+    }
   }
 }

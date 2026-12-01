@@ -13,6 +13,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** The three repositories kept in memory, behaving as the database ones do. */
 public final class InMemoryStore
@@ -22,6 +23,7 @@ public final class InMemoryStore
   private final AtomicInteger failingFinds = new AtomicInteger();
   private final Set<UUID> vanishing = ConcurrentHashMap.newKeySet();
   private final AtomicInteger failingUpdates = new AtomicInteger();
+  private final AtomicReference<Runnable> afterRead = new AtomicReference<>(() -> {});
   private final Map<UUID, Map<Integer, RunSummary>> summaries = new ConcurrentHashMap<>();
   private final Map<UUID, Map<Integer, RunTiming>> timings = new ConcurrentHashMap<>();
   private final Map<UUID, Map<Integer, SnapshotRecord>> snapshots = new ConcurrentHashMap<>();
@@ -47,7 +49,9 @@ public final class InMemoryStore
 
   @Override
   public Optional<String> nameOf(UUID id) {
-    return Optional.ofNullable(simulations.get(id)).flatMap(Simulation::name);
+    Optional<String> name = Optional.ofNullable(simulations.get(id)).flatMap(Simulation::name);
+    afterRead.get().run();
+    return name;
   }
 
   @Override
@@ -57,6 +61,7 @@ public final class InMemoryStore
     if (found.isPresent() && vanishing.remove(id)) {
       simulations.remove(id);
     }
+    afterRead.get().run();
     return found;
   }
 
@@ -143,6 +148,14 @@ public final class InMemoryStore
    */
   public void removeAfterNextFind(UUID id) {
     vanishing.add(id);
+  }
+
+  /**
+   * Sets what happens right after a simulation or its name was read, on the thread that read it:
+   * the moment at which someone else can change what was just read.
+   */
+  void afterRead(Runnable action) {
+    afterRead.set(action);
   }
 
   /** Makes the next attempts to find a simulation fail, as when the database is down. */
