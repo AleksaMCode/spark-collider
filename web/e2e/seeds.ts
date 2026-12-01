@@ -27,27 +27,49 @@ const PAGE = 20
  * The paused ones are made first, so that the finished ones are the newest and on the first page
  * of the list. They are long, and stopped at once, so they take the server's time from nothing:
  * one that is waiting stops at once, one that runs after the run it is in.
+ *
+ * If making them fails, the ones made so far are removed again before the failure is passed on,
+ * as no teardown would know of them: on a stack that was given, they would be left behind.
  */
 export async function makeSeeds(api: Api): Promise<Seeds> {
-  const paused: string[] = []
-  for (let made = 0; made <= PAGE; made++) {
-    const { id } = await api.create(smallSpec({ runs: 1000 }))
-    await api.stop(id)
-    paused.push(id)
+  const made: string[] = []
+  const create = async (changes: Parameters<typeof smallSpec>[0]) => {
+    const { id } = await api.create(smallSpec(changes))
+    made.push(id)
+    return id
   }
 
-  const [plain, mixed, long] = await Promise.all([
-    api.create(smallSpec({ runs: 5 })),
-    api.create(
-      smallSpec({ runs: 5, beamSize: 80, decay: { type: 'MIXED', fluctuationRate: 0.1 } }),
-    ),
-    api.create(smallSpec({ runs: 12 })),
-  ])
-  await Promise.all([
-    ...[plain, mixed, long].map(({ id }) => api.until(id, ['FINISHED'])),
-    ...paused.map((id) => api.until(id, ['STOPPED'])),
-  ])
-  return { plain: plain.id, mixed: mixed.id, long: long.id, paused }
+  try {
+    const paused: string[] = []
+    for (let count = 0; count <= PAGE; count++) {
+      const id = await create({ runs: 1000 })
+      await api.stop(id)
+      paused.push(id)
+    }
+
+    // All three are asked for at once; if one fails, the others are still waited for, so that
+    // every one that was made is known before anything is removed.
+    const finished = await Promise.allSettled([
+      create({ runs: 5 }),
+      create({ runs: 5, beamSize: 80, decay: { type: 'MIXED', fluctuationRate: 0.1 } }),
+      create({ runs: 12 }),
+    ])
+    const [plain, mixed, long] = finished.map((result) => {
+      if (result.status === 'rejected') {
+        throw result.reason
+      }
+      return result.value
+    })
+    await Promise.all([
+      ...[plain, mixed, long].map((id) => api.until(id, ['FINISHED'])),
+      ...paused.map((id) => api.until(id, ['STOPPED'])),
+    ])
+    return { plain, mixed, long, paused }
+  } catch (failure) {
+    // What cannot be removed does not hide why the seeds could not be made.
+    await Promise.allSettled(made.map((id) => api.discard(id)))
+    throw failure
+  }
 }
 
 /** Every simulation of the seeds. */
