@@ -13,6 +13,7 @@ export {
   postApiSimulations,
   postApiSimulationsByIdResume,
   postApiSimulationsByIdStop,
+  putApiSimulationsByIdName,
 } from './sdk.gen'
 export type {
   ApiError,
@@ -20,6 +21,7 @@ export type {
   ClientOptions,
   CollisionEvent,
   CollisionOutcome,
+  CreateRequest,
   DecayMode,
   DecaySpec,
   DecaySpecFluctuation,
@@ -81,6 +83,12 @@ export type {
   PostApiSimulationsResponse,
   PostApiSimulationsResponses,
   Problem,
+  PutApiSimulationsByIdNameData,
+  PutApiSimulationsByIdNameError,
+  PutApiSimulationsByIdNameErrors,
+  PutApiSimulationsByIdNameResponse,
+  PutApiSimulationsByIdNameResponses,
+  RenameRequest,
   ResumeRequest,
   RunOverview,
   RunSummary,

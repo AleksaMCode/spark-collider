@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/table'
 import { figure } from '../detail/charts'
 import { computingPace, length } from '../detail/pace'
+import { labelOf, nameOf } from '../naming'
 import { StatusBadge } from '../StatusBadge'
 import { type Compared, differences, idsFrom, overlay } from './comparison'
 
@@ -43,7 +44,7 @@ function BackToList() {
 }
 
 /** The colour a simulation has in every chart, with its name. Never the colour alone. */
-function Named({ color, id }: { color: string; id: string }) {
+function Named({ color, id, name }: { color: string; id: string; name?: string }) {
   return (
     <span className="inline-flex items-center gap-2">
       <span aria-hidden className="size-2.5 rounded-full" style={{ backgroundColor: color }} />
@@ -54,6 +55,7 @@ function Named({ color, id }: { color: string; id: string }) {
       >
         {id.slice(0, 8)}
       </Link>
+      {name && <span className="text-sm">{name}</span>}
     </span>
   )
 }
@@ -151,7 +153,8 @@ export function ComparePage() {
   const signature = loaded
     .map(
       ({ simulation, runs: ofIt }) =>
-        `${simulation.id}:` +
+        // The name too: it is in the legend of every chart, and can be changed meanwhile.
+        `${simulation.id}:${labelOf(simulation)}:` +
         ofIt
           .map(
             (run) =>
@@ -164,7 +167,8 @@ export function ComparePage() {
     () =>
       loaded.map(({ simulation, runs: ofIt, color }) => ({
         id: simulation.id,
-        name: simulation.id.slice(0, 8),
+        // By its name where it has one, with the start of its id: names need not differ.
+        name: labelOf(simulation),
         color,
         runs: ofIt,
       })),
@@ -201,7 +205,7 @@ export function ComparePage() {
   }
 
   const differing = differences(loaded.map(({ simulation }) => simulation.spec))
-  const names = loaded.map(({ simulation }) => simulation.id.slice(0, 8)).join(', ')
+  const names = loaded.map(({ simulation }) => labelOf(simulation)).join(', ')
 
   return (
     <section className="flex flex-col gap-6">
@@ -248,7 +252,7 @@ export function ComparePage() {
                 return (
                   <TableRow key={simulation.id}>
                     <TableCell>
-                      <Named color={color} id={simulation.id} />
+                      <Named color={color} id={simulation.id} name={nameOf(simulation)} />
                     </TableCell>
                     <TableCell>
                       <StatusBadge status={simulation.status} />
@@ -284,7 +288,7 @@ export function ComparePage() {
                     <TableHead>Setting</TableHead>
                     {loaded.map(({ simulation, color }) => (
                       <TableHead key={simulation.id} className="text-right">
-                        <Named color={color} id={simulation.id} />
+                        <Named color={color} id={simulation.id} name={nameOf(simulation)} />
                       </TableHead>
                     ))}
                   </TableRow>

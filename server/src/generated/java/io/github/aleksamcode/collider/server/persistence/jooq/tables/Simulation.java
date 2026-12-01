@@ -105,6 +105,11 @@ public class Simulation extends TableImpl<SimulationRecord> {
      */
     public final TableField<SimulationRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false), this, "");
 
+    /**
+     * The column <code>public.simulation.name</code>.
+     */
+    public final TableField<SimulationRecord, String> NAME = createField(DSL.name("name"), SQLDataType.CLOB, this, "");
+
     private Simulation(Name alias, Table<SimulationRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -212,6 +217,7 @@ public class Simulation extends TableImpl<SimulationRecord> {
     public List<Check<SimulationRecord>> getChecks() {
         return Arrays.asList(
             Internal.createCheck(this, DSL.name("simulation_completed_runs_check"), "((completed_runs >= 0))", true),
+            Internal.createCheck(this, DSL.name("simulation_name_check"), "(((char_length(name) >= 1) AND (char_length(name) <= 100)))", true),
             Internal.createCheck(this, DSL.name("simulation_status_check"), "((status = ANY (ARRAY['QUEUED'::text, 'RUNNING'::text, 'FINISHED'::text, 'STOPPED'::text, 'FAILED'::text, 'INTERRUPTED'::text])))", true),
             Internal.createCheck(this, DSL.name("simulation_target_runs_check"), "((target_runs >= 1))", true)
         );

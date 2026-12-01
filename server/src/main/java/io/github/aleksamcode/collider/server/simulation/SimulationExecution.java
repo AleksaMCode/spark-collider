@@ -310,9 +310,33 @@ final class SimulationExecution {
     };
   }
 
+  /**
+   * Calls a simulation something else, or nothing, and tells of it. Under the lock, so that it does
+   * not fall between a simulation being read and being stored as started or ended.
+   *
+   * @return the simulation, or nothing if there is no such simulation
+   * @throws IllegalArgumentException if the name is longer than a name may be
+   */
+  Optional<Simulation> rename(UUID id, Optional<String> name) {
+    return locked(() ->
+        simulations
+            .find(id)
+            .map(found -> found.renamed(name, clock.instant()))
+            // Gone between being found and being renamed: then there is nothing to rename.
+            .filter(renamed -> simulations.rename(id, renamed.name(), renamed.updatedAt()))
+            .map(renamed -> {
+              events.changed(renamed);
+              return renamed;
+            }));
+  }
+
   private Simulation store(Simulation simulation) {
     simulations.update(simulation);
-    events.changed(simulation);
-    return simulation;
+    // What is stored here is how far the simulation is. Its name is not: it can be changed by
+    // someone else while the simulation runs, and what is told of here carries the name it has
+    // now, not the one it had when it started.
+    Simulation current = simulation.withName(simulations.nameOf(simulation.id()));
+    events.changed(current);
+    return current;
   }
 }

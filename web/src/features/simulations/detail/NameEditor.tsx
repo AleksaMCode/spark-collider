@@ -1,0 +1,102 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Pencil } from 'lucide-react'
+import { type FormEvent, useState } from 'react'
+import { describeFailure } from '@/api/errors'
+import {
+  getApiSimulationsByIdQueryKey,
+  putApiSimulationsByIdNameMutation,
+} from '@/api/generated/@tanstack/react-query.gen'
+import type { SimulationView } from '@/api/generated/types.gen'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { MAX_NAME_LENGTH, nameOf, nameToSend, problemWithName } from '../naming'
+
+/**
+ * Gives a simulation a name, another name, or none. Shown as a small button next to the name,
+ * which opens a field to type the name into. Saving an empty field takes the name away.
+ */
+export function NameEditor({ simulation }: { simulation: SimulationView }) {
+  const queryClient = useQueryClient()
+  const current = nameOf(simulation)
+  // What is being typed; nothing while the field is closed.
+  const [typed, setTyped] = useState<string>()
+  const [failure, setFailure] = useState<string>()
+
+  const rename = useMutation({
+    ...putApiSimulationsByIdNameMutation(),
+    onMutate: () => setFailure(undefined),
+    onSuccess: (renamed) => {
+      queryClient.setQueryData(
+        getApiSimulationsByIdQueryKey({ path: { id: simulation.id } }),
+        renamed,
+      )
+      setTyped(undefined)
+    },
+    onError: (answer) => {
+      // The types promise the server's own description of what is wrong. A request that never
+      // reached the server fails with something else.
+      const failure: unknown = answer
+      setFailure(describeFailure(failure))
+    },
+  })
+
+  if (typed === undefined) {
+    return (
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => {
+          setFailure(undefined)
+          setTyped(current ?? '')
+        }}
+      >
+        <Pencil />
+        {current ? 'Rename' : 'Give it a name'}
+      </Button>
+    )
+  }
+
+  const problem = problemWithName(typed) ?? failure
+  const save = (event: FormEvent) => {
+    event.preventDefault()
+    if (!problemWithName(typed)) {
+      rename.mutate({ path: { id: simulation.id }, body: { name: nameToSend(typed) } })
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          className="w-72"
+          aria-label="Name of the simulation"
+          aria-invalid={problem ? true : undefined}
+          aria-describedby="simulation-name-note"
+          // One more than may be sent, so that going over is said, not silently cut off.
+          maxLength={MAX_NAME_LENGTH + 1}
+          autoComplete="off"
+          autoFocus
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+        />
+        <Button
+          type="submit"
+          size="sm"
+          disabled={rename.isPending || Boolean(problemWithName(typed))}
+        >
+          Save
+        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={() => setTyped(undefined)}>
+          Cancel
+        </Button>
+      </div>
+      <p
+        id="simulation-name-note"
+        role={problem ? 'alert' : undefined}
+        className={`text-xs ${problem ? 'text-destructive' : 'text-muted-foreground'}`}
+      >
+        {problem ?? 'Leave it empty for a simulation without a name.'}
+      </p>
+    </form>
+  )
+}

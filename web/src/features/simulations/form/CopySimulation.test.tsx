@@ -57,7 +57,13 @@ function created() {
 beforeEach(() => {
   FakeEventSource.reset()
   vi.stubGlobal('EventSource', FakeEventSource)
-  held = simulation(1, { status: 'FINISHED', completedRuns: 250, targetRuns: 250, spec: OTHER })
+  held = simulation(1, {
+    name: 'The one that is copied',
+    status: 'FINISHED',
+    completedRuns: 250,
+    targetRuns: 250,
+    spec: OTHER,
+  })
 })
 
 afterEach(() => {
@@ -136,6 +142,8 @@ describe('a new simulation with the settings of another', () => {
     const whose = screen.getByText(/^It starts with the settings of simulation/)
     expect(whose).toHaveTextContent('00000001')
     expect(whose).toHaveTextContent('it would give the same results')
+    expect(whose).toHaveTextContent('but not with its name')
+    expect(screen.getByLabelText('Name')).toHaveValue('')
     expect(screen.getByRole('link', { name: '00000001' })).toHaveAttribute(
       'href',
       `/simulations/${idOf(1)}`,
@@ -154,7 +162,11 @@ describe('a new simulation with the settings of another', () => {
     await user.click(screen.getByRole('button', { name: 'Create simulation' }))
 
     await waitFor(() => expect(created()).toHaveLength(1))
-    expect(created()[0]).toEqual({ ...OTHER, scaling: { ...OTHER.scaling, k1: 0.1 } })
+    expect(created()[0]).toEqual({
+      // The copy is another simulation: it does not take over the name.
+      name: null,
+      spec: { ...OTHER, scaling: { ...OTHER.scaling, k1: 0.1 } },
+    })
   })
 
   it('keeps what was typed when the copied simulation cannot be fetched again later', async () => {

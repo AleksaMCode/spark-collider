@@ -21,6 +21,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { MAX_NAME_LENGTH, nameToSend, problemWithName } from '../naming'
 import { COPY_OF } from './copy'
 import { PenaltyCurves } from './PenaltyCurves'
 import {
@@ -37,6 +38,10 @@ import {
   SOURCES,
   toSpec,
 } from './settings'
+
+/** What the server calls the name of a simulation in a request, and the start of a setting's. */
+const NAME = 'name'
+const SETTINGS = 'spec.'
 
 type NumberInputProps = {
   field: NumberField
@@ -113,10 +118,13 @@ function SectionOf({ section, children }: { section: Section; children: React.Re
 function SimulationForm({ copied }: { copied?: SimulationView }) {
   const navigate = useNavigate()
   const [values, setValues] = useState(() => initialValues(copied?.spec))
+  // What to call the simulation. A copy does not take over the name of what it copies.
+  const [name, setName] = useState('')
   const [problems, setProblems] = useState<Record<string, string>>({})
   const [refusal, setRefusal] = useState<string>()
   // The values the last request was made of. They can be changed while it is on its way.
   const sent = useRef<FormValues>(values)
+  const sentName = useRef(name)
 
   const create = useMutation({
     ...postApiSimulationsMutation(),
@@ -134,7 +142,20 @@ function SimulationForm({ copied }: { copied?: SimulationView }) {
       const shownWhenSent = new Set(shownFields(sent.current).map((field) => field.name))
       const atFields: Record<string, string> = {}
       const elsewhere: string[] = []
-      for (const { field, message } of failure.problems) {
+      for (const problem of failure.problems) {
+        const { message } = problem
+        // The server names a setting by where it is in the request, inside "spec". The form
+        // knows it by where it is in the settings.
+        const field = problem.field.startsWith(SETTINGS)
+          ? problem.field.slice(SETTINGS.length)
+          : problem.field
+        if (field === NAME) {
+          // As for the settings below: a name changed since it was sent is not the one refused.
+          if (name === sentName.current) {
+            atFields[NAME] = message
+          }
+          continue
+        }
         // A value changed since it was sent is not the one the server refused. It is checked
         // again when the form is sent again.
         if (values.numbers[field] !== sent.current.numbers[field]) {
@@ -180,15 +201,17 @@ function SimulationForm({ copied }: { copied?: SimulationView }) {
   const submit = (event: FormEvent) => {
     event.preventDefault()
     setRefusal(undefined)
-    const found = problemsIn(values)
+    const nameProblem = problemWithName(name)
+    const found = { ...problemsIn(values), ...(nameProblem ? { [NAME]: nameProblem } : {}) }
     setProblems(found)
     if (Object.keys(found).length === 0) {
       sent.current = values
+      sentName.current = name
       // The new simulation is opened only while the form is still there: whoever left it while
       // it was being sent is not taken back. Given here and not to useMutation, which would
       // still do it after the form is gone.
       create.mutate(
-        { body: toSpec(values) },
+        { body: { name: nameToSend(name), spec: toSpec(values) } },
         { onSuccess: (created) => navigate(`/simulations/${created.id}`) },
       )
     }
@@ -212,8 +235,8 @@ function SimulationForm({ copied }: { copied?: SimulationView }) {
               >
                 {copied.id.slice(0, 8)}
               </Link>
-              . With the same random seed and settings it would give the same results, so change
-              what is to be tried.
+              , but not with its name. With the same random seed and settings it would give the same
+              results, so change what is to be tried.
             </>
           ) : (
             'It starts with the settings the simulation uses by itself.'
@@ -235,6 +258,34 @@ function SimulationForm({ copied }: { copied?: SimulationView }) {
       )}
 
       <FieldGroup className="gap-10">
+        <Field data-invalid={problems[NAME] ? true : undefined} className="sm:max-w-md">
+          <FieldLabel htmlFor="simulation-name">Name</FieldLabel>
+          <Input
+            id="simulation-name"
+            name={NAME}
+            type="text"
+            autoComplete="off"
+            // One more than may be sent, so that going over is said, not silently cut off.
+            maxLength={MAX_NAME_LENGTH + 1}
+            value={name}
+            aria-invalid={problems[NAME] ? true : undefined}
+            aria-describedby={`simulation-name-${problems[NAME] ? 'error' : 'hint'}`}
+            onChange={(event) => {
+              setName(event.target.value)
+              setProblems((current) =>
+                Object.fromEntries(Object.entries(current).filter(([at]) => at !== NAME)),
+              )
+            }}
+          />
+          {problems[NAME] ? (
+            <FieldError id="simulation-name-error">{problems[NAME]}</FieldError>
+          ) : (
+            <FieldDescription id="simulation-name-hint">
+              What to call the simulation. It can be left empty, and changed later.
+            </FieldDescription>
+          )}
+        </Field>
+
         <SectionOf section={BEAM}>
           <Fields fields={BEAM.fields} {...fields} />
         </SectionOf>

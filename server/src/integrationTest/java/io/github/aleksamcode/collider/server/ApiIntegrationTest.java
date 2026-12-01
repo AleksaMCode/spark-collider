@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.aleksamcode.collider.engine.SimulationConfig;
+import io.github.aleksamcode.collider.server.api.CreateRequest;
 import io.github.aleksamcode.collider.server.api.WebServer;
 import io.github.aleksamcode.collider.server.simulation.SimulationSpec;
 import java.io.IOException;
@@ -102,7 +103,8 @@ class ApiIntegrationTest {
                 .build(),
             4);
 
-    HttpResponse<String> created = send(posting(SIMULATIONS, JSON.writeValueAsString(spec)));
+    HttpResponse<String> created =
+        send(posting(SIMULATIONS, JSON.writeValueAsString(new CreateRequest("Over HTTP", spec))));
 
     assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
     String id = JSON.readTree(created.body()).get("id").asText();
@@ -148,7 +150,8 @@ class ApiIntegrationTest {
                 .seed(2026)
                 .build(),
             4);
-    HttpResponse<String> created = send(posting(SIMULATIONS, JSON.writeValueAsString(spec)));
+    HttpResponse<String> created =
+        send(posting(SIMULATIONS, JSON.writeValueAsString(new CreateRequest("Over HTTP", spec))));
     String simulation = SIMULATIONS + "/" + JSON.readTree(created.body()).get("id").asText();
     // The simulation is stopped first and continued only once the stream is open. Listening to
     // one that is already running would be a race: the runs could be over before the stream is

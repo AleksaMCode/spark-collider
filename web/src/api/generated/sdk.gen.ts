@@ -44,6 +44,9 @@ import type {
   PostApiSimulationsData,
   PostApiSimulationsErrors,
   PostApiSimulationsResponses,
+  PutApiSimulationsByIdNameData,
+  PutApiSimulationsByIdNameErrors,
+  PutApiSimulationsByIdNameResponses,
 } from './types.gen'
 
 export type Options<
@@ -155,6 +158,31 @@ export const getApiSimulationsByIdEvents = <ThrowOnError extends boolean = false
     GetApiSimulationsByIdEventsErrors,
     ThrowOnError
   >({ url: '/api/simulations/{id}/events', ...options })
+
+/**
+ * Name a simulation
+ *
+ * Calls a simulation something else, whatever it is doing. Without a name in the request, the simulation has none afterwards.
+ */
+export const putApiSimulationsByIdName = <ThrowOnError extends boolean = false>(
+  options: Options<PutApiSimulationsByIdNameData, ThrowOnError>,
+): RequestResult<
+  PutApiSimulationsByIdNameResponses,
+  PutApiSimulationsByIdNameErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    PutApiSimulationsByIdNameResponses,
+    PutApiSimulationsByIdNameErrors,
+    ThrowOnError
+  >({
+    url: '/api/simulations/{id}/name',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
 
 /**
  * Continue a simulation

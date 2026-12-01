@@ -11,6 +11,7 @@ import org.jspecify.annotations.Nullable;
  * A simulation as the API shows it.
  *
  * @param id identifies the simulation
+ * @param name what it is called; absent for a simulation without a name
  * @param status where it is in its life
  * @param completedRuns number of runs completed so far
  * @param targetRuns the run it stops at
@@ -22,6 +23,7 @@ import org.jspecify.annotations.Nullable;
  */
 public record SimulationView(
     UUID id,
+    @Nullable String name,
     SimulationStatus status,
     int completedRuns,
     int targetRuns,
@@ -34,6 +36,7 @@ public record SimulationView(
   public static SimulationView of(Simulation simulation) {
     return new SimulationView(
         simulation.id(),
+        simulation.name().orElse(null),
         simulation.status(),
         simulation.completedRuns(),
         simulation.targetRuns(),

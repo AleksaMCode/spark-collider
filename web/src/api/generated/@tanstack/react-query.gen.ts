@@ -19,6 +19,7 @@ import {
   postApiSimulations,
   postApiSimulationsByIdResume,
   postApiSimulationsByIdStop,
+  putApiSimulationsByIdName,
 } from '../sdk.gen'
 import type {
   DeleteApiSimulationsByIdData,
@@ -48,6 +49,9 @@ import type {
   PostApiSimulationsData,
   PostApiSimulationsError,
   PostApiSimulationsResponse,
+  PutApiSimulationsByIdNameData,
+  PutApiSimulationsByIdNameError,
+  PutApiSimulationsByIdNameResponse,
 } from '../types.gen'
 
 export type QueryKey<TOptions extends Options> = [
@@ -280,6 +284,35 @@ export const getApiSimulationsByIdOptions = (options: Options<GetApiSimulationsB
     },
     queryKey: getApiSimulationsByIdQueryKey(options),
   })
+
+/**
+ * Name a simulation
+ *
+ * Calls a simulation something else, whatever it is doing. Without a name in the request, the simulation has none afterwards.
+ */
+export const putApiSimulationsByIdNameMutation = (
+  options?: Partial<Options<PutApiSimulationsByIdNameData>>,
+): UseMutationOptions<
+  PutApiSimulationsByIdNameResponse,
+  PutApiSimulationsByIdNameError,
+  Options<PutApiSimulationsByIdNameData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    PutApiSimulationsByIdNameResponse,
+    PutApiSimulationsByIdNameError,
+    Options<PutApiSimulationsByIdNameData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await putApiSimulationsByIdName({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      })
+      return data
+    },
+  }
+  return mutationOptions
+}
 
 /**
  * Continue a simulation

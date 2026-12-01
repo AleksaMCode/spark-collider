@@ -1,6 +1,7 @@
 package io.github.aleksamcode.collider.server.simulation;
 
 import io.github.aleksamcode.collider.engine.RunSummary;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -33,7 +34,20 @@ public final class InMemoryStore
   @Override
   public boolean update(Simulation simulation) {
     failIfAsked(failingUpdates);
-    return simulations.replace(simulation.id(), simulation) != null;
+    // As in the database, the name is not part of what is updated.
+    return simulations.computeIfPresent(
+            simulation.id(), (_, kept) -> simulation.withName(kept.name()))
+        != null;
+  }
+
+  @Override
+  public boolean rename(UUID id, Optional<String> name, Instant at) {
+    return simulations.computeIfPresent(id, (_, kept) -> kept.renamed(name, at)) != null;
+  }
+
+  @Override
+  public Optional<String> nameOf(UUID id) {
+    return Optional.ofNullable(simulations.get(id)).flatMap(Simulation::name);
   }
 
   @Override

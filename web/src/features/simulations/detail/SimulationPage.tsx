@@ -14,7 +14,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { RunProgress } from '../RunProgress'
 import { StatusBadge } from '../StatusBadge'
 import { copyOf } from '../form/copy'
+import { nameOf } from '../naming'
 import { Controls } from './Controls'
+import { NameEditor } from './NameEditor'
 import { PaceLine } from './PaceLine'
 import { RunCharts } from './RunCharts'
 import { useSimulationLive } from './useSimulationLive'
@@ -111,12 +113,13 @@ function OneSimulation({ id }: { id: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-xl font-semibold">
-            Simulation{' '}
+            {nameOf(shown) ?? 'Simulation'}{' '}
             <span className="font-mono text-base" title={shown.id}>
               {shown.id.slice(0, 8)}
             </span>
           </h1>
           <StatusBadge status={shown.status} />
+          <NameEditor simulation={shown} />
         </div>
         <LiveSign connected={connected} />
       </div>

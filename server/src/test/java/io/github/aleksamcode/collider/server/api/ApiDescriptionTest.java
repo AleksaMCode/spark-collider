@@ -8,7 +8,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.aleksamcode.collider.engine.SimulationConfig;
 import io.github.aleksamcode.collider.server.config.HttpSettings;
-import io.github.aleksamcode.collider.server.simulation.SimulationSpec;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.URI;
@@ -57,6 +56,7 @@ class ApiDescriptionTest {
         .containsExactlyInAnyOrder(
             "/api/simulations",
             "/api/simulations/{id}",
+            "/api/simulations/{id}/name",
             "/api/simulations/{id}/stop",
             "/api/simulations/{id}/resume",
             "/api/simulations/{id}/runs",
@@ -122,11 +122,12 @@ class ApiDescriptionTest {
             .get("application/json")
             .get("example");
 
-    SimulationSpec spec = WebServer.jsonMapper().treeToValue(example, SimulationSpec.class);
+    CreateRequest request = WebServer.jsonMapper().treeToValue(example, CreateRequest.class);
 
-    assertThat(spec.toConfig()).isEqualTo(SimulationConfig.builder().seed(42).build());
-    assertThat(example.get("decay").get(TYPE).asText()).isEqualTo("MIXED");
-    new RequestValidator().validate(spec, null);
+    assertThat(request.name()).isEqualTo("A first try");
+    assertThat(request.spec().toConfig()).isEqualTo(SimulationConfig.builder().seed(42).build());
+    assertThat(example.get("spec").get("decay").get(TYPE).asText()).isEqualTo("MIXED");
+    new RequestValidator().validate(request, null);
   }
 
   @Test

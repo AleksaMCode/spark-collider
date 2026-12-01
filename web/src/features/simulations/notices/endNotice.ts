@@ -1,4 +1,5 @@
 import type { SimulationStatus, SimulationView } from '@/api/generated/types.gen'
+import { called } from '../naming'
 
 /** What is said when a simulation ends, and how. */
 export type EndNotice = {
@@ -31,27 +32,27 @@ export function endNoticeFor(
   if (!ENDS.includes(simulation.status) || before === simulation.status) {
     return undefined
   }
-  const name = simulation.id.slice(0, 8)
+  const who = called(simulation)
   const runs = `${NUMBER.format(simulation.completedRuns)} of ${NUMBER.format(simulation.targetRuns)} runs`
   switch (simulation.status) {
     case 'FINISHED':
       return {
         kind: 'finished',
-        title: `Simulation ${name} finished`,
+        title: `${who} finished`,
         description: `It completed ${runs}.`,
         stays: false,
       }
     case 'FAILED':
       return {
         kind: 'failed',
-        title: `Simulation ${name} failed`,
+        title: `${who} failed`,
         description: `${simulation.error ?? 'The server gave no reason.'} It completed ${runs}, and can be continued.`,
         stays: true,
       }
     default:
       return {
         kind: 'interrupted',
-        title: `Simulation ${name} was interrupted`,
+        title: `${who} was interrupted`,
         description: `The server stopped while it ran. It completed ${runs}, and can be continued.`,
         stays: false,
       }

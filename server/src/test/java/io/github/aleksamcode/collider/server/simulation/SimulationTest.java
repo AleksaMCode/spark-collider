@@ -35,6 +35,62 @@ class SimulationTest {
   }
 
   @Test
+  void simulationHasNoNameUnlessItIsGivenOne() {
+    Simulation unnamed = Simulation.queued(ID, SPEC, CREATED);
+
+    Simulation named = unnamed.renamed(Optional.of("  k1 at 0.9 "), LATER);
+
+    assertThat(unnamed.name()).isEmpty();
+    // A name is kept without the spaces around it.
+    assertThat(named.name()).contains("k1 at 0.9");
+    assertThat(named.updatedAt()).isEqualTo(LATER);
+    assertThat(named.createdAt()).isEqualTo(unnamed.createdAt());
+    // And taken away again.
+    assertThat(named.renamed(Optional.empty(), LATER).name()).isEmpty();
+    assertThat(named.renamed(Optional.of("   "), LATER).name()).isEmpty();
+  }
+
+  @Test
+  void nameIsKeptThroughEverythingElseThatHappensToSimulation() {
+    Optional<String> kept = Optional.of("Kept");
+    Simulation named = Simulation.queued(ID, SPEC, CREATED).renamed(kept, CREATED);
+
+    Simulation running = named.withStatus(SimulationStatus.RUNNING, LATER);
+
+    assertThat(running.name()).isEqualTo(kept);
+    assertThat(running.withCompletedRuns(3, LATER).name()).isEqualTo(kept);
+    assertThat(running.withTargetRuns(20, LATER).name()).isEqualTo(kept);
+    assertThat(running.failed("the cluster went away", LATER).name()).isEqualTo(kept);
+    // A name that was read is put on without the simulation counting as changed.
+    Simulation read = running.withName(Optional.of("Read"));
+    assertThat(read.name()).contains("Read");
+    assertThat(read.updatedAt()).isEqualTo(running.updatedAt());
+  }
+
+  @Test
+  void nameMayHaveSoManyCharactersAndNoMore() {
+    Simulation simulation = Simulation.queued(ID, SPEC, CREATED);
+    String longest = "n".repeat(Simulation.MAX_NAME_LENGTH);
+
+    assertThat(simulation.renamed(Optional.of(longest), LATER).name()).contains(longest);
+    // Spaces around it do not count.
+    assertThat(simulation.renamed(Optional.of(" " + longest + " "), LATER).name())
+        .contains(longest);
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> simulation.renamed(Optional.of(longest + "n"), LATER))
+        .withMessageContaining("at most 100 characters but has 101");
+    assertThatNullPointerException().isThrownBy(() -> simulation.renamed(null, LATER));
+  }
+
+  @Test
+  void nameThatIsAskedForIsTakenWithoutTheSpacesAroundIt() {
+    assertThat(Simulation.nameFrom("  First try ")).contains("First try");
+    assertThat(Simulation.nameFrom("")).isEmpty();
+    assertThat(Simulation.nameFrom("   ")).isEmpty();
+    assertThat(Simulation.nameFrom(null)).isEmpty();
+  }
+
+  @Test
   void timesOfSimulationBuiltDirectlyAreCutToTheMicrosecondToo() {
     Instant updated = Instant.parse("2026-11-29T10:05:00.987654321Z");
 

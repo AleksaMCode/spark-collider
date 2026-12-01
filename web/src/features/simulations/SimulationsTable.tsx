@@ -9,6 +9,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Checkbox } from '@/components/ui/checkbox'
+import { nameOf } from './naming'
 import { RowActions } from './RowActions'
 import { RunProgress } from './RunProgress'
 import { StatusBadge } from './StatusBadge'
@@ -81,6 +82,9 @@ export function SimulationsTable({
               >
                 {simulation.id.slice(0, 8)}
               </Link>
+              {nameOf(simulation) && (
+                <span className="ml-2 font-sans text-sm">{nameOf(simulation)}</span>
+              )}
             </TableCell>
             <TableCell>
               <StatusBadge status={simulation.status} />

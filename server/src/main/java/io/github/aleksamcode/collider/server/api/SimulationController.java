@@ -8,13 +8,13 @@ import io.avaje.http.api.OpenAPIResponse;
 import io.avaje.http.api.Path;
 import io.avaje.http.api.Post;
 import io.avaje.http.api.Produces;
+import io.avaje.http.api.Put;
 import io.avaje.http.api.QueryParam;
 import io.avaje.http.api.Valid;
 import io.github.aleksamcode.collider.engine.RunSummary;
 import io.github.aleksamcode.collider.server.simulation.RunTiming;
 import io.github.aleksamcode.collider.server.simulation.Simulation;
 import io.github.aleksamcode.collider.server.simulation.SimulationService;
-import io.github.aleksamcode.collider.server.simulation.SimulationSpec;
 import io.github.aleksamcode.collider.server.simulation.SimulationStatus;
 import io.github.aleksamcode.collider.server.simulation.SnapshotRecord;
 import java.util.List;
@@ -50,7 +50,7 @@ public final class SimulationController {
    *
    * <p>The simulation is stored and waits in the queue until it is its turn to run.
    *
-   * @param spec the settings of the simulation
+   * @param request the settings of the simulation, and what to call it
    * @return the new simulation, waiting to run
    */
   @Post
@@ -58,8 +58,28 @@ public final class SimulationController {
       responseCode = 400,
       description = "The settings are not valid",
       type = ApiError.class)
-  public SimulationView create(SimulationSpec spec) {
-    return SimulationView.of(service.create(spec));
+  public SimulationView create(CreateRequest request) {
+    return SimulationView.of(service.create(request.spec(), Simulation.nameFrom(request.name())));
+  }
+
+  /**
+   * Name a simulation.
+   *
+   * <p>Calls a simulation something else, whatever it is doing. Without a name in the request, the
+   * simulation has none afterwards.
+   *
+   * @param id the id of the simulation
+   * @param request what to call the simulation
+   * @return the simulation, under its new name
+   */
+  @Put("/{id}/name")
+  @OpenAPIResponse(
+      responseCode = 400,
+      description = "The name is longer than a name may be",
+      type = ApiError.class)
+  @OpenAPIResponse(responseCode = 404, description = NO_SUCH_SIMULATION, type = ApiError.class)
+  public SimulationView rename(UUID id, RenameRequest request) {
+    return view(id, service.rename(id, Simulation.nameFrom(request.name())));
   }
 
   /**
@@ -81,7 +101,7 @@ public final class SimulationController {
       type = ApiError.class)
   public SimulationPageView list(
       @Default("1") int page, @Default("20") int size, @QueryParam Set<SimulationStatus> status) {
-    return SimulationPageView.of(service.page(page, size, status));
+    return SimulationPageView.of(service.page(page, size, List.copyOf(status)));
   }
 
   /**

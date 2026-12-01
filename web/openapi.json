@@ -86,6 +86,52 @@
         "required" : [ "first", "second", "firstSplit", "secondSplit", "firstIndividualPenalty", "secondIndividualPenalty", "collisionPenalty", "firstScale", "secondScale" ],
         "type" : "object"
       },
+      "CreateRequest" : {
+        "additionalProperties" : false,
+        "examples" : [ {
+          "name" : "A first try",
+          "spec" : {
+            "beamSize" : 50,
+            "crossingsPerRun" : 20,
+            "decay" : {
+              "fluctuationRate" : 0.1,
+              "type" : "MIXED"
+            },
+            "numberOfSeeds" : 20,
+            "partitions" : 8,
+            "runs" : 5,
+            "scaling" : {
+              "c1" : 15.0,
+              "c2" : 15.0,
+              "collisionEnergy" : 5.25,
+              "k1" : 0.5,
+              "k2" : 0.5,
+              "k3" : 1.0
+            },
+            "seed" : 42,
+            "selection" : "ENERGY",
+            "source" : {
+              "maxCharge" : 1.0,
+              "maxEnergy" : 1.0,
+              "minCharge" : 0.0,
+              "minEnergy" : 0.0,
+              "type" : "RANGED"
+            }
+          }
+        } ],
+        "properties" : {
+          "name" : {
+            "description" : "what to call the simulation; leave out for a simulation without a name. The spaces around it are not kept, and a name of nothing but spaces is no name",
+            "type" : [ "string", "null" ]
+          },
+          "spec" : {
+            "$ref" : "#/components/schemas/SimulationSpec",
+            "description" : "the settings of the simulation"
+          }
+        },
+        "required" : [ "spec" ],
+        "type" : "object"
+      },
       "DecayMode" : {
         "enum" : [ "IDENTICAL", "FLUCTUATION", "PAIR_PRODUCTION", "MIXED" ],
         "type" : "string"
@@ -186,6 +232,17 @@
           }
         },
         "required" : [ "field", "message" ],
+        "type" : "object"
+      },
+      "RenameRequest" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "name" : {
+            "description" : "what to call the simulation from now on; null, or left out, takes its name away. The spaces around it are not kept, and a name of nothing but spaces is no name",
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ ],
         "type" : "object"
       },
       "ResumeRequest" : {
@@ -470,6 +527,10 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "name" : {
+            "description" : "what it is called; absent for a simulation without a name",
+            "type" : [ "string", "null" ]
+          },
           "spec" : {
             "$ref" : "#/components/schemas/SimulationSpec",
             "description" : "the settings it was created with"
@@ -667,39 +728,42 @@
           "content" : {
             "application/json" : {
               "example" : {
-                "beamSize" : 50,
-                "crossingsPerRun" : 20,
-                "decay" : {
-                  "fluctuationRate" : 0.1,
-                  "type" : "MIXED"
-                },
-                "numberOfSeeds" : 20,
-                "partitions" : 8,
-                "runs" : 5,
-                "scaling" : {
-                  "c1" : 15.0,
-                  "c2" : 15.0,
-                  "collisionEnergy" : 5.25,
-                  "k1" : 0.5,
-                  "k2" : 0.5,
-                  "k3" : 1.0
-                },
-                "seed" : 42,
-                "selection" : "ENERGY",
-                "source" : {
-                  "maxCharge" : 1.0,
-                  "maxEnergy" : 1.0,
-                  "minCharge" : 0.0,
-                  "minEnergy" : 0.0,
-                  "type" : "RANGED"
+                "name" : "A first try",
+                "spec" : {
+                  "beamSize" : 50,
+                  "crossingsPerRun" : 20,
+                  "decay" : {
+                    "fluctuationRate" : 0.1,
+                    "type" : "MIXED"
+                  },
+                  "numberOfSeeds" : 20,
+                  "partitions" : 8,
+                  "runs" : 5,
+                  "scaling" : {
+                    "c1" : 15.0,
+                    "c2" : 15.0,
+                    "collisionEnergy" : 5.25,
+                    "k1" : 0.5,
+                    "k2" : 0.5,
+                    "k3" : 1.0
+                  },
+                  "seed" : 42,
+                  "selection" : "ENERGY",
+                  "source" : {
+                    "maxCharge" : 1.0,
+                    "maxEnergy" : 1.0,
+                    "minCharge" : 0.0,
+                    "minEnergy" : 0.0,
+                    "type" : "RANGED"
+                  }
                 }
               },
               "schema" : {
-                "$ref" : "#/components/schemas/SimulationSpec"
+                "$ref" : "#/components/schemas/CreateRequest"
               }
             }
           },
-          "description" : "the settings of the simulation",
+          "description" : "the settings of the simulation, and what to call it",
           "required" : true
         },
         "responses" : {
@@ -843,6 +907,66 @@
           }
         },
         "summary" : "Follow a simulation",
+        "tags" : [ ]
+      }
+    },
+    "/api/simulations/{id}/name" : {
+      "put" : {
+        "description" : "Calls a simulation something else, whatever it is doing. Without a name in the request, the simulation has none afterwards.",
+        "parameters" : [ {
+          "description" : "the id of the simulation",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RenameRequest"
+              }
+            }
+          },
+          "description" : "what to call the simulation",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SimulationView"
+                }
+              }
+            },
+            "description" : "the simulation, under its new name"
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "The name is longer than a name may be"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "There is no such simulation"
+          }
+        },
+        "summary" : "Name a simulation",
         "tags" : [ ]
       }
     },

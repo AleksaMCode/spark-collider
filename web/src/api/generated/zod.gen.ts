@@ -81,6 +81,10 @@ export const zApiError = z.object({
     .max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
 })
 
+export const zRenameRequest = z.object({
+  name: z.string().nullish(),
+})
+
 export const zResumeRequest = z.object({
   targetRuns: z
     .int()
@@ -244,6 +248,11 @@ export const zSimulationSpec = z.object({
   source: zSourceSpec,
 })
 
+export const zCreateRequest = z.object({
+  name: z.string().nullish(),
+  spec: zSimulationSpec,
+})
+
 export const zSimulationView = z.object({
   completedRuns: z
     .int()
@@ -252,6 +261,7 @@ export const zSimulationView = z.object({
   createdAt: z.iso.datetime(),
   error: z.string().nullish(),
   id: z.uuid(),
+  name: z.string().nullish(),
   spec: zSimulationSpec,
   status: zSimulationStatus,
   targetRuns: z
@@ -310,9 +320,9 @@ export const zGetApiSimulationsQuery = z.object({
 export const zGetApiSimulationsResponse = zSimulationPageView
 
 /**
- * the settings of the simulation
+ * the settings of the simulation, and what to call it
  */
-export const zPostApiSimulationsBody = zSimulationSpec
+export const zPostApiSimulationsBody = zCreateRequest
 
 /**
  * the new simulation, waiting to run
@@ -345,6 +355,20 @@ export const zGetApiSimulationsByIdEventsPath = z.object({
  * A stream of server-sent events, which stays open
  */
 export const zGetApiSimulationsByIdEventsResponse = z.string()
+
+/**
+ * what to call the simulation
+ */
+export const zPutApiSimulationsByIdNameBody = zRenameRequest
+
+export const zPutApiSimulationsByIdNamePath = z.object({
+  id: z.uuid(),
+})
+
+/**
+ * the simulation, under its new name
+ */
+export const zPutApiSimulationsByIdNameResponse = zSimulationView
 
 /**
  * how far to run; an empty object keeps the current target

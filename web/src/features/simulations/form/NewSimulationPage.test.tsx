@@ -132,7 +132,16 @@ describe('the form for a new simulation', () => {
 
     expect(await screen.findByRole('heading', { name: /Simulation abc12345/ })).toBeInTheDocument()
     expect(created).toEqual([
-      { ...DEFAULTS, beamSize: 4000, runs: 250, scaling: { ...DEFAULTS.scaling, k1: 0.25 } },
+      {
+        // No name was typed.
+        name: null,
+        spec: {
+          ...DEFAULTS,
+          beamSize: 4000,
+          runs: 250,
+          scaling: { ...DEFAULTS.scaling, k1: 0.25 },
+        },
+      },
     ])
   })
 
@@ -154,9 +163,12 @@ describe('the form for a new simulation', () => {
 
     await waitFor(() => expect(created).toHaveLength(1))
     expect(created[0]).toEqual({
-      ...DEFAULTS,
-      source: { type: 'FIXED', energy: 2.5, charge: 0.75 },
-      decay: { type: 'PAIR_PRODUCTION' },
+      name: null,
+      spec: {
+        ...DEFAULTS,
+        source: { type: 'FIXED', energy: 2.5, charge: 0.75 },
+        decay: { type: 'PAIR_PRODUCTION' },
+      },
     })
   })
 })
@@ -207,6 +219,67 @@ describe('the effect of the collision settings', () => {
 
     await type(user, 'c1', '4')
     expect(screen.getAllByRole('img')).toHaveLength(2)
+  })
+})
+
+describe('the name of a new simulation', () => {
+  it('is sent with the settings, without the spaces around it', async () => {
+    serve(accepted)
+    const user = await openForm()
+    expect(screen.getByLabelText('Name')).toHaveValue('')
+    expect(screen.getByLabelText('Name')).toHaveAccessibleDescription(
+      'What to call the simulation. It can be left empty, and changed later.',
+    )
+
+    await type(user, 'Name', '  k1 at 0.9 ')
+    await send(user)
+
+    await waitFor(() => expect(created).toHaveLength(1))
+    expect(created[0]).toEqual({ name: 'k1 at 0.9', spec: DEFAULTS })
+  })
+
+  it('is no name when nothing but spaces was typed', async () => {
+    serve(accepted)
+    const user = await openForm()
+
+    await type(user, 'Name', '   ')
+    await send(user)
+
+    await waitFor(() => expect(created).toHaveLength(1))
+    expect(created[0]).toEqual({ name: null, spec: DEFAULTS })
+  })
+
+  it('may not be longer than a name may be, which is said before anything is sent', async () => {
+    serve(accepted)
+    const user = await openForm()
+
+    await user.click(screen.getByLabelText('Name'))
+    await user.paste('n'.repeat(101))
+    await send(user)
+
+    expect(screen.getByLabelText('Name')).toBeInvalid()
+    expect(screen.getByLabelText('Name')).toHaveAccessibleDescription(
+      'Use at most 100 characters. This has 101.',
+    )
+    expect(created).toEqual([])
+  })
+
+  it('is marked with what the server said when the server refuses it', async () => {
+    serve(() =>
+      refused({ problems: [{ field: 'name', message: 'size must be between 0 and 100' }] }),
+    )
+    const user = await openForm()
+    await type(user, 'Name', 'Refused')
+
+    await send(user)
+
+    await waitFor(() => expect(screen.getByLabelText('Name')).toBeInvalid())
+    expect(screen.getByLabelText('Name')).toHaveAccessibleDescription(
+      'size must be between 0 and 100',
+    )
+    // Changed, it is no longer marked.
+    await type(user, 'Name', 'Another')
+    expect(screen.getByLabelText('Name')).toBeValid()
   })
 })
 
@@ -261,8 +334,8 @@ describe('a simulation the server refuses', () => {
     serve(() =>
       refused({
         problems: [
-          { field: 'beamSize', message: 'must be greater than or equal to 2' },
-          { field: 'scaling.k1', message: 'must be less than or equal to 1' },
+          { field: 'spec.beamSize', message: 'must be greater than or equal to 2' },
+          { field: 'spec.scaling.k1', message: 'must be less than or equal to 1' },
         ],
       }),
     )
@@ -295,7 +368,7 @@ describe('a simulation the server refuses', () => {
   })
 
   it('says so above the form when the server names a value the form does not show', async () => {
-    serve(() => refused({ problems: [{ field: 'selection', message: 'must not be null' }] }))
+    serve(() => refused({ problems: [{ field: 'spec.selection', message: 'must not be null' }] }))
     const user = await openForm()
 
     await send(user)
@@ -307,7 +380,7 @@ describe('a simulation the server refuses', () => {
     let answers = 0
     serve(() =>
       answers++ === 0
-        ? refused({ problems: [{ field: 'runs', message: 'must be greater than 0' }] })
+        ? refused({ problems: [{ field: 'spec.runs', message: 'must be greater than 0' }] })
         : accepted(),
     )
     const user = await openForm()
@@ -352,8 +425,8 @@ describe('a simulation the server refuses', () => {
     answer(
       refused({
         problems: [
-          { field: 'decay.fluctuationRate', message: 'must be greater than or equal to 0' },
-          { field: 'selection', message: 'must not be null' },
+          { field: 'spec.decay.fluctuationRate', message: 'must be greater than or equal to 0' },
+          { field: 'spec.selection', message: 'must not be null' },
         ],
       }),
     )
@@ -373,7 +446,7 @@ describe('a simulation the server refuses', () => {
     await waitFor(() => expect(created).toHaveLength(1))
 
     await type(user, 'Runs', '10')
-    answer(refused({ problems: [{ field: 'runs', message: 'must be greater than 0' }] }))
+    answer(refused({ problems: [{ field: 'spec.runs', message: 'must be greater than 0' }] }))
 
     expect(await summary()).toBeInTheDocument()
     expect(screen.getByLabelText('Runs')).toBeValid()
