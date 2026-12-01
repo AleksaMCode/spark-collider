@@ -12,6 +12,24 @@ import { Input } from '@/components/ui/input'
 import { MAX_NAME_LENGTH, nameOf, nameToSend, problemWithName } from '../naming'
 
 /**
+ * What to show of a simulation once the server answered that it was renamed.
+ *
+ * If what is shown is newer than the answer, it stays as it is: it was told by the stream after
+ * the rename, so it carries the name the simulation has now, which someone else may have changed
+ * again. Otherwise only the name is taken from the answer. Nothing else changes with a rename,
+ * and how far the simulation is must never go back.
+ */
+function afterRename(shown: SimulationView | undefined, renamed: SimulationView): SimulationView {
+  if (!shown) {
+    return renamed
+  }
+  if (Date.parse(shown.updatedAt) > Date.parse(renamed.updatedAt)) {
+    return shown
+  }
+  return { ...shown, name: renamed.name, updatedAt: renamed.updatedAt }
+}
+
+/**
  * Gives a simulation a name, another name, or none. Shown as a small button next to the name,
  * which opens a field to type the name into. Saving an empty field takes the name away.
  */
@@ -26,9 +44,11 @@ export function NameEditor({ simulation }: { simulation: SimulationView }) {
     ...putApiSimulationsByIdNameMutation(),
     onMutate: () => setFailure(undefined),
     onSuccess: (renamed) => {
-      queryClient.setQueryData(
+      // The answer is the simulation as it was when it was renamed. The stream may have told of
+      // it since, and what it told must not be put back.
+      queryClient.setQueryData<SimulationView>(
         getApiSimulationsByIdQueryKey({ path: { id: simulation.id } }),
-        renamed,
+        (shown) => afterRename(shown, renamed),
       )
       setTyped(undefined)
     },

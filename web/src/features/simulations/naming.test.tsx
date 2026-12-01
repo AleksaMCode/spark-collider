@@ -261,6 +261,54 @@ describe('changing what a simulation is called', () => {
     expect(screen.getByRole('heading', { name: 'k1 at 0.9 00000001' })).toBeInTheDocument()
   })
 
+  it('does not go back to how far the simulation was when the answer comes late', async () => {
+    held = [simulation(1, { name: 'k1 at 0.9', completedRuns: 40 })]
+    // The server answers with the simulation as it was when it was renamed. Before that answer
+    // arrives, the stream tells that the simulation has finished since.
+    serve((name) => {
+      const answer = { ...held[0], name, updatedAt: '2026-11-30T10:06:00Z' }
+      const stream = FakeEventSource.opened.find((each) => each.url.endsWith(`${idOf(1)}/events`))!
+      held = [
+        { ...answer, status: 'FINISHED', completedRuns: 100, updatedAt: '2026-11-30T10:06:01Z' },
+      ]
+      stream.send('simulation', held[0])
+      return answer
+    })
+    const user = await openPageOf(1)
+    expect(screen.getByText('Running')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    const field = screen.getByRole('textbox', { name: 'Name of the simulation' })
+    await user.clear(field)
+    await user.type(field, 'Renamed late')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    // The field closes once the answer is in.
+    await waitFor(() => expect(field).not.toBeInTheDocument())
+    expect(screen.getByRole('heading', { name: 'Renamed late 00000001' })).toBeInTheDocument()
+    expect(screen.queryByText('Running')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Finished').length).toBeGreaterThan(0)
+  })
+
+  it('keeps a name someone else gave it meanwhile when the answer comes late', async () => {
+    serve((name) => {
+      const answer = { ...held[0], name, updatedAt: '2026-11-30T10:06:00Z' }
+      const stream = FakeEventSource.opened.find((each) => each.url.endsWith(`${idOf(1)}/events`))!
+      held = [{ ...answer, name: 'Renamed elsewhere', updatedAt: '2026-11-30T10:06:01Z' }]
+      stream.send('simulation', held[0])
+      return answer
+    })
+    const user = await openPageOf(1)
+
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    const field = screen.getByRole('textbox', { name: 'Name of the simulation' })
+    await user.type(field, ' again')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(field).not.toBeInTheDocument())
+    expect(screen.getByRole('heading', { name: 'Renamed elsewhere 00000001' })).toBeInTheDocument()
+  })
+
   it('shows a name that someone else gave it, as the stream tells of it', async () => {
     serve()
     await openPageOf(1)
