@@ -240,6 +240,8 @@ final class SimulationExecution {
     snapshots.save(new SnapshotRecord(id, run, location, session.beamSize(), clock.instant()));
     // The new snapshot replaced the earlier one in storage, so its record goes too.
     snapshots.deleteBefore(id, run);
+    // Told of as it is on record now, which is what anyone who asks for it is given.
+    snapshots.latest(id).ifPresent(saved -> events.snapshotSaved(id, saved));
   }
 
   private void finish(Simulation simulation, AtomicBoolean ended) {

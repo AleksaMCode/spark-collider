@@ -98,7 +98,7 @@ export type {
   SimulationSpec,
   SimulationStatus,
   SimulationView,
-  SnapshotRecord,
+  SnapshotView,
   SourceSpec,
   SourceSpecFixed,
   SourceSpecRanged,

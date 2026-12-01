@@ -408,7 +408,7 @@ export const getApiSimulationsByIdSnapshotQueryKey = (
 /**
  * Get the snapshot of a simulation
  *
- * Says where the beam was last saved, which is where the simulation would continue from.
+ * Says when the beam was last saved, and after which run. That is where the simulation would continue from: the runs it completed after that are done again, with the same results.
  */
 export const getApiSimulationsByIdSnapshotOptions = (
   options: Options<GetApiSimulationsByIdSnapshotData>,

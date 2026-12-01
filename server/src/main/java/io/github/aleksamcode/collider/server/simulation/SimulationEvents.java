@@ -37,6 +37,11 @@ public final class SimulationEvents {
     tell(listener -> listener.onRunCompleted(simulationId, summary, timing));
   }
 
+  /** Reports that the beam of a simulation was saved. */
+  void snapshotSaved(UUID simulationId, SnapshotRecord snapshot) {
+    tell(listener -> listener.onSnapshotSaved(simulationId, snapshot));
+  }
+
   /** Reports that a simulation was removed. */
   void removed(UUID simulationId) {
     tell(listener -> listener.onRemoved(simulationId));

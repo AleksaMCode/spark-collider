@@ -290,27 +290,19 @@ export type SimulationView = {
   updatedAt: string
 }
 
-export type SnapshotRecord = {
+export type SnapshotView = {
   /**
-   * when the snapshot was taken
-   */
-  createdAt: string
-  /**
-   * the URI the snapshot was saved to
-   */
-  location: string
-  /**
-   * number of particles in the saved beam
+   * the number of particles that were saved
    */
   particleCount: number
   /**
-   * number of runs the simulation had completed when the beam was saved
+   * the run after which the beam was saved; 0 for a beam saved before its first run
    */
   run: number
   /**
-   * the simulation the beam belongs to
+   * when the beam was saved
    */
-  simulationId: string
+  savedAt: string
 }
 
 export type SourceSpec =
@@ -694,7 +686,7 @@ export type GetApiSimulationsByIdSnapshotResponses = {
   /**
    * the latest snapshot
    */
-  200: SnapshotRecord
+  200: SnapshotView
 }
 
 export type GetApiSimulationsByIdSnapshotResponse =

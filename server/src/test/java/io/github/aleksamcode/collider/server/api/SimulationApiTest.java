@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
  */
 class SimulationApiTest {
 
+  private static final String RUN_NUMBER = "run";
   private static final String SIMULATIONS = "/api/simulations";
   private static final String SPEC = "spec";
   private static final String GET = "GET";
@@ -395,7 +396,7 @@ class SimulationApiTest {
     assertThat(runs.status()).isEqualTo(200);
     assertThat(runs.body()).hasSize(RUNS);
     JsonNode first = runs.body().get(0);
-    assertThat(first.get("run").asInt()).isEqualTo(1);
+    assertThat(first.get(RUN_NUMBER).asInt()).isEqualTo(1);
     assertThat(first.get("particleCount").asLong()).isEqualTo(200);
     assertThat(first.get("meanEnergy").asDouble()).isPositive();
     assertThat(first.get("chargeHistogram")).hasSize(20);
@@ -417,7 +418,7 @@ class SimulationApiTest {
     Answer run = get(one(id) + "/runs/2");
 
     assertThat(run.status()).isEqualTo(200);
-    assertThat(run.body().get("run").asInt()).isEqualTo(2);
+    assertThat(run.body().get(RUN_NUMBER).asInt()).isEqualTo(2);
     assertThat(run.body().get("sample")).hasSize(50);
     assertThat(run.body().get("sample").get(0).has("energy")).isTrue();
     assertThat(run.body().get("exampleCollisions")).isNotEmpty();
@@ -427,15 +428,20 @@ class SimulationApiTest {
   }
 
   @Test
-  void snapshotSaysWhereTheBeamWasSaved() throws IOException, InterruptedException {
+  void snapshotSaysWhenTheBeamWasSavedButNotWhere() throws IOException, InterruptedException {
     String id = createAndRun();
 
     Answer snapshot = get(one(id) + "/snapshot");
 
     assertThat(snapshot.status()).isEqualTo(200);
-    assertThat(snapshot.body().get("run").asInt()).isEqualTo(RUNS);
-    assertThat(snapshot.body().get("location").asText()).isEqualTo("s3a://beams/simulations/" + id);
+    assertThat(snapshot.body().get(RUN_NUMBER).asInt()).isEqualTo(RUNS);
     assertThat(snapshot.body().get("particleCount").asLong()).isEqualTo(200);
+    assertThat(java.time.Instant.parse(snapshot.body().get("savedAt").asText()))
+        .isBefore(java.time.Instant.now().plusSeconds(1));
+    // Where it was saved is the server's own business, and so is nothing but these three.
+    assertThat(snapshot.body().properties())
+        .extracting(java.util.Map.Entry::getKey)
+        .containsExactlyInAnyOrder(RUN_NUMBER, "particleCount", "savedAt");
     assertError(get(one(create()) + "/snapshot"), 404);
   }
 

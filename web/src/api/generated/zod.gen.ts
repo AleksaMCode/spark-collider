@@ -176,9 +176,7 @@ export const zSimulationStatus = z.enum([
   'INTERRUPTED',
 ])
 
-export const zSnapshotRecord = z.object({
-  createdAt: z.iso.datetime(),
-  location: z.string(),
+export const zSnapshotView = z.object({
   particleCount: z.coerce
     .bigint()
     .min(BigInt('-9223372036854775808'), {
@@ -191,7 +189,7 @@ export const zSnapshotRecord = z.object({
     .int()
     .min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' })
     .max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
-  simulationId: z.uuid(),
+  savedAt: z.iso.datetime(),
 })
 
 export const zSourceSpecFixed = z.object({
@@ -413,7 +411,7 @@ export const zGetApiSimulationsByIdSnapshotPath = z.object({
 /**
  * the latest snapshot
  */
-export const zGetApiSimulationsByIdSnapshotResponse = zSnapshotRecord
+export const zGetApiSimulationsByIdSnapshotResponse = zSnapshotView
 
 export const zPostApiSimulationsByIdStopPath = z.object({
   id: z.uuid(),

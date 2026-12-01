@@ -29,6 +29,19 @@ public interface SimulationListener {
   void onRunCompleted(UUID simulationId, RunSummary summary, RunTiming timing);
 
   /**
+   * The beam of a simulation was saved, which is where the simulation continues from. This comes
+   * after the {@link #onChanged} that told of the run the beam was saved after.
+   *
+   * <p>Does nothing unless a listener says otherwise: most have no use for it.
+   *
+   * @param simulationId the simulation whose beam was saved
+   * @param snapshot what was saved, which is now its latest snapshot
+   */
+  default void onSnapshotSaved(UUID simulationId, SnapshotRecord snapshot) {
+    // Nothing to do for a listener that does not follow the snapshots.
+  }
+
+  /**
    * A simulation was removed.
    *
    * @param simulationId the simulation that is gone

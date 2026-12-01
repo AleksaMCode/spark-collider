@@ -18,6 +18,7 @@ import { nameOf } from '../naming'
 import { Controls } from './Controls'
 import { NameEditor } from './NameEditor'
 import { PaceLine } from './PaceLine'
+import { SavedLine } from './SavedLine'
 import { RunCharts } from './RunCharts'
 import { useSimulationLive } from './useSimulationLive'
 
@@ -127,6 +128,7 @@ function OneSimulation({ id }: { id: string }) {
       <div className="flex flex-col gap-2">
         <RunProgress simulation={shown} wide />
         {runs.data && <PaceLine simulation={shown} runs={runs.data} />}
+        <SavedLine simulation={shown} />
       </div>
 
       {shown.status === 'FAILED' && (

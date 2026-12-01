@@ -553,35 +553,26 @@
         "required" : [ "id", "status", "completedRuns", "targetRuns", "createdAt", "updatedAt", "spec" ],
         "type" : "object"
       },
-      "SnapshotRecord" : {
+      "SnapshotView" : {
         "additionalProperties" : false,
         "properties" : {
-          "createdAt" : {
-            "description" : "when the snapshot was taken",
-            "format" : "date-time",
-            "type" : "string"
-          },
-          "location" : {
-            "description" : "the URI the snapshot was saved to",
-            "type" : "string"
-          },
           "particleCount" : {
-            "description" : "number of particles in the saved beam",
+            "description" : "the number of particles that were saved",
             "format" : "int64",
             "type" : "integer"
           },
           "run" : {
-            "description" : "number of runs the simulation had completed when the beam was saved",
+            "description" : "the run after which the beam was saved; 0 for a beam saved before its first run",
             "format" : "int32",
             "type" : "integer"
           },
-          "simulationId" : {
-            "description" : "the simulation the beam belongs to",
-            "format" : "uuid",
+          "savedAt" : {
+            "description" : "when the beam was saved",
+            "format" : "date-time",
             "type" : "string"
           }
         },
-        "required" : [ "simulationId", "run", "location", "particleCount", "createdAt" ],
+        "required" : [ "run", "particleCount", "savedAt" ],
         "type" : "object"
       },
       "SourceSpec" : {
@@ -873,7 +864,7 @@
     },
     "/api/simulations/{id}/events" : {
       "get" : {
-        "description" : "A stream of server-sent events. Starts with a 'simulation' event carrying the simulation as it is now. Then sends a 'run' event, carrying the figures of the run, for every run it completes, a 'simulation' event whenever it changes, and a 'removed' event if it is removed, after which the stream ends.",
+        "description" : "A stream of server-sent events. Starts with a 'simulation' event carrying the simulation as it is now. Then sends a 'run' event, carrying the figures of the run, for every run it completes, a 'simulation' event whenever it changes, a 'snapshot' event, carrying its latest snapshot, whenever its beam is saved, and a 'removed' event if it is removed, after which the stream ends.",
         "parameters" : [ {
           "description" : "the id of the simulation",
           "in" : "path",
@@ -1132,7 +1123,7 @@
     },
     "/api/simulations/{id}/snapshot" : {
       "get" : {
-        "description" : "Says where the beam was last saved, which is where the simulation would continue from.",
+        "description" : "Says when the beam was last saved, and after which run. That is where the simulation would continue from: the runs it completed after that are done again, with the same results.",
         "parameters" : [ {
           "description" : "the id of the simulation",
           "in" : "path",
@@ -1148,7 +1139,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/SnapshotRecord"
+                  "$ref" : "#/components/schemas/SnapshotView"
                 }
               }
             },

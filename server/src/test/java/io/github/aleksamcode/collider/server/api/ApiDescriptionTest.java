@@ -79,7 +79,8 @@ class ApiDescriptionTest {
     assertThat(all.get("responses").has("404")).isFalse();
 
     JsonNode one = paths.get(EventRoutes.ONE).get("get");
-    assertThat(one.get("description").asText()).contains("'run'", "'simulation'", "'removed'");
+    assertThat(one.get("description").asText())
+        .contains("'run'", "'simulation'", "'snapshot'", "'removed'");
     assertThat(one.get("parameters")).hasSize(1);
     assertThat(one.get("parameters").get(0).get("name").asText()).isEqualTo("id");
     assertThat(one.get("responses").get("404").get("content").get("application/json").get("schema"))
@@ -107,6 +108,11 @@ class ApiDescriptionTest {
         .contains("id", "status", "spec")
         .doesNotContain("error");
     assertThat(names(schemas.get("ResumeRequest").get(REQUIRED))).isEmpty();
+    // All there is of a snapshot: where the beam was saved is not told.
+    assertThat(names(schemas.get("SnapshotView").get(REQUIRED)))
+        .containsExactly("run", "particleCount", "savedAt");
+    assertThat(schemas.get("SnapshotView").get("properties").has("location")).isFalse();
+    assertThat(schemas.has("SnapshotRecord")).isFalse();
     assertThat(names(schemas.get("Particle").get(REQUIRED))).containsExactly("energy", "charge");
   }
 

@@ -4,9 +4,11 @@ import { followStream } from '@/api/eventStream'
 import {
   getApiSimulationsByIdQueryKey,
   getApiSimulationsByIdRunsQueryKey,
+  getApiSimulationsByIdSnapshotQueryKey,
 } from '@/api/generated/@tanstack/react-query.gen'
 import type { RunOverview } from '@/api/generated/types.gen'
 import { readSimulation } from '../useSimulationEvents'
+import { readSnapshot } from './saved'
 
 /** What the stream sent, if it is the figures of a run; nothing if it is anything else. */
 function readRun(data: string): RunOverview | undefined {
@@ -29,8 +31,8 @@ function readRun(data: string): RunOverview | undefined {
 }
 
 /**
- * Keeps one simulation and the list of its runs up to date with its event stream, and says
- * whether the stream is connected and whether the simulation was removed.
+ * Keeps one simulation, the list of its runs and its latest snapshot up to date with its event
+ * stream, and says whether the stream is connected and whether the simulation was removed.
  *
  * A run is put at the end of the runs that are known. A simulation that is continued does the
  * runs after its last snapshot again, so a run can arrive that is known already: it and what
@@ -99,6 +101,18 @@ export function useSimulationLive(id: string): { connected: boolean; removed: bo
       }
     }
 
+    // The stream tells of a snapshot when it is saved, which is newer than any answer still on
+    // its way: as with the simulation, that request is cancelled before this is written.
+    const snapshotKey = getApiSimulationsByIdSnapshotQueryKey(options)
+    const onSnapshot = (event: MessageEvent<string>) => {
+      const snapshot = readSnapshot(event.data)
+      if (snapshot) {
+        void queryClient
+          .cancelQueries({ queryKey: snapshotKey, exact: true })
+          .then(() => queryClient.setQueryData(snapshotKey, snapshot))
+      }
+    }
+
     // Whether the stream was connected before, so that this connection is a connection again.
     let connectedBefore = false
     const onOpen = () => {
@@ -110,6 +124,8 @@ export function useSimulationLive(id: string): { connected: boolean; removed: bo
       // when it was fetched on an earlier visit (see RunCharts).
       if (connectedBefore) {
         fetchSummariesAgain(1)
+        // Nor was a snapshot saved meanwhile, and the stream does not start with the latest.
+        void queryClient.invalidateQueries({ queryKey: snapshotKey })
       }
       connectedBefore = true
     }
@@ -119,6 +135,7 @@ export function useSimulationLive(id: string): { connected: boolean; removed: bo
     const stop = followStream(`/api/simulations/${id}/events`, (stream) => {
       stream.addEventListener('simulation', onSimulation)
       stream.addEventListener('run', onRun)
+      stream.addEventListener('snapshot', onSnapshot)
       stream.addEventListener('removed', onRemoved)
       stream.addEventListener('open', onOpen)
       stream.addEventListener('error', onError)

@@ -71,8 +71,9 @@ public final class OpenApiController {
                       "A stream of server-sent events. Starts with a 'simulation' event carrying"
                           + " the simulation as it is now. Then sends a 'run' event, carrying the"
                           + " figures of the run, for every run it completes, a 'simulation' event"
-                          + " whenever it changes, and a 'removed' event if it is removed, after"
-                          + " which the stream ends.")));
+                          + " whenever it changes, a 'snapshot' event, carrying its latest"
+                          + " snapshot, whenever its beam is saved, and a 'removed' event if it is"
+                          + " removed, after which the stream ends.")));
     } catch (IOException e) {
       throw new UncheckedIOException("Could not read " + RESOURCE, e);
     }

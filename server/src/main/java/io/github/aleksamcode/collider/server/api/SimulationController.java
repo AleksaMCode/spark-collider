@@ -16,7 +16,6 @@ import io.github.aleksamcode.collider.server.simulation.RunTiming;
 import io.github.aleksamcode.collider.server.simulation.Simulation;
 import io.github.aleksamcode.collider.server.simulation.SimulationService;
 import io.github.aleksamcode.collider.server.simulation.SimulationStatus;
-import io.github.aleksamcode.collider.server.simulation.SnapshotRecord;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -229,7 +228,8 @@ public final class SimulationController {
   /**
    * Get the snapshot of a simulation.
    *
-   * <p>Says where the beam was last saved, which is where the simulation would continue from.
+   * <p>Says when the beam was last saved, and after which run. That is where the simulation would
+   * continue from: the runs it completed after that are done again, with the same results.
    *
    * @param id the id of the simulation
    * @return the latest snapshot
@@ -239,10 +239,11 @@ public final class SimulationController {
       responseCode = 404,
       description = "There is no such simulation, or it has no snapshot yet",
       type = ApiError.class)
-  public SnapshotRecord snapshot(UUID id) {
+  public SnapshotView snapshot(UUID id) {
     requireSimulation(id);
     return service
         .latestSnapshot(id)
+        .map(SnapshotView::of)
         .orElseThrow(() -> new NotFoundException("Simulation " + id + " has no snapshot yet"));
   }
 

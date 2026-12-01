@@ -33,6 +33,9 @@ import org.junit.jupiter.api.Timeout;
 @Timeout(600)
 class ApiIntegrationTest {
 
+  /** What a line of an event stream that carries the data of an event starts with. */
+  private static final String DATA = "data:";
+
   private static final String SIMULATIONS = "/api/simulations";
   private static final String STATUS = "status";
   private static final Duration PATIENCE = Duration.ofMinutes(4);
@@ -188,9 +191,20 @@ class ApiIntegrationTest {
     assertThat(before).contains("event: simulation").doesNotContain("event: run");
     assertThat(received).contains("event: simulation", "event: run");
     assertThat(received)
-        .filteredOn(line -> line.startsWith("data:") && line.contains("\"particleCount\""))
-        .extracting(line -> JSON.readTree(line.substring("data:".length())).get("run").asInt())
+        .filteredOn(line -> line.startsWith(DATA) && line.contains("\"meanEnergy\""))
+        .extracting(line -> JSON.readTree(line.substring(DATA.length())).get("run").asInt())
         .containsExactly(done + 1, done + 2);
+    // The beam is saved before the simulation is said to have finished, and that is told too:
+    // when, and after which run, but not where.
+    assertThat(received).contains("event: snapshot");
+    assertThat(received)
+        .filteredOn(line -> line.startsWith(DATA) && line.contains("\"savedAt\""))
+        .last()
+        .satisfies(line -> {
+          assertThat(JSON.readTree(line.substring(DATA.length())).get("run").asInt())
+              .isEqualTo(done + 2);
+          assertThat(line).doesNotContain("location", "s3a:");
+        });
   }
 
   // Reading ends with an exception when the connection is closed, which is how it is stopped.
