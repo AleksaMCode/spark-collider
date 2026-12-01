@@ -37,6 +37,10 @@ import org.testcontainers.utility.DockerImageName;
  */
 class RepositoryIntegrationTest {
 
+  // Written out in full: this class is at the number of imports the checks allow.
+  private static final io.github.aleksamcode.collider.server.simulation.RunTiming TOOK =
+      new io.github.aleksamcode.collider.server.simulation.RunTiming(
+          java.time.Duration.ofMillis(250), Instant.parse("2026-11-30T10:00:00.123456789Z"));
   private static final String DATABASE_NAME = "collider";
   private static final String USER = "collider-test";
   private static final String PASSWORD = "collider-test-secret";
@@ -150,7 +154,7 @@ class RepositoryIntegrationTest {
     Simulation simulation = queued(0);
 
     database.simulations().insert(simulation);
-    database.runSummaries().save(simulation.id(), new LocalBeamRunner(CONFIG).runOnce());
+    database.runSummaries().save(simulation.id(), new LocalBeamRunner(CONFIG).runOnce(), TOOK);
     database.snapshots().save(new SnapshotRecord(simulation.id(), 1, LOCATION, 200, START));
 
     assertThat(simulations.find(simulation.id())).contains(simulation);
@@ -268,6 +272,27 @@ class RepositoryIntegrationTest {
   }
 
   @Test
+  void simulationsAreFoundPieceByPieceAndByStatus() {
+    Simulation oldest = queued(0);
+    Simulation middle = queued(10);
+    Simulation newest = queued(20);
+    simulations.insert(oldest);
+    simulations.insert(middle);
+    simulations.insert(newest);
+    List<SimulationStatus> any = List.of();
+    List<SimulationStatus> waiting = List.of(SimulationStatus.QUEUED, SimulationStatus.STOPPED);
+
+    assertThat(simulations.findPage(any, 2, 0)).containsExactly(newest, middle);
+    assertThat(simulations.findPage(any, 2, 2)).containsExactly(oldest);
+    assertThat(simulations.findPage(any, 2, 4)).isEmpty();
+    assertThat(simulations.count(any)).isEqualTo(3);
+    assertThat(simulations.findPage(waiting, 10, 0)).containsExactly(newest, middle, oldest);
+    assertThat(simulations.count(waiting)).isEqualTo(3);
+    assertThat(simulations.findPage(List.of(SimulationStatus.FAILED), 10, 0)).isEmpty();
+    assertThat(simulations.count(List.of(SimulationStatus.FAILED))).isZero();
+  }
+
+  @Test
   void simulationsOfOneStatusAreListedOldestFirst() {
     Simulation first = queued(0);
     Simulation second = queued(10);
@@ -289,13 +314,17 @@ class RepositoryIntegrationTest {
     assertThat(produced.getFirst().sample()).isNotEmpty();
     assertThat(produced.getFirst().exampleCollisions()).isNotEmpty();
 
-    summaries.save(simulation.id(), produced.get(2));
-    summaries.save(simulation.id(), produced.get(0));
-    summaries.save(simulation.id(), produced.get(1));
+    summaries.save(simulation.id(), produced.get(2), TOOK);
+    summaries.save(simulation.id(), produced.get(0), TOOK);
+    summaries.save(simulation.id(), produced.get(1), TOOK);
 
     assertThat(summaries.findAll(simulation.id())).isEqualTo(produced);
     assertThat(summaries.find(simulation.id(), 2)).contains(produced.get(1));
     assertThat(summaries.find(simulation.id(), 4)).isEmpty();
+    // Its timing is kept with each run, the moment to the microsecond.
+    assertThat(summaries.timings(simulation.id())).containsOnlyKeys(1, 2, 3).containsValue(TOOK);
+    assertThat(TOOK.completedAt()).isEqualTo(Instant.parse("2026-11-30T10:00:00.123456Z"));
+    assertThat(summaries.timings(UUID.randomUUID())).isEmpty();
     assertThat(summaries.findAll(UUID.randomUUID())).isEmpty();
   }
 
@@ -307,8 +336,8 @@ class RepositoryIntegrationTest {
     RunSummary other =
         new LocalBeamRunner(SimulationConfig.builder().beamSize(200).seed(8).build()).runOnce();
 
-    summaries.save(simulation.id(), first);
-    summaries.save(simulation.id(), other);
+    summaries.save(simulation.id(), first, TOOK);
+    summaries.save(simulation.id(), other, TOOK);
 
     assertThat(summaries.findAll(simulation.id())).containsExactly(other);
   }
@@ -346,7 +375,7 @@ class RepositoryIntegrationTest {
     Simulation other = queued(1);
     simulations.insert(simulation);
     simulations.insert(other);
-    summaries.save(simulation.id(), new LocalBeamRunner(CONFIG).runOnce());
+    summaries.save(simulation.id(), new LocalBeamRunner(CONFIG).runOnce(), TOOK);
     snapshots.save(new SnapshotRecord(simulation.id(), 1, LOCATION, 200, START));
 
     assertThat(simulations.delete(simulation.id())).isTrue();

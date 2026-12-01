@@ -235,6 +235,24 @@ tasks.register<Sync>("serverDistribution") {
     }
 }
 
+// Writes the OpenAPI description of the API, as the server serves it, to web/openapi.json, which
+// the client of the web interface is generated from. Run it through "make api-client".
+tasks.register<JavaExec>("exportOpenApi") {
+    description = "Writes the OpenAPI description of the API to web/openapi.json."
+    group = "application"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass = "io.github.aleksamcode.collider.server.api.ExportOpenApi"
+    args(rootProject.layout.projectDirectory.file("web/openapi.json").asFile.path)
+}
+
+// The test that compares web/openapi.json with what the server serves has to run again when
+// that file changes.
+tasks.named<Test>("test") {
+    inputs.file(rootProject.layout.projectDirectory.file("web/openapi.json"))
+        .withPropertyName("committedOpenApi")
+        .withPathSensitivity(PathSensitivity.NONE)
+}
+
 // Creates the next migration file, numbered one above the highest there is, ready to be filled
 // with SQL. Run it through "make migration name=add_simulation_name".
 tasks.register("newMigration") {

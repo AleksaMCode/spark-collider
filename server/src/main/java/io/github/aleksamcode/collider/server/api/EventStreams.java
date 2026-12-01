@@ -1,6 +1,7 @@
 package io.github.aleksamcode.collider.server.api;
 
 import io.github.aleksamcode.collider.engine.RunSummary;
+import io.github.aleksamcode.collider.server.simulation.RunTiming;
 import io.github.aleksamcode.collider.server.simulation.Simulation;
 import io.github.aleksamcode.collider.server.simulation.SimulationListener;
 import io.github.aleksamcode.collider.server.simulation.SimulationService;
@@ -350,8 +351,8 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
   }
 
   @Override
-  public void onRunCompleted(UUID simulationId, RunSummary summary) {
-    RunOverview run = RunOverview.of(summary);
+  public void onRunCompleted(UUID simulationId, RunSummary summary, RunTiming timing) {
+    RunOverview run = RunOverview.of(summary, timing);
     for (Stream stream : streams) {
       if (stream.isOnlyAbout(simulationId)) {
         hand(stream, () -> send(stream, RUN, run));

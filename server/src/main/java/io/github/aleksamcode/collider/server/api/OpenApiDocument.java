@@ -23,7 +23,8 @@ import java.util.Map;
  *       annotations that tell the JSON library how to write it.
  *   <li>The API always writes every value, except the few that may be absent, and expects the same
  *       in requests. The generator marks hardly any value as required. Here every value is marked
- *       required unless its type allows {@code null}.
+ *       required unless its type allows {@code null}. The API also refuses values it does not know,
+ *       so no other values are allowed.
  * </ul>
  *
  * <p>It also adds the event streams, which are not written as controllers, and examples, so that
@@ -68,7 +69,7 @@ final class OpenApiDocument {
       document.remove("servers");
       ObjectNode schemas = (ObjectNode) document.path("components").path("schemas");
       unions.forEach(union -> describeUnion(schemas, union));
-      schemas.forEach(OpenApiDocument::requireValues);
+      schemas.forEach(OpenApiDocument::closeShape);
       examples.forEach((name, example) -> addExample(document, schemas, name, example));
       streams.forEach(stream -> describeStream(document, stream));
       return JSON.writerWithDefaultPrettyPrinter().writeValueAsString(document);
@@ -198,12 +199,16 @@ final class OpenApiDocument {
     }
   }
 
-  /** Marks every value of a schema as required, unless its type allows null. */
-  private static void requireValues(JsonNode schema) {
+  /**
+   * Marks every value of a schema as required, unless its type allows null, and allows no other
+   * values: the API refuses a request with a value it does not know.
+   */
+  private static void closeShape(JsonNode schema) {
     JsonNode properties = schema.path(PROPERTIES);
     if (!properties.isObject()) {
       return;
     }
+    ((ObjectNode) schema).put("additionalProperties", false);
     ArrayNode required = JSON.createArrayNode();
     properties
         .properties()

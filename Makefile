@@ -21,11 +21,15 @@ GITLEAKS_VERSION := $(strip $(file < .gitleaks-version))
 # The Java version the image of the server is built with, passed on to Docker Compose.
 export JAVA_VERSION := $(strip $(file < .java-version))
 
+# The versions the image of the web interface is built with, passed on to Docker Compose.
+export NODE_VERSION := $(strip $(file < web/.node-version))
+export NGINX_VERSION := $(strip $(file < .nginx-version))
+
 # Versions of the images of the local services, passed on to Docker Compose.
 export SILO_VERSION := $(strip $(file < .silo-version))
 export POSTGRES_VERSION := $(strip $(file < .postgres-version))
 
-.PHONY: build test test-all test-fresh integration-test coverage up up-all down format format-check lint analyze architecture fmt lock audit secrets image clean jooq migrate migration run engine-test spark-test server-test
+.PHONY: build test test-all test-fresh integration-test coverage up up-all down format format-check lint analyze architecture fmt lock audit secrets image web-image clean jooq migrate migration run web web-install web-check web-build e2e api-client engine-test spark-test server-test
 
 # Compiles everything and runs every check that needs no Docker: format, lint, bug analysis,
 # architecture and unit tests.
@@ -41,41 +45,57 @@ test:
 integration-test:
 	$(GRADLE) integrationTest
 
-# Runs every test there is: unit tests, architecture rules and integration tests. Needs Docker.
+# Runs every test there is: the unit tests, architecture rules and integration tests of the
+# server, the tests of the web interface, and the end-to-end tests of both together. Needs Docker,
+# and the dependencies of the web interface ("make web-install").
 test-all:
 	$(GRADLE) test architectureTest integrationTest
+	pnpm --dir web test
+	pnpm --dir web e2e
 
 # Like test-all, but runs every test even if nothing has changed since it last passed. Gradle
-# normally skips those. Only the tests are run again; the code is not compiled again. Needs Docker.
+# normally skips those; the tests of the web interface always run. Only the tests are run again;
+# the code is not compiled again. Needs Docker, and the dependencies of the web interface.
 test-fresh:
 	$(GRADLE) test --rerun architectureTest --rerun integrationTest --rerun
+	pnpm --dir web test
+	pnpm --dir web e2e
 
 # Runs the unit and integration tests and writes a coverage report to
 # build/reports/jacoco/test/html in each module. Needs Docker.
 coverage:
 	$(GRADLE) test integrationTest jacocoTestReport
 
-# Formats all Java code with google-java-format.
+# Formats all code: the Java code with google-java-format, the web interface with Prettier.
 format:
 	$(GRADLE) spotlessApply
+	pnpm --dir web format
 
-# Checks formatting without changing files.
+# Checks the formatting of all code without changing files.
 format-check:
 	$(GRADLE) spotlessCheck
+	pnpm --dir web format:check
 
-# Lints all Java code with Checkstyle (Google style rules) and PMD.
+# Lints all code: the Java code with Checkstyle (Google style rules) and PMD, the web interface
+# with oxlint.
 lint:
 	$(GRADLE) lint
+	pnpm --dir web lint
 
-# Looks for bug patterns: Error Prone and NullAway (both run while compiling), then SpotBugs.
+# Looks for bugs without running anything: in the Java code bug patterns, with Error Prone and
+# NullAway (both run while compiling) and then SpotBugs; in the web interface the types, with the
+# TypeScript compiler.
 analyze:
 	$(GRADLE) analyze
+	pnpm --dir web typecheck
 
 # Checks the architecture rules (ArchUnit tests tagged "architecture").
 architecture:
 	$(GRADLE) architectureTest
 
-# Formats the code, then runs every code check: lint, bug analysis and architecture rules.
+# Formats all code, then runs every code check: lint, bug analysis and architecture rules. The
+# web interface is formatted, linted and type-checked with the rest. Needs the dependencies of
+# the web interface ("make web-install").
 # The steps are recipe lines, not prerequisites, so they run one after another in this order
 # even under "make -j": the checks must see the code after it has been formatted.
 fmt:
@@ -117,6 +137,10 @@ secrets:
 image:
 	docker build --file server/Dockerfile --build-arg JAVA_VERSION=$(JAVA_VERSION) --tag spark-collider-api:local .
 
+# Builds the Docker image of the web interface, named spark-collider-web:local. Needs Docker.
+web-image:
+	docker build --build-arg NODE_VERSION=$(NODE_VERSION) --build-arg NGINX_VERSION=$(NGINX_VERSION) --tag spark-collider-web:local web
+
 # Starts the local development services: the database and the S3-compatible storage.
 # Needs a .env file.
 up:
@@ -128,17 +152,52 @@ up:
 run:
 	$(GRADLE) :server:run
 
-# Starts the local services and the server itself in Docker, on http://localhost:8080 unless
-# SERVER_PORT in .env says otherwise. The image of the server is built first, which takes a few
-# minutes the first time. Needs a .env file. Use this or "make run", not both: they want the
-# same port.
+# Starts everything in Docker: the local services, the server and the web interface. The web
+# interface is on http://localhost:3000 and the server on http://localhost:8080, unless WEB_PORT
+# and SERVER_PORT in .env say otherwise. Their images are built first, which takes a few minutes
+# the first time. Needs a .env file. Use this or "make run", not both: they want the same port.
 up-all: up
-	docker compose --profile api up --detach --wait --build api
+	docker compose --profile app up --detach --wait --build api web
 
-# Stops the local development services, and the server if it runs in Docker. Their data stays
-# in a Docker volume.
+# Stops the local development services, and the server and the web interface if they run in
+# Docker. Their data stays in a Docker volume.
 down:
-	docker compose --profile api down
+	docker compose --profile app down
+
+# --- web interface ---
+
+# Installs the dependencies of the web interface, exactly as the lock file names them. Needs
+# Node.js and pnpm.
+web-install:
+	pnpm --dir web install --frozen-lockfile
+
+# Starts the web interface for development, on http://localhost:5173. It passes /api on to the
+# server on http://localhost:8080, so start that first, with "make run" or "make up-all".
+web:
+	pnpm --dir web dev
+
+# Runs every check of the web interface: format, lint, types and tests.
+web-check:
+	pnpm --dir web check
+
+# Runs the end-to-end tests: the web interface in a browser, against a real server. They start a
+# stack of their own in Docker, beside any other, and remove it again; the images are built from
+# the code as it is first, which takes a few minutes the first time. Needs Docker. To run them
+# against a stack that is already running, set E2E_BASE_URL, as to http://localhost:3000.
+e2e:
+	pnpm --dir web e2e
+
+# Builds the web interface into web/dist, as it is served when deployed.
+web-build:
+	pnpm --dir web build
+
+# Brings the client of the web interface up to date with the API: writes the description the
+# server serves to web/openapi.json, and generates web/src/api/generated from it. Run it after
+# changing anything the API takes or gives, and commit the result. A test of the server fails
+# while web/openapi.json is out of date.
+api-client:
+	$(GRADLE) :server:exportOpenApi
+	pnpm --dir web api
 
 clean:
 	$(GRADLE) clean

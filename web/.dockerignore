@@ -1,0 +1,7 @@
+# Installed and built inside the image, not copied into it.
+node_modules
+dist
+coverage
+
+Dockerfile
+.dockerignore

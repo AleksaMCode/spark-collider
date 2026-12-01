@@ -99,6 +99,7 @@ A random value of $0.30$ lies between $0.24$ and $0.52$, so particle $2$ is sele
 | `engine` | The simulation itself in plain Java, with no dependencies: particles, collisions, selection, decay, and a single-threaded runner that serves as the baseline. |
 | `spark` | A runner that executes the same simulation on Apache Spark, reusing the engine's collision, selection and decay code. |
 | `server` | Runs simulations on Spark one after another from a queue, and keeps their settings, status and run summaries in PostgreSQL and their snapshots in S3-compatible storage. Everything is done through its HTTP API. |
+| `web` | The web interface, in React: a live list of the simulations, a form to create one that draws what the collision settings do as they are typed, and a live view of each with its charts, a heat map of how its charges spread over the runs, an animated ring of its beam, its recorded collisions one at a time, and the means to stop, continue and remove it; and a comparison of up to four simulations, with the settings they differ in. Talks to the server through its HTTP API and its event streams. |
 
 Both runners follow the same fixed order for a run: bunch crossings, measuring the beam, selecting the seeds, and decay of the seeds into the next beam.
 
@@ -210,7 +211,7 @@ The server is used through a JSON API over HTTP. It has no sign-in, so by defaul
 | Request | What it does |
 | --- | --- |
 | `POST /api/simulations` | Creates a simulation from its settings and puts it in the queue. |
-| `GET /api/simulations` | Lists the simulations, the newest first. |
+| `GET /api/simulations` | Lists the simulations, the newest first, one page at a time: `?page=2&size=20&status=RUNNING`. |
 | `GET /api/simulations/{id}` | Gives one simulation: its status, progress and settings. |
 | `POST /api/simulations/{id}/stop` | Stops a simulation that is waiting or running. |
 | `POST /api/simulations/{id}/resume` | Continues a simulation, optionally to a higher number of runs: `{"targetRuns": 200}`. |
@@ -326,23 +327,49 @@ curl http://localhost:8080/api/simulations
 
 The API can be explored and tried at `http://localhost:8080/docs`.
 
-### Running the server in Docker
+### Running everything in Docker
 
-`make up-all` starts the local services and the server itself in Docker, so nothing has to keep running in a terminal. It is meant for using the API, for example while working on the frontend. For work on the server, `make run` is quicker, because it needs no image to be built.
+`make up-all` starts the local services, the server and the web interface in Docker, so nothing has to keep running in a terminal. It is meant for using the application. For work on the server or the web interface, `make run` and `make web` are quicker, because they need no image to be built.
 
-1. Run `make up-all`. The first time, it builds the image of the server, which takes a few minutes.
-2. The server listens on `http://localhost:8080`, or on the port `SERVER_PORT` in `.env` names.
+1. Run `make up-all`. The first time, it builds the two images, which takes a few minutes.
+2. Open the web interface at `http://localhost:3000`. The server itself is at `http://localhost:8080`.
 3. Stop everything with `make down`.
 
-| | `make run` | `make up-all` |
+| What | Where | Port set by |
 | --- | --- | --- |
-| The server runs | from the source, in the terminal | in a container, in the background |
+| Web interface | `http://localhost:3000` | `WEB_PORT` in `.env` |
+| Server (API) | `http://localhost:8080` | `SERVER_PORT` in `.env` |
+
+| | `make run` and `make web` | `make up-all` |
+| --- | --- | --- |
+| The server and the web interface run | from the source, in two terminals | in containers, in the background |
 | Database and storage are reached at | `DB_URL` and `S3_ENDPOINT` in `.env` | `postgres` and `silo`, their names inside Compose |
-| After a change to the code | run it again | run `make up-all` again, which rebuilds the image |
+| After a change to the code | the web interface updates by itself; the server is run again | run `make up-all` again, which rebuilds the images |
 
-Use one or the other, not both at once: they want the same port. Spark runs inside the server in both.
+Use one or the other for the server, not both at once: they want the same port. Spark runs inside the server in both.
 
-`make image` only builds the image, as `spark-collider-api:local`. The server in it runs as an ordinary user, not as root. Most of its size is the AWS library that Spark uses to reach the storage.
+In the container, the web interface is served by [nginx](https://nginx.org/), which passes every request for `/api` on to the server, live event streams included. Neither container runs as root.
+
+`make image` and `make web-image` only build the images, as `spark-collider-api:local` and `spark-collider-web:local`. Most of the size of the first is the AWS library that Spark uses to reach the storage.
+
+### Web interface
+
+The web interface is in `web/`: React and TypeScript, built with Vite. It needs [Node.js](https://nodejs.org/) 26 and [pnpm](https://pnpm.io/).
+
+1. Start the server, with `make run` or `make up-all`.
+2. Run `make web-install` once, and then `make web`.
+3. Open `http://localhost:5173`.
+
+The development server passes every request for `/api` on to the server on `http://localhost:8080`, so the browser only ever talks to one address.
+
+| Command | What it does |
+| --- | --- |
+| `make web` | Starts the web interface for development. |
+| `make web-check` | Checks format, lint and types, and runs the tests. |
+| `make web-build` | Builds the web interface into `web/dist`. |
+| `make api-client` | Brings the client of the API up to date after the API changed. |
+
+The code that talks to the API, in `web/src/api/generated`, is generated from `web/openapi.json`, the OpenAPI description the server serves. Both are committed, so the web interface is built without a running server. After a change to the API, run `make api-client` and commit the result; a test of the server fails until then.
 
 ### Tests
 
@@ -351,11 +378,15 @@ Use one or the other, not both at once: they want the same port. Spark runs insi
 | `make test` | The unit tests of every module. | No |
 | `make architecture` | The architecture rules. | No |
 | `make integration-test` | The integration tests, against throwaway PostgreSQL and Silo containers. | Yes |
-| `make test-all` | All three of the above. | Yes |
+| `make e2e` | The end-to-end tests: the web interface in a browser, against the whole stack started in throwaway containers. | Yes |
+| `make test-all` | Every test: all of the above, and the tests of the web interface. | Yes |
 | `make test-fresh` | The same as `make test-all`, but runs every test even if nothing has changed. | Yes |
 | `make build` | Format check, lint, bug analysis, architecture rules and unit tests. | No |
 
 Gradle skips tests whose code has not changed since they last passed. `make test-fresh` is the way to run them regardless.
+
+> [!IMPORTANT]  
+> `make e2e` (and so `make test-all`) needs `make web-install` once, and Playwright's browser: `pnpm --dir web exec playwright install chromium`. It builds the images of the server and the web interface from the code as it is and starts its own stack beside any other, with an empty database, so it takes a few minutes the first time. To run the end-to-end tests against a stack that is already running, as one started with `make up-all`, set `E2E_BASE_URL`, for example to `http://localhost:3000`.
 
 ### Security checks
 

@@ -3,6 +3,7 @@ package io.github.aleksamcode.collider.server.api;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.aleksamcode.collider.engine.RunSummary;
+import io.github.aleksamcode.collider.server.simulation.RunTiming;
 import io.github.aleksamcode.collider.server.simulation.Simulation;
 import io.github.aleksamcode.collider.server.simulation.SimulationService;
 import java.io.IOException;
@@ -15,6 +16,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +31,9 @@ class SlowStreamTest {
 
   /** Far more than the connection can hold back, so that writing to it has to wait. */
   private static final int FLOOD = 200_000;
+
+  private static final RunTiming TIMING =
+      new RunTiming(Duration.ofMillis(5), Instant.parse("2026-11-30T10:00:00Z"));
 
   private final ApiFixture api = new ApiFixture();
   private final SimulationService service = api.service();
@@ -89,7 +94,7 @@ class SlowStreamTest {
 
       // Far more news for the slow browser than its connection can take.
       for (int i = 0; i < FLOOD; i++) {
-        streams.onRunCompleted(flooded.id(), run);
+        streams.onRunCompleted(flooded.id(), run, TIMING);
       }
       long published = System.nanoTime();
       streams.onChanged(service.find(other.id()).orElseThrow());

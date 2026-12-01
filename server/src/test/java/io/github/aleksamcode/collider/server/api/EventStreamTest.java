@@ -15,6 +15,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
@@ -113,9 +114,18 @@ class EventStreamTest {
     List<Integer> progress = new ArrayList<>();
     for (StreamListener.Event event : events) {
       if (EventStreams.RUN.equals(event.name())) {
-        runs.add(data(event).get("run").asInt());
-        assertThat(data(event).get("particleCount").asLong()).isEqualTo(200);
-        assertThat(data(event).has("sample")).isFalse();
+        JsonNode run = data(event);
+        runs.add(run.get("run").asInt());
+        assertThat(run.get("particleCount").asLong()).isEqualTo(200);
+        assertThat(run.has("sample")).isFalse();
+        // A run that is told of has its timing. Checked for its kind first: a JSON null would
+        // read as 0 and as "null".
+        JsonNode duration = run.path("durationMillis");
+        assertThat(duration.isIntegralNumber()).as("durationMillis of %s", run).isTrue();
+        assertThat(duration.asLong()).isNotNegative();
+        JsonNode completedAt = run.path("completedAt");
+        assertThat(completedAt.isTextual()).as("completedAt of %s", run).isTrue();
+        assertThat(Instant.parse(completedAt.asText())).isBefore(Instant.now().plusSeconds(1));
       } else {
         statuses.add(data(event).get(STATUS).asText());
         progress.add(data(event).get(COMPLETED_RUNS).asInt());

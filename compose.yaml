@@ -64,11 +64,11 @@ services:
         mcli mb --ignore-existing "local/$$S3_BUCKET"
     restart: "no"
 
-  # The server: the API, with Spark running inside it. It is only started when asked for
-  # ("make up-all"), so that "make up" still starts the database and the storage alone, for a
-  # server run from the source with "make run".
+  # The server: the API, with Spark running inside it. It and the web interface are only started
+  # when asked for ("make up-all"), so that "make up" still starts the database and the storage
+  # alone, for a server run from the source with "make run".
   api:
-    profiles: [api]
+    profiles: [app]
     image: spark-collider-api:local
     build:
       context: .
@@ -110,6 +110,31 @@ services:
     # for up to 30 seconds (SHUTDOWN_PATIENCE in ServerBeans), and then closes Spark and the
     # database. Docker would end it by force after 10 seconds; this gives it time for all of that.
     stop_grace_period: 45s
+    restart: unless-stopped
+
+  # The web interface: the built files, and a web server that passes /api on to the server.
+  web:
+    profiles: [app]
+    image: spark-collider-web:local
+    build:
+      context: web
+      args:
+        NODE_VERSION: ${NODE_VERSION:?Run through "make up-all", or set NODE_VERSION to the contents of web/.node-version}
+        NGINX_VERSION: ${NGINX_VERSION:?Run through "make up-all", or set NGINX_VERSION to the contents of .nginx-version}
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      # Inside Compose the server is reached by its name.
+      API_URL: http://api:8080
+    ports:
+      # Reachable from this machine only. Inside the container the web server listens on 8080.
+      - "127.0.0.1:${WEB_PORT:-3000}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
     restart: unless-stopped
 
 volumes:

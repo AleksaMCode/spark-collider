@@ -26,7 +26,7 @@ public interface SimulationListener {
    * @param simulationId the simulation that completed the run
    * @param summary what the run reported
    */
-  void onRunCompleted(UUID simulationId, RunSummary summary);
+  void onRunCompleted(UUID simulationId, RunSummary summary, RunTiming timing);
 
   /**
    * A simulation was removed.

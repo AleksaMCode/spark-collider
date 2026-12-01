@@ -249,6 +249,9 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
+# The web interface keeps its own helpers in a folder that the Python rules above ignore.
+!web/src/lib/
+
 # Gradle
 .gradle/
 !gradle/wrapper/gradle-wrapper.jar

@@ -2,6 +2,7 @@ package io.github.aleksamcode.collider.server.simulation;
 
 import io.github.aleksamcode.collider.engine.RunSummary;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,7 @@ public final class InMemoryStore
   private final Set<UUID> vanishing = ConcurrentHashMap.newKeySet();
   private final AtomicInteger failingUpdates = new AtomicInteger();
   private final Map<UUID, Map<Integer, RunSummary>> summaries = new ConcurrentHashMap<>();
+  private final Map<UUID, Map<Integer, RunTiming>> timings = new ConcurrentHashMap<>();
   private final Map<UUID, Map<Integer, SnapshotRecord>> snapshots = new ConcurrentHashMap<>();
 
   @Override
@@ -62,6 +64,22 @@ public final class InMemoryStore
   }
 
   @Override
+  public List<Simulation> findPage(Collection<SimulationStatus> statuses, int limit, long offset) {
+    return findAll().stream()
+        .filter(simulation -> statuses.isEmpty() || statuses.contains(simulation.status()))
+        .skip(offset)
+        .limit(limit)
+        .toList();
+  }
+
+  @Override
+  public long count(Collection<SimulationStatus> statuses) {
+    return findAll().stream()
+        .filter(simulation -> statuses.isEmpty() || statuses.contains(simulation.status()))
+        .count();
+  }
+
+  @Override
   public List<Simulation> findByStatus(SimulationStatus status) {
     return simulations.values().stream()
         .filter(simulation -> simulation.status() == status)
@@ -72,13 +90,20 @@ public final class InMemoryStore
   @Override
   public boolean delete(UUID id) {
     summaries.remove(id);
+    timings.remove(id);
     snapshots.remove(id);
     return simulations.remove(id) != null;
   }
 
   @Override
-  public void save(UUID simulationId, RunSummary summary) {
+  public Map<Integer, RunTiming> timings(UUID simulationId) {
+    return new TreeMap<>(timings.getOrDefault(simulationId, Map.of()));
+  }
+
+  @Override
+  public void save(UUID simulationId, RunSummary summary, RunTiming timing) {
     summaries.computeIfAbsent(simulationId, _ -> new TreeMap<>()).put(summary.run(), summary);
+    timings.computeIfAbsent(simulationId, _ -> new TreeMap<>()).put(summary.run(), timing);
   }
 
   @Override

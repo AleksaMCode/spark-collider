@@ -13,6 +13,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -153,21 +154,6 @@ class SimulationApiTest {
   }
 
   @Test
-  void simulationsAreListedNewestFirst() throws IOException, InterruptedException {
-    assertThat(get(SIMULATIONS).body()).isEmpty();
-    String first = create();
-    Thread.sleep(5);
-    String second = create();
-
-    Answer listed = get(SIMULATIONS);
-
-    assertThat(listed.body())
-        .extracting(simulation -> simulation.get("id").asText())
-        .containsExactly(second, first);
-    assertThat(listed.status()).isEqualTo(200);
-  }
-
-  @Test
   void unknownSimulationIsNotFound() throws IOException, InterruptedException {
     String unknown = one(UUID.randomUUID().toString());
 
@@ -204,7 +190,7 @@ class SimulationApiTest {
         .as("%s", answer.body())
         .containsExactly(BEAM_SIZE, "partitions", "runs", "scaling.k1", "source.maxCharge");
     assertThat(answer.body().get("problems").get(0).get(MESSAGE).asText()).isNotBlank();
-    assertThat(get(SIMULATIONS).body()).isEmpty();
+    assertThat(get(SIMULATIONS).body().get("items")).isEmpty();
   }
 
   @Test
@@ -221,7 +207,7 @@ class SimulationApiTest {
     assertThat(seeds.body().get(MESSAGE).asText()).contains("numberOfSeeds");
     assertError(rate, 400);
     assertThat(rate.body().get(MESSAGE).asText()).contains("fluctuationRate");
-    assertThat(get(SIMULATIONS).body()).isEmpty();
+    assertThat(get(SIMULATIONS).body().get("items")).isEmpty();
   }
 
   @Test
@@ -401,6 +387,11 @@ class SimulationApiTest {
     assertThat(first.get("decayMode").asText()).isIn("IDENTICAL", "FLUCTUATION", "PAIR_PRODUCTION");
     assertThat(first.has("sample")).isFalse();
     assertThat(first.has("exampleCollisions")).isFalse();
+    // How long the run took, which is measured and so not the same every time.
+    assertThat(first.get("durationMillis").isIntegralNumber()).isTrue();
+    assertThat(first.get("durationMillis").asLong()).isNotNegative();
+    assertThat(Instant.parse(first.get("completedAt").asText()))
+        .isBeforeOrEqualTo(Instant.parse(runs.body().get(1).get("completedAt").asText()));
     assertThat(get(one(create()) + "/runs").body()).isEmpty();
   }
 

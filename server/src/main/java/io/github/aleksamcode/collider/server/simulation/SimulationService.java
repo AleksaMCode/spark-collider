@@ -4,10 +4,13 @@ import io.github.aleksamcode.collider.engine.RunSummary;
 import io.github.aleksamcode.collider.server.config.SimulationSettings;
 import io.github.aleksamcode.collider.server.config.StorageSettings;
 import java.time.InstantSource;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 
@@ -23,6 +26,9 @@ import java.util.concurrent.Executor;
  * <p>The service is safe to use from many threads.
  */
 public final class SimulationService {
+
+  /** The most simulations a page may hold. */
+  public static final int MAX_PAGE_SIZE = 100;
 
   private final SimulationRepository simulations;
   private final RunSummaryRepository summaries;
@@ -106,9 +112,39 @@ public final class SimulationService {
     return simulations.findAll();
   }
 
+  /**
+   * One page of the simulations, the newest first.
+   *
+   * @param page the number of the page, starting at 1
+   * @param size how many simulations a page holds, from 1 to {@link #MAX_PAGE_SIZE}
+   * @param statuses the statuses to look in; empty for every status
+   * @throws IllegalArgumentException if the page or the size is outside its range
+   */
+  public SimulationPage page(int page, int size, Collection<SimulationStatus> statuses) {
+    if (page < 1) {
+      throw new IllegalArgumentException("page must be at least 1 but was " + page);
+    }
+    if (size < 1 || size > MAX_PAGE_SIZE) {
+      throw new IllegalArgumentException(
+          "size must be from 1 to " + MAX_PAGE_SIZE + " but was " + size);
+    }
+    Set<SimulationStatus> wanted = Set.copyOf(statuses);
+    long offset = (long) (page - 1) * size;
+    return new SimulationPage(
+        simulations.findPage(wanted, size, offset), page, size, simulations.count(wanted));
+  }
+
   /** What the runs of a simulation reported, in run order. */
   public List<RunSummary> summaries(UUID id) {
     return summaries.findAll(id);
+  }
+
+  /**
+   * The timing of the runs of a simulation, by the number of the run. A run that was stored before
+   * this was measured is not in it.
+   */
+  public Map<Integer, RunTiming> timings(UUID id) {
+    return summaries.timings(id);
   }
 
   /** What one run of a simulation reported. */

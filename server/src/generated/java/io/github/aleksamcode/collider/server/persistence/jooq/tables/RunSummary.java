@@ -9,6 +9,7 @@ import io.github.aleksamcode.collider.server.persistence.jooq.Public;
 import io.github.aleksamcode.collider.server.persistence.jooq.tables.Simulation.SimulationPath;
 import io.github.aleksamcode.collider.server.persistence.jooq.tables.records.RunSummaryRecord;
 
+import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -116,6 +117,16 @@ public class RunSummary extends TableImpl<RunSummaryRecord> {
      */
     public final TableField<RunSummaryRecord, JSONB> EXAMPLE_COLLISIONS = createField(DSL.name("example_collisions"), SQLDataType.JSONB.nullable(false), this, "");
 
+    /**
+     * The column <code>public.run_summary.duration_ms</code>.
+     */
+    public final TableField<RunSummaryRecord, Long> DURATION_MS = createField(DSL.name("duration_ms"), SQLDataType.BIGINT, this, "");
+
+    /**
+     * The column <code>public.run_summary.completed_at</code>.
+     */
+    public final TableField<RunSummaryRecord, OffsetDateTime> COMPLETED_AT = createField(DSL.name("completed_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
+
     private RunSummary(Name alias, Table<RunSummaryRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -208,6 +219,7 @@ public class RunSummary extends TableImpl<RunSummaryRecord> {
     @Override
     public List<Check<RunSummaryRecord>> getChecks() {
         return Arrays.asList(
+            Internal.createCheck(this, DSL.name("run_summary_duration_ms_check"), "((duration_ms >= 0))", true),
             Internal.createCheck(this, DSL.name("run_summary_run_check"), "((run >= 1))", true)
         );
     }

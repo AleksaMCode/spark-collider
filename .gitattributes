@@ -4,6 +4,11 @@ gradlew text eol=lf
 *.jar binary
 .osv-scanner-version text eol=lf
 .java-version text eol=lf
+# The formatter of the web interface expects Unix line endings on every machine.
+web/** text eol=lf
+web/**/*.svg text eol=lf
+web/**/*.woff2 binary
 .silo-version text eol=lf
 .postgres-version text eol=lf
+.nginx-version text eol=lf
 .gitleaks-version text eol=lf

@@ -9,9 +9,15 @@ import io.github.aleksamcode.collider.engine.Particle;
 import io.github.aleksamcode.collider.engine.RunSummary;
 import io.github.aleksamcode.collider.server.persistence.jooq.tables.records.RunSummaryRecord;
 import io.github.aleksamcode.collider.server.simulation.RunSummaryRepository;
+import io.github.aleksamcode.collider.server.simulation.RunTiming;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.jooq.DSLContext;
 import org.jooq.JSONB;
@@ -27,7 +33,8 @@ public final class JooqRunSummaryRepository implements RunSummaryRepository {
   }
 
   @Override
-  public void save(UUID simulationId, RunSummary summary) {
+  public void save(UUID simulationId, RunSummary summary, RunTiming timing) {
+    OffsetDateTime completedAt = timing.completedAt().atOffset(ZoneOffset.UTC);
     Long[] histogram = summary.chargeHistogram().counts().toArray(Long[]::new);
     JSONB sample = Json.write(summary.sample());
     JSONB collisions = Json.write(summary.exampleCollisions());
@@ -43,6 +50,8 @@ public final class JooqRunSummaryRepository implements RunSummaryRepository {
         .set(RUN_SUMMARY.DECAY_MODE, summary.decayMode().name())
         .set(RUN_SUMMARY.SAMPLE, sample)
         .set(RUN_SUMMARY.EXAMPLE_COLLISIONS, collisions)
+        .set(RUN_SUMMARY.DURATION_MS, timing.took().toMillis())
+        .set(RUN_SUMMARY.COMPLETED_AT, completedAt)
         .onConflict(RUN_SUMMARY.SIMULATION_ID, RUN_SUMMARY.RUN)
         .doUpdate()
         .set(RUN_SUMMARY.PARTICLE_COUNT, summary.particleCount())
@@ -54,7 +63,24 @@ public final class JooqRunSummaryRepository implements RunSummaryRepository {
         .set(RUN_SUMMARY.DECAY_MODE, summary.decayMode().name())
         .set(RUN_SUMMARY.SAMPLE, sample)
         .set(RUN_SUMMARY.EXAMPLE_COLLISIONS, collisions)
+        .set(RUN_SUMMARY.DURATION_MS, timing.took().toMillis())
+        .set(RUN_SUMMARY.COMPLETED_AT, completedAt)
         .execute();
+  }
+
+  @Override
+  public Map<Integer, RunTiming> timings(UUID simulationId) {
+    Map<Integer, RunTiming> timings = new TreeMap<>();
+    dsl.select(RUN_SUMMARY.RUN, RUN_SUMMARY.DURATION_MS, RUN_SUMMARY.COMPLETED_AT)
+        .from(RUN_SUMMARY)
+        .where(RUN_SUMMARY.SIMULATION_ID.eq(simulationId))
+        .and(RUN_SUMMARY.DURATION_MS.isNotNull())
+        .and(RUN_SUMMARY.COMPLETED_AT.isNotNull())
+        .forEach(row ->
+            timings.put(
+                row.value1(),
+                new RunTiming(Duration.ofMillis(row.value2()), row.value3().toInstant())));
+    return timings;
   }
 
   @Override

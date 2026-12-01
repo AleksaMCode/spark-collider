@@ -1,0 +1,87 @@
+import { Link } from 'react-router'
+import type { SimulationView } from '@/api/generated/types.gen'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { Checkbox } from '@/components/ui/checkbox'
+import { RunProgress } from './RunProgress'
+import { StatusBadge } from './StatusBadge'
+
+const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const NUMBER = new Intl.NumberFormat()
+
+type SimulationsTableProps = {
+  simulations: SimulationView[]
+  /** The ids of the simulations that are ticked, to be compared. */
+  chosen: string[]
+  /** Whether one more may be ticked. */
+  mayChooseMore: boolean
+  onChoose: (id: string, chosen: boolean) => void
+}
+
+/** The simulations of one page, one row each, each with a box to tick it for a comparison. */
+export function SimulationsTable({
+  simulations,
+  chosen,
+  mayChooseMore,
+  onChoose,
+}: SimulationsTableProps) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead className="w-8">
+            <span className="sr-only">Compare</span>
+          </TableHead>
+          <TableHead>Simulation</TableHead>
+          <TableHead>Status</TableHead>
+          <TableHead>Progress</TableHead>
+          <TableHead className="text-right">Beam size</TableHead>
+          <TableHead>Created</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {simulations.map((simulation) => (
+          <TableRow key={simulation.id}>
+            <TableCell>
+              <Checkbox
+                aria-label={`Compare simulation ${simulation.id.slice(0, 8)}`}
+                checked={chosen.includes(simulation.id)}
+                disabled={!mayChooseMore && !chosen.includes(simulation.id)}
+                onCheckedChange={(ticked) => onChoose(simulation.id, ticked === true)}
+              />
+            </TableCell>
+            <TableCell className="font-mono text-xs">
+              <Link
+                to={`/simulations/${simulation.id}`}
+                title={simulation.id}
+                className="underline-offset-4 hover:underline"
+              >
+                {simulation.id.slice(0, 8)}
+              </Link>
+            </TableCell>
+            <TableCell>
+              <StatusBadge status={simulation.status} />
+            </TableCell>
+            <TableCell>
+              <RunProgress simulation={simulation} />
+            </TableCell>
+            <TableCell className="text-right tabular-nums">
+              {NUMBER.format(simulation.spec.beamSize)}
+            </TableCell>
+            <TableCell className="text-muted-foreground">
+              <time dateTime={simulation.createdAt}>
+                {WHEN.format(new Date(simulation.createdAt))}
+              </time>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  )
+}

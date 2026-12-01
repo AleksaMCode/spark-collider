@@ -111,7 +111,9 @@ class ApiIntegrationTest {
     assertThat(get(simulation + "/runs")).hasSize(2);
     assertThat(get(simulation + "/runs/2").get("sample")).hasSize(50);
     assertThat(get(simulation + "/snapshot").get("run").asInt()).isEqualTo(2);
-    assertThat(get(SIMULATIONS)).extracting(listed -> listed.get("id").asText()).contains(id);
+    assertThat(get(SIMULATIONS + "?size=100").get("items"))
+        .extracting(listed -> listed.get("id").asText())
+        .contains(id);
 
     HttpResponse<String> removed = send(to(simulation).DELETE());
 

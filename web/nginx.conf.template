@@ -1,0 +1,58 @@
+# How the web interface is served when it runs in a container. ${API_URL} and
+# ${NGINX_LOCAL_RESOLVERS} are filled in when the container starts; everything else that begins
+# with a dollar sign is nginx's own.
+
+# The name servers of the container, which the image reads from /etc/resolv.conf. The address of
+# the server is looked up again once the answer is older than this, so a server that was replaced
+# and came back at another address is found.
+resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+
+    # Says nothing about which web server and version this is.
+    server_tokens off;
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "no-referrer" always;
+
+    # Everything under /api is the server's. The browser only ever talks to this address, so the
+    # server needs no settings for requests from other origins.
+    location /api/ {
+        # Through a variable, so that the name is looked up with the resolver above while
+        # requests are served, not only once when nginx starts. The address has no path, so
+        # the request is passed on with its own path, /api/... as it came.
+        set $api ${API_URL};
+        proxy_pass $api;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+        # Event streams: every event is passed on the moment it arrives, and a stream that says
+        # nothing for a while is not cut off. The server sends a line every 15 seconds.
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 1h;
+    }
+
+    # The built files have a name that changes whenever their contents do, so a browser may keep
+    # them for good.
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files $uri =404;
+    }
+
+    # Every other address is a screen of the web interface, which finds out which one by itself.
+    # The page that starts it is always asked for again, so that a new version is picked up.
+    location / {
+        add_header Cache-Control "no-cache" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "no-referrer" always;
+        try_files $uri /index.html;
+    }
+}

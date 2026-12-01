@@ -5,6 +5,7 @@ import io.github.aleksamcode.collider.engine.SimulationConfig;
 import io.github.aleksamcode.collider.server.config.SimulationSettings;
 import io.github.aleksamcode.collider.server.config.StorageSettings;
 import java.io.UncheckedIOException;
+import java.time.Instant;
 import java.time.InstantSource;
 import java.util.Optional;
 import java.util.UUID;
@@ -188,9 +189,11 @@ final class SimulationExecution {
           simulation.targetRuns());
 
       while (simulation.completedRuns() < simulation.targetRuns() && !mustPause(id)) {
+        Instant begun = clock.instant();
         RunSummary summary = session.runOnce();
-        summaries.save(id, summary);
-        events.runCompleted(id, summary);
+        RunTiming timing = RunTiming.between(begun, clock.instant());
+        summaries.save(id, summary, timing);
+        events.runCompleted(id, summary, timing);
         simulation = store(simulation.withCompletedRuns(summary.run(), clock.instant()));
         if (summary.run() % settings.snapshotEveryRuns() == 0) {
           save(session, id);
