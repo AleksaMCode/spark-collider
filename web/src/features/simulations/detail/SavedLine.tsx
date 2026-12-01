@@ -7,8 +7,9 @@ import { savedNote } from './saved'
 /**
  * When the beam of a simulation was last saved, which is where the simulation continues from.
  *
- * Asked for once. From then on the event stream of the simulation tells of every snapshot as it
- * is saved (see useSimulationLive).
+ * Asked for when the page opens, and again whenever the event stream of the simulation is
+ * connected. From then on the stream tells of every snapshot as it is saved (see
+ * useSimulationLive).
  */
 export function SavedLine({ simulation }: { simulation: SimulationView }) {
   const snapshot = useQuery({

@@ -109,12 +109,25 @@ describe('when the beam was last saved, on the page of a simulation', () => {
     return sent.filter((request) => request.path === `${ONE}/snapshot`).length
   }
 
-  async function open() {
+  /** Waits until the server is no longer being asked for the snapshot, and says how often it was. */
+  async function quiet() {
+    let before = -1
+    while (before !== asked()) {
+      before = asked()
+      await new Promise((resolve) => setTimeout(resolve, 30))
+    }
+    return before
+  }
+
+  /** Opens the page. Its stream is connected at once, unless the test wants to say when. */
+  async function open({ connected = true } = {}) {
     window.history.pushState({}, '', `/simulations/${ID}`)
     render(<App />)
     await screen.findByRole('heading', { name: /Simulation 00000001/ })
     const stream = FakeEventSource.opened.find((each) => each.url === `${ONE}/events`)!
-    stream.open()
+    if (connected) {
+      stream.open()
+    }
     return stream
   }
 
@@ -151,15 +164,34 @@ describe('when the beam was last saved, on the page of a simulation', () => {
     await open()
 
     await waitFor(() => expect(line()).toBe('Beam not saved yet'))
-    // Asked once: asking again does not change the answer.
-    expect(asked()).toBe(1)
+    // Not asked over and over: asking again does not change the answer.
+    const times = await quiet()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(asked()).toBe(times)
+    expect(times).toBeLessThanOrEqual(2)
+  })
+
+  it('is asked for again once the stream is connected, for a snapshot saved until then', async () => {
+    // The page asks for the snapshot while its stream is still being connected.
+    const stream = await open({ connected: false })
+    await waitFor(() => expect(line()).toMatch(/^Beam saved after run 40/))
+    const times = await quiet()
+
+    // The beam is saved again before the server has taken the stream in, so no event tells of
+    // it: the stream only tells of what happens once it is connected.
+    held.snapshot = snapshot(42, new Date())
+    stream.open()
+
+    await waitFor(() => expect(line()).toMatch(/^Beam saved after run 42, .* · 1 run since$/))
+    expect(asked()).toBe(times + 1)
   })
 
   it('is not said at all when the server cannot say', async () => {
     held.snapshot = refusal(500, 'The database cannot be reached')
     await open()
 
-    await waitFor(() => expect(asked()).toBe(1))
+    await waitFor(() => expect(asked()).toBeGreaterThan(0))
+    await quiet()
     expect(line()).toBeUndefined()
   })
 
@@ -167,6 +199,7 @@ describe('when the beam was last saved, on the page of a simulation', () => {
     held.snapshot = undefined
     const stream = await open()
     await waitFor(() => expect(line()).toBe('Beam not saved yet'))
+    const times = await quiet()
     const saved = snapshot(44, new Date())
 
     // The progress of the run comes first, then the snapshot that was saved after it.
@@ -177,7 +210,7 @@ describe('when the beam was last saved, on the page of a simulation', () => {
     await waitFor(() => expect(line()).toBe(`Beam saved after run 44, at ${at}`))
     stream.send('simulation', { ...held.simulation, completedRuns: 45 })
     await waitFor(() => expect(line()).toBe(`Beam saved after run 44, at ${at} · 1 run since`))
-    expect(asked()).toBe(1)
+    expect(asked()).toBe(times)
     // Something else under that name changes nothing.
     stream.send('snapshot', { run: 'no run' })
     stream.send('simulation', { ...held.simulation, completedRuns: 46 })
@@ -196,7 +229,7 @@ describe('when the beam was last saved, on the page of a simulation', () => {
   it('is asked for again when the stream was gone and is back', async () => {
     const stream = await open()
     await waitFor(() => expect(line()).toMatch(/^Beam saved after run 40/))
-    expect(asked()).toBe(1)
+    const times = await quiet()
 
     // A snapshot saved meanwhile was not told of.
     held.snapshot = snapshot(42, new Date())
@@ -204,6 +237,6 @@ describe('when the beam was last saved, on the page of a simulation', () => {
     stream.open()
 
     await waitFor(() => expect(line()).toMatch(/^Beam saved after run 42, .* · 1 run since$/))
-    expect(asked()).toBe(2)
+    expect(asked()).toBe(times + 1)
   })
 })

@@ -124,9 +124,12 @@ export function useSimulationLive(id: string): { connected: boolean; removed: bo
       // when it was fetched on an earlier visit (see RunCharts).
       if (connectedBefore) {
         fetchSummariesAgain(1)
-        // Nor was a snapshot saved meanwhile, and the stream does not start with the latest.
-        void queryClient.invalidateQueries({ queryKey: snapshotKey })
       }
+      // Nor was a snapshot saved meanwhile, and the stream does not start with the latest. The
+      // first time too: the page asks for the snapshot while the stream is still being
+      // connected, and a snapshot saved between that answer and the connection is told of by
+      // neither. From here on every one is told of.
+      void queryClient.invalidateQueries({ queryKey: snapshotKey })
       connectedBefore = true
     }
     const onError = () => setConnected(false)
