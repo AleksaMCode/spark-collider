@@ -1,10 +1,24 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
-import { afterEach } from 'vitest'
+import { toast } from 'sonner'
+import { afterAll, afterEach } from 'vitest'
 
 afterEach(() => {
   cleanup()
   window.localStorage.clear()
+})
+
+/** A little longer than the notices take to remove one that was closed. */
+const NOTICE_REMOVAL_MS = 250
+
+// A notice that is closed is taken off the screen a moment later, by a timer of the library that
+// shows it. A file whose last tests end sooner than that would leave the timer behind: it then
+// goes off when the test environment is already gone, and fails the whole run with "window is
+// not defined", though every test passed. So a file that showed notices waits for them here.
+afterAll(async () => {
+  if (toast.getHistory().length > 0) {
+    await new Promise((resolve) => setTimeout(resolve, NOTICE_REMOVAL_MS))
+  }
 })
 
 // Numbers and times are written the way the browser's language writes them, which the code asks
