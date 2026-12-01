@@ -49,26 +49,24 @@ describe('an event stream that is followed', () => {
 
   it('waits twice as long each time it is given up on, up to a limit, until it opens', () => {
     followStream('/api/events', () => {})
-    const waited: number[] = []
 
-    for (let attempt = 0; attempt < 7; attempt++) {
+    /** Gives the stream up, and checks it is opened again after exactly that long, not sooner. */
+    const reopenedAfter = (wait: number) => {
       const before = FakeEventSource.opened.length
       FakeEventSource.latest().giveUp()
-      let wait = 0
-      while (FakeEventSource.opened.length === before) {
-        vi.advanceTimersByTime(FIRST_RETRY_MS)
-        wait += FIRST_RETRY_MS
-      }
-      waited.push(wait)
+      vi.advanceTimersByTime(wait - 1)
+      expect(FakeEventSource.opened, `not before ${wait} ms`).toHaveLength(before)
+      vi.advanceTimersByTime(1)
+      expect(FakeEventSource.opened, `after ${wait} ms`).toHaveLength(before + 1)
     }
-    expect(waited).toEqual([1000, 2000, 4000, 8000, 16_000, 30_000, 30_000])
+
+    for (const wait of [1000, 2000, 4000, 8000, 16_000, LONGEST_RETRY_MS, LONGEST_RETRY_MS]) {
+      reopenedAfter(wait)
+    }
 
     // Once it opens, the next time it is given up on is the first again.
     FakeEventSource.latest().open()
-    FakeEventSource.latest().giveUp()
-    const before = FakeEventSource.opened.length
-    vi.advanceTimersByTime(FIRST_RETRY_MS)
-    expect(FakeEventSource.opened).toHaveLength(before + 1)
+    reopenedAfter(FIRST_RETRY_MS)
   })
 
   it('is not opened again once it is closed', () => {
