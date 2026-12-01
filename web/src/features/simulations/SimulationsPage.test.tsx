@@ -321,6 +321,46 @@ describe('live updates of the list', () => {
     await waitFor(() => expect(asked.length).toBeGreaterThan(requests))
   })
 
+  it('keeps progress told while a page is shown for the first time', async () => {
+    // The active simulations are asked for once, and answered only when the test says so, with
+    // simulation 9 as it was read then; the page of all of them shows only simulation 1.
+    let answerActive: () => void = () => {}
+    serveList(() => pageOf([simulation(1, { status: 'FINISHED' })]))
+    const fetchList = globalThis.fetch
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const address = new URL(input instanceof Request ? input.url : String(input))
+        if (address.searchParams.has('status')) {
+          return new Promise<Response>(
+            (resolve) =>
+              (answerActive = () =>
+                resolve(Response.json(pageOf([simulation(9, { completedRuns: 10 })])))),
+          )
+        }
+        return fetchList(input, init)
+      }),
+    )
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText('00000001')
+    const stream = FakeEventSource.latest()
+    // Simulation 9 runs, and is told of before the active ones are asked for.
+    stream.send('simulation', simulation(9, { completedRuns: 9 }))
+
+    await user.click(screen.getByRole('radio', { name: 'Active' }))
+    // While the page is on its way, simulation 9 gets further.
+    stream.send(
+      'simulation',
+      simulation(9, { completedRuns: 37, updatedAt: '2026-11-30T10:06:00Z' }),
+    )
+    // The page, read before that, arrives only now.
+    answerActive()
+
+    expect(await screen.findByText('37 of 100 runs')).toBeInTheDocument()
+    expect(screen.queryByText('10 of 100 runs')).not.toBeInTheDocument()
+  })
+
   it('keeps progress that is told while the page is being fetched again', async () => {
     // The first answer is from before; the second is read before the progress, and held back
     // until the test lets it go; every later one has the progress.

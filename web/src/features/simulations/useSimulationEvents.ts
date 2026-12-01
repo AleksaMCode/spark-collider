@@ -1,11 +1,7 @@
 import { type Query, type QueryKey, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { followStream } from '@/api/eventStream'
-import type {
-  SimulationPageView,
-  SimulationStatus,
-  SimulationView,
-} from '@/api/generated/types.gen'
+import type { SimulationPageView, SimulationView } from '@/api/generated/types.gen'
 import { STATUS_LABELS } from './status'
 
 /** Where the server streams what happens to every simulation. */
@@ -85,16 +81,50 @@ export function useSimulationEvents(onRemoved?: (id: string) => void): { connect
         .cancelQueries({ predicate: isSimulationPage })
         .then(() => queryClient.invalidateQueries({ predicate: isSimulationPage }))
 
-    // The status the stream last told of each simulation, to tell news from progress.
-    const told = new Map<string, SimulationStatus>()
+    // Each simulation as the stream last told of it: its status tells news from progress, and
+    // all of it is newer than a page that was read before it.
+    const told = new Map<string, SimulationView>()
+
+    // A page that arrives can have been read before progress the stream told of while it was on
+    // its way, as a page shown for the first time, which no row could be changed in yet. Its
+    // rows that are older than what was told, by when the server last changed them, are put
+    // right. Only for the same status: another status has every page fetched again anyway. Not
+    // for what is written here, which is what was told.
+    const unsubscribe = queryClient.getQueryCache().subscribe((change) => {
+      if (
+        change.type !== 'updated' ||
+        change.action.type !== 'success' ||
+        change.action.manual ||
+        !isSimulationPage(change.query)
+      ) {
+        return
+      }
+      const page = change.query.state.data as SimulationPageView | undefined
+      let putRight = false
+      const items = page?.items.map((item) => {
+        const newer = told.get(item.id)
+        if (
+          newer &&
+          newer.status === item.status &&
+          Date.parse(newer.updatedAt) > Date.parse(item.updatedAt)
+        ) {
+          putRight = true
+          return newer
+        }
+        return item
+      })
+      if (page && items && putRight) {
+        queryClient.setQueryData<SimulationPageView>(change.query.queryKey, { ...page, items })
+      }
+    })
 
     const onSimulation = (event: MessageEvent<string>) => {
       const simulation = readSimulation(event.data)
       if (!simulation) {
         return
       }
-      const before = told.get(simulation.id)
-      told.set(simulation.id, simulation.status)
+      const before = told.get(simulation.id)?.status
+      told.set(simulation.id, simulation)
 
       // No page that was fetched shows it, so there is no row to change. The pages are fetched
       // again only for news: a simulation not told of before, which may be new, or another
@@ -185,12 +215,16 @@ export function useSimulationEvents(onRemoved?: (id: string) => void): { connect
     }
 
     // Opened again if the browser gives up on it, as while the server is gone.
-    return followStream(EVENTS_URL, (stream) => {
+    const stop = followStream(EVENTS_URL, (stream) => {
       stream.addEventListener('simulation', onSimulation)
       stream.addEventListener('removed', onRemovedEvent)
       stream.addEventListener('open', onOpen)
       stream.addEventListener('error', onError)
     })
+    return () => {
+      stop()
+      unsubscribe()
+    }
   }, [queryClient])
 
   return { connected }
