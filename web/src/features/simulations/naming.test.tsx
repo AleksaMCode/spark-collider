@@ -21,7 +21,11 @@ let held: SimulationView[]
 let sent: Sent[]
 
 /** Answers what the screens ask for from what is held; a request to rename as the test says. */
-function serve(rename: (name: string | null) => SimulationView | Response = renameHeld) {
+function serve(
+  rename: (
+    name: string | null,
+  ) => SimulationView | Response | Promise<SimulationView | Response> = renameHeld,
+) {
   sent = fakeApi((request) => {
     if (request.path === '/api/simulations') {
       return { items: held, page: 1, size: 20, total: held.length, pages: 1 }
@@ -259,6 +263,46 @@ describe('changing what a simulation is called', () => {
     )
     expect(field).toHaveValue('Too late')
     expect(screen.getByRole('heading', { name: 'k1 at 0.9 00000001' })).toBeInTheDocument()
+  })
+
+  it('holds what was typed, and cannot be given up, while it is being saved', async () => {
+    // The server takes its time, and answers when the test says so.
+    let answer: (response: SimulationView | Response) => void = () => {}
+    serve((name) => {
+      return new Promise<SimulationView | Response>((resolve) => {
+        answer = (response) => resolve(response instanceof Response ? response : renameHeld(name))
+      })
+    })
+    const user = await openPageOf(1)
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    const field = screen.getByRole('textbox', { name: 'Name of the simulation' })
+    await user.clear(field)
+    await user.type(field, 'Slowly saved')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    // Nothing can be done that would start another edit, which the answer would then close.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled())
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(field).toHaveAttribute('readonly')
+    await user.type(field, ' and more{Enter}')
+    expect(field).toHaveValue('Slowly saved')
+    expect(renames()).toEqual([{ name: 'Slowly saved' }])
+
+    // Refused, what was typed is still there, and can be changed and sent again.
+    answer(refusal(503, 'The database cannot be reached'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('The database cannot be reached')
+    expect(field).toHaveValue('Slowly saved')
+    expect(field).not.toHaveAttribute('readonly')
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+    await user.type(field, ' again')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(renames()).toHaveLength(2))
+    answer(held[0])
+
+    expect(
+      await screen.findByRole('heading', { name: 'Slowly saved again 00000001' }),
+    ).toBeInTheDocument()
+    expect(field).not.toBeInTheDocument()
   })
 
   it('does not go back to how far the simulation was when the answer comes late', async () => {

@@ -79,7 +79,8 @@ export function NameEditor({ simulation }: { simulation: SimulationView }) {
   const problem = problemWithName(typed) ?? failure
   const save = (event: FormEvent) => {
     event.preventDefault()
-    if (!problemWithName(typed)) {
+    // Not while one is being saved: Enter in the field asks for it as the button does.
+    if (!rename.isPending && !problemWithName(typed)) {
       rename.mutate({ path: { id: simulation.id }, body: { name: nameToSend(typed) } })
     }
   }
@@ -96,6 +97,10 @@ export function NameEditor({ simulation }: { simulation: SimulationView }) {
           maxLength={MAX_NAME_LENGTH + 1}
           autoComplete="off"
           autoFocus
+          // While it is being saved, what was typed is what was sent, and stays so: the answer
+          // closes this field, and must not take along something typed since. Read-only rather
+          // than disabled, so that the field keeps the focus.
+          readOnly={rename.isPending}
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
         />
@@ -106,7 +111,15 @@ export function NameEditor({ simulation }: { simulation: SimulationView }) {
         >
           Save
         </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={() => setTyped(undefined)}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          // Given up while it is being saved, the field could be opened again for another name,
+          // which the answer to this one would then close and throw away.
+          disabled={rename.isPending}
+          onClick={() => setTyped(undefined)}
+        >
           Cancel
         </Button>
       </div>
