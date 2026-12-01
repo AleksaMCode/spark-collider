@@ -196,6 +196,26 @@ describe('a notice that a simulation ended', () => {
     },
   )
 
+  it('is not shown for the simulation whose own page is open at its id in capitals', async () => {
+    // An id with letters in it, which the server gives in small letters whatever it was asked.
+    const id = 'abcdef01-0000-4000-8000-00000000000a'
+    const lettered = { ...FINISHED, id }
+    fakeApi((request) => {
+      if (request.path.endsWith('/runs')) {
+        return []
+      }
+      return request.path.toLowerCase() === `/api/simulations/${id}` ? lettered : undefined
+    })
+    const stream = openAt(`/simulations/${id.toUpperCase()}`)
+    await screen.findByRole('heading', { name: /Simulation abcdef01/ })
+
+    stream.send('simulation', lettered)
+    stream.send('simulation', simulation(2, { status: 'FINISHED', completedRuns: 100 }))
+
+    expect(await screen.findByText('Simulation 00000002 finished')).toBeInTheDocument()
+    expect(screen.queryByText('Simulation abcdef01 finished')).not.toBeInTheDocument()
+  })
+
   it('stops following the stream when the web interface is closed', async () => {
     window.history.pushState({}, '', '/nowhere')
     const { unmount } = render(<App />)

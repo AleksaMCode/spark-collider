@@ -9,7 +9,7 @@ import {
 import type { SimulationView } from '@/api/generated/types.gen'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { MAX_NAME_LENGTH, nameOf, nameToSend, problemWithName } from '../naming'
+import { nameOf, nameToSend, problemWithName } from '../naming'
 
 /**
  * What to show of a simulation once the server answered that it was renamed.
@@ -93,8 +93,8 @@ export function NameEditor({ simulation }: { simulation: SimulationView }) {
           aria-label="Name of the simulation"
           aria-invalid={problem ? true : undefined}
           aria-describedby="simulation-name-note"
-          // One more than may be sent, so that going over is said, not silently cut off.
-          maxLength={MAX_NAME_LENGTH + 1}
+          // Not capped here: the spaces around a name do not count, so a cap would cut off the
+          // end of a name that is not too long. How long it may be is checked, and said.
           autoComplete="off"
           autoFocus
           // While it is being saved, what was typed is what was sent, and stays so: the answer

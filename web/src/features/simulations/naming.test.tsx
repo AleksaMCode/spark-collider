@@ -248,6 +248,37 @@ describe('changing what a simulation is called', () => {
     expect(renames()).toEqual([])
   })
 
+  it('sends a name of a hundred characters whole, however many spaces are around it', async () => {
+    serve()
+    const user = await openPageOf(1)
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    const field = screen.getByRole('textbox', { name: 'Name of the simulation' })
+
+    await user.clear(field)
+    await user.click(field)
+    await user.paste(`  ${'n'.repeat(100)}  `)
+
+    // Nothing of what was typed is dropped: the spaces do not count, and are not sent.
+    expect(field).toHaveValue(`  ${'n'.repeat(100)}  `)
+    expect(field).toBeValid()
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(renames()).toEqual([{ name: 'n'.repeat(100) }]))
+  })
+
+  it('says how long a name that is far too long is, not that it is one too long', async () => {
+    serve()
+    const user = await openPageOf(1)
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    const field = screen.getByRole('textbox', { name: 'Name of the simulation' })
+
+    await user.clear(field)
+    await user.click(field)
+    await user.paste('n'.repeat(150))
+
+    expect(field).toHaveAccessibleDescription('Use at most 100 characters. This has 150.')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
   it('says what the server said when it refuses, and keeps what was typed', async () => {
     serve(() => refusal(404, 'There is no simulation with that id'))
     const user = await openPageOf(1)

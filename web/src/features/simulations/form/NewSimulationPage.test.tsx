@@ -249,6 +249,18 @@ describe('the name of a new simulation', () => {
     expect(created[0]).toEqual({ name: null, spec: DEFAULTS })
   })
 
+  it('is sent whole when it has a hundred characters and spaces around it', async () => {
+    serve(accepted)
+    const user = await openForm()
+
+    await user.click(screen.getByLabelText('Name'))
+    await user.paste(`  ${'n'.repeat(100)}  `)
+    await send(user)
+
+    await waitFor(() => expect(created).toHaveLength(1))
+    expect(created[0]).toEqual({ name: 'n'.repeat(100), spec: DEFAULTS })
+  })
+
   it('may not be longer than a name may be, which is said before anything is sent', async () => {
     serve(accepted)
     const user = await openForm()

@@ -42,9 +42,10 @@ export function EndNotices() {
       told.set(simulation.id, simulation.status)
       const page = `/simulations/${simulation.id}`
       // Asked of the route, not of the spelling of the address: the page of a simulation is
-      // also shown for an address in capitals, or with a slash at its end.
+      // also shown for an address in capitals, or with a slash at its end. That goes for the id
+      // in it too, which the server reads in capitals as well, and gives in small letters.
       const openId = matchPath('/simulations/:id', now.current.pathname)?.params.id
-      if (!notice || openId === simulation.id) {
+      if (!notice || openId?.toLowerCase() === simulation.id.toLowerCase()) {
         return
       }
       const say =

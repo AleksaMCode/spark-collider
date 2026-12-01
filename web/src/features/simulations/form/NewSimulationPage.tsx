@@ -21,7 +21,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { MAX_NAME_LENGTH, nameToSend, problemWithName } from '../naming'
+import { nameToSend, problemWithName } from '../naming'
 import { COPY_OF } from './copy'
 import { PenaltyCurves } from './PenaltyCurves'
 import {
@@ -265,8 +265,8 @@ function SimulationForm({ copied }: { copied?: SimulationView }) {
             name={NAME}
             type="text"
             autoComplete="off"
-            // One more than may be sent, so that going over is said, not silently cut off.
-            maxLength={MAX_NAME_LENGTH + 1}
+            // Not capped here: the spaces around a name do not count, so a cap would cut off the
+            // end of a name that is not too long. How long it may be is checked, and said.
             value={name}
             aria-invalid={problems[NAME] ? true : undefined}
             aria-describedby={`simulation-name-${problems[NAME] ? 'error' : 'hint'}`}
