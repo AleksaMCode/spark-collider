@@ -1,7 +1,11 @@
 import { type Query, type QueryKey, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { followStream } from '@/api/eventStream'
-import type { SimulationPageView, SimulationView } from '@/api/generated/types.gen'
+import type {
+  SimulationPageView,
+  SimulationStatus,
+  SimulationView,
+} from '@/api/generated/types.gen'
 import { STATUS_LABELS } from './status'
 
 /** Where the server streams what happens to every simulation. */
@@ -81,11 +85,36 @@ export function useSimulationEvents(onRemoved?: (id: string) => void): { connect
         .cancelQueries({ predicate: isSimulationPage })
         .then(() => queryClient.invalidateQueries({ predicate: isSimulationPage }))
 
+    // The status the stream last told of each simulation, to tell news from progress.
+    const told = new Map<string, SimulationStatus>()
+
     const onSimulation = (event: MessageEvent<string>) => {
       const simulation = readSimulation(event.data)
       if (!simulation) {
         return
       }
+      const before = told.get(simulation.id)
+      told.set(simulation.id, simulation.status)
+
+      // No page that was fetched shows it, so there is no row to change. The pages are fetched
+      // again only for news: a simulation not told of before, which may be new, or another
+      // status, which may move it into a page. More progress of one that no page shows, as a
+      // running one while the finished ones are shown, changes none of them.
+      const showing = queryClient
+        .getQueryCache()
+        .findAll({ predicate: isSimulationPage })
+        .some((query) =>
+          (query.state.data as SimulationPageView | undefined)?.items.some(
+            (item) => item.id === simulation.id,
+          ),
+        )
+      if (!showing) {
+        if (before !== simulation.status) {
+          fetchAgain()
+        }
+        return
+      }
+
       // A page on its way may have been read before this, and its answer would take the place
       // of the row changed here. So pages on their way are cancelled first, and the row changed
       // once that is done: a cancelled page puts back what it had, which would otherwise undo the
@@ -150,6 +179,7 @@ export function useSimulationEvents(onRemoved?: (id: string) => void): { connect
       fetchAgain()
       const id = readRemovedId(event.data)
       if (id !== undefined) {
+        told.delete(id)
         removedRef.current?.(id)
       }
     }

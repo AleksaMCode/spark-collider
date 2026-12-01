@@ -297,6 +297,30 @@ describe('live updates of the list', () => {
     await waitFor(() => expect(asked.length).toBeGreaterThan(requests))
   })
 
+  it('does not fetch the pages again for the progress of a simulation no page shows', async () => {
+    serveList(() => pageOf([simulation(1, { status: 'FINISHED' })]))
+    render(<App />)
+    await screen.findByText('00000001')
+    const stream = FakeEventSource.latest()
+
+    // A simulation not told of before may be new, and the pages are fetched again for it.
+    let requests = asked.length
+    stream.send('simulation', simulation(9, { completedRuns: 1 }))
+    await waitFor(() => expect(asked.length).toBeGreaterThan(requests))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    // Its progress is not news to any page.
+    requests = asked.length
+    stream.send('simulation', simulation(9, { completedRuns: 2 }))
+    stream.send('simulation', simulation(9, { completedRuns: 3 }))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(asked).toHaveLength(requests)
+
+    // Another status may move it into a page.
+    stream.send('simulation', simulation(9, { status: 'FINISHED', completedRuns: 100 }))
+    await waitFor(() => expect(asked.length).toBeGreaterThan(requests))
+  })
+
   it('keeps progress that is told while the page is being fetched again', async () => {
     // The first answer is from before; the second is read before the progress, and held back
     // until the test lets it go; every later one has the progress.
