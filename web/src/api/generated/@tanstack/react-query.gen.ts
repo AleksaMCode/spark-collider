@@ -14,6 +14,7 @@ import {
   getApiSimulationsById,
   getApiSimulationsByIdRuns,
   getApiSimulationsByIdRunsByRun,
+  getApiSimulationsByIdRunsCsv,
   getApiSimulationsByIdSnapshot,
   type Options,
   postApiSimulations,
@@ -31,6 +32,9 @@ import type {
   GetApiSimulationsByIdRunsByRunData,
   GetApiSimulationsByIdRunsByRunError,
   GetApiSimulationsByIdRunsByRunResponse,
+  GetApiSimulationsByIdRunsCsvData,
+  GetApiSimulationsByIdRunsCsvError,
+  GetApiSimulationsByIdRunsCsvResponse,
   GetApiSimulationsByIdRunsData,
   GetApiSimulationsByIdRunsError,
   GetApiSimulationsByIdRunsResponse,
@@ -369,6 +373,36 @@ export const getApiSimulationsByIdRunsOptions = (options: Options<GetApiSimulati
       return data
     },
     queryKey: getApiSimulationsByIdRunsQueryKey(options),
+  })
+
+export const getApiSimulationsByIdRunsCsvQueryKey = (
+  options: Options<GetApiSimulationsByIdRunsCsvData>,
+) => createQueryKey('getApiSimulationsByIdRunsCsv', options)
+
+/**
+ * Download the runs of a simulation as CSV
+ *
+ * Gives the figures of every completed run as a CSV file: a line of column names, then a line for every run, in run order. After the figures of a run come the counts of its charge histogram, one column for every bin. A simulation that is still running gives the runs it has completed so far.
+ */
+export const getApiSimulationsByIdRunsCsvOptions = (
+  options: Options<GetApiSimulationsByIdRunsCsvData>,
+) =>
+  queryOptions<
+    GetApiSimulationsByIdRunsCsvResponse,
+    GetApiSimulationsByIdRunsCsvError,
+    GetApiSimulationsByIdRunsCsvResponse,
+    ReturnType<typeof getApiSimulationsByIdRunsCsvQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await getApiSimulationsByIdRunsCsv({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      })
+      return data
+    },
+    queryKey: getApiSimulationsByIdRunsCsvQueryKey(options),
   })
 
 export const getApiSimulationsByIdRunsByRunQueryKey = (

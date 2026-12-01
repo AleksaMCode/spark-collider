@@ -624,6 +624,38 @@ export type GetApiSimulationsByIdRunsResponses = {
 export type GetApiSimulationsByIdRunsResponse =
   GetApiSimulationsByIdRunsResponses[keyof GetApiSimulationsByIdRunsResponses]
 
+export type GetApiSimulationsByIdRunsCsvData = {
+  body?: never
+  path: {
+    /**
+     * the id of the simulation
+     */
+    id: string
+  }
+  query?: never
+  url: '/api/simulations/{id}/runs.csv'
+}
+
+export type GetApiSimulationsByIdRunsCsvErrors = {
+  /**
+   * There is no such simulation
+   */
+  404: ApiError
+}
+
+export type GetApiSimulationsByIdRunsCsvError =
+  GetApiSimulationsByIdRunsCsvErrors[keyof GetApiSimulationsByIdRunsCsvErrors]
+
+export type GetApiSimulationsByIdRunsCsvResponses = {
+  /**
+   * the file
+   */
+  200: string
+}
+
+export type GetApiSimulationsByIdRunsCsvResponse =
+  GetApiSimulationsByIdRunsCsvResponses[keyof GetApiSimulationsByIdRunsCsvResponses]
+
 export type GetApiSimulationsByIdRunsByRunData = {
   body?: never
   path: {

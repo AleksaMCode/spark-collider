@@ -60,6 +60,7 @@ class ApiDescriptionTest {
             "/api/simulations/{id}/stop",
             "/api/simulations/{id}/resume",
             "/api/simulations/{id}/runs",
+            "/api/simulations/{id}/runs.csv",
             "/api/simulations/{id}/runs/{run}",
             "/api/simulations/{id}/snapshot",
             EventRoutes.ONE,

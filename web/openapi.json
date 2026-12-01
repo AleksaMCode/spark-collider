@@ -1073,6 +1073,45 @@
         "tags" : [ ]
       }
     },
+    "/api/simulations/{id}/runs.csv" : {
+      "get" : {
+        "description" : "Gives the figures of every completed run as a CSV file: a line of column names, then a line for every run, in run order. After the figures of a run come the counts of its charge histogram, one column for every bin. A simulation that is still running gives the runs it has completed so far.",
+        "parameters" : [ {
+          "description" : "the id of the simulation",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/csv; charset=utf-8" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "the file"
+          },
+          "404" : {
+            "content" : {
+              "text/csv; charset=utf-8" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description" : "There is no such simulation"
+          }
+        },
+        "summary" : "Download the runs of a simulation as CSV",
+        "tags" : [ ]
+      }
+    },
     "/api/simulations/{id}/runs/{run}" : {
       "get" : {
         "description" : "Gives everything the run reported, including a sample of the beam and example collisions.",

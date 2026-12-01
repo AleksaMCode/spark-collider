@@ -26,6 +26,9 @@ import type {
   GetApiSimulationsByIdRunsByRunData,
   GetApiSimulationsByIdRunsByRunErrors,
   GetApiSimulationsByIdRunsByRunResponses,
+  GetApiSimulationsByIdRunsCsvData,
+  GetApiSimulationsByIdRunsCsvErrors,
+  GetApiSimulationsByIdRunsCsvResponses,
   GetApiSimulationsByIdRunsData,
   GetApiSimulationsByIdRunsErrors,
   GetApiSimulationsByIdRunsResponses,
@@ -226,6 +229,24 @@ export const getApiSimulationsByIdRuns = <ThrowOnError extends boolean = false>(
     GetApiSimulationsByIdRunsErrors,
     ThrowOnError
   >({ url: '/api/simulations/{id}/runs', ...options })
+
+/**
+ * Download the runs of a simulation as CSV
+ *
+ * Gives the figures of every completed run as a CSV file: a line of column names, then a line for every run, in run order. After the figures of a run come the counts of its charge histogram, one column for every bin. A simulation that is still running gives the runs it has completed so far.
+ */
+export const getApiSimulationsByIdRunsCsv = <ThrowOnError extends boolean = false>(
+  options: Options<GetApiSimulationsByIdRunsCsvData, ThrowOnError>,
+): RequestResult<
+  GetApiSimulationsByIdRunsCsvResponses,
+  GetApiSimulationsByIdRunsCsvErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    GetApiSimulationsByIdRunsCsvResponses,
+    GetApiSimulationsByIdRunsCsvErrors,
+    ThrowOnError
+  >({ url: '/api/simulations/{id}/runs.csv', ...options })
 
 /**
  * Get a run of a simulation

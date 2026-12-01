@@ -391,6 +391,15 @@ export const zGetApiSimulationsByIdRunsPath = z.object({
  */
 export const zGetApiSimulationsByIdRunsResponse = z.array(zRunOverview)
 
+export const zGetApiSimulationsByIdRunsCsvPath = z.object({
+  id: z.uuid(),
+})
+
+/**
+ * the file
+ */
+export const zGetApiSimulationsByIdRunsCsvResponse = z.string()
+
 export const zGetApiSimulationsByIdRunsByRunPath = z.object({
   id: z.uuid(),
   run: z
