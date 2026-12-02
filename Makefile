@@ -166,16 +166,42 @@ up-all: up
 up-cluster: up
 	docker compose --file compose.yaml --file compose.cluster.yaml --profile app up --detach --wait --build api web spark-master spark-worker
 
+# A space, a tab and the end of a line, to take the lines of .env apart with.
+empty :=
+space := $(empty) $(empty)
+tab := $(empty)	$(empty)
+define newline
+
+
+endef
+
+# The lines of .env, each as one word: the spaces and tabs within a line are written as a marker,
+# so that only the ends of the lines are left to part the words. Nothing if there is no .env.
+env_blank := <blank>
+env_lines = $(subst $(newline),$(space),$(subst $(tab),$(env_blank),$(subst $(space),$(env_blank),$(if $(wildcard .env),$(file < .env)))))
+
+# What one line of .env sets the given setting to, or nothing if it does not set it. The line is
+# read as Docker Compose reads it: it sets what its first word says, after an "export" if there is
+# one, so a line that is a comment sets nothing, and neither does a comment after a value. Quotes
+# around the value are not part of it.
+env_setting = $(subst ",,$(subst ',,$(patsubst $(1)=%,%,$(filter $(1)=%,$(firstword $(filter-out export,$(wordlist 1,2,$(subst $(env_blank),$(space),$(2)))))))))
+
 # The value a setting has in .env, or the given default if .env does not set it or is not there.
-# Only that one setting is taken from the file: the rest of it, passwords included, is not read
-# into this Makefile.
-env_value = $(or $(lastword $(patsubst $(1)=%,%,$(filter $(1)=%,$(if $(wildcard .env),$(file < .env))))),$(2))
+# Where it is set more than once, the last line counts, as for Docker Compose. Only that one
+# setting is taken from the file: the rest of it, passwords included, is not read into this
+# Makefile.
+env_value = $(or $(lastword $(foreach line,$(env_lines),$(call env_setting,$(1),$(line)))),$(2))
+
+# The value Docker Compose works with for a setting when it is started from here. One that is set
+# where make was started, in the environment or after the name of the target, comes before .env,
+# also when it is set to nothing; the given default stands in for nothing and for not set at all.
+compose_value = $(if $(filter undefined,$(origin $(1))),$(call env_value,$(1),$(2)),$(or $($(1)),$(2)))
 
 # Where "make cluster-check" finds the server and the Spark master that "make up-cluster" started:
-# on the ports .env publishes them on, as Docker Compose reads them from there. Either can be
-# given instead, as in "make cluster-check CLUSTER_API_URL=http://localhost:9090".
-CLUSTER_API_URL ?= http://localhost:$(call env_value,SERVER_PORT,8080)
-CLUSTER_SPARK_URL ?= http://localhost:$(call env_value,SPARK_UI_PORT,8081)
+# on the ports Docker Compose publishes them on. Either can be given instead, as in
+# "make cluster-check CLUSTER_API_URL=http://localhost:9090".
+CLUSTER_API_URL ?= http://localhost:$(call compose_value,SERVER_PORT,8080)
+CLUSTER_SPARK_URL ?= http://localhost:$(call compose_value,SPARK_UI_PORT,8081)
 
 # Checks the cluster started with "make up-cluster": that the server runs its simulations on the
 # workers, and that a simulation gives the same results there as on Spark inside one JVM, also
