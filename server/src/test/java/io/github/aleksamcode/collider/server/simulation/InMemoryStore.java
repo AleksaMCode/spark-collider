@@ -24,6 +24,7 @@ public final class InMemoryStore
   private final Set<UUID> vanishing = ConcurrentHashMap.newKeySet();
   private final AtomicInteger failingUpdates = new AtomicInteger();
   private final AtomicReference<Runnable> afterRead = new AtomicReference<>(() -> {});
+  private final AtomicReference<Runnable> afterRunsRead = new AtomicReference<>(() -> {});
   private final Map<UUID, Map<Integer, RunSummary>> summaries = new ConcurrentHashMap<>();
   private final Map<UUID, Map<Integer, RunTiming>> timings = new ConcurrentHashMap<>();
   private final Map<UUID, Map<Integer, SnapshotRecord>> snapshots = new ConcurrentHashMap<>();
@@ -79,7 +80,10 @@ public final class InMemoryStore
 
   @Override
   public List<RunSummary> findAll(UUID simulationId) {
-    return new ArrayList<>(summaries.getOrDefault(simulationId, Map.of()).values());
+    List<RunSummary> found =
+        new ArrayList<>(summaries.getOrDefault(simulationId, Map.of()).values());
+    afterRunsRead.getAndSet(() -> {}).run();
+    return found;
   }
 
   @Override
@@ -116,7 +120,9 @@ public final class InMemoryStore
 
   @Override
   public Map<Integer, RunTiming> timings(UUID simulationId) {
-    return new TreeMap<>(timings.getOrDefault(simulationId, Map.of()));
+    Map<Integer, RunTiming> found = new TreeMap<>(timings.getOrDefault(simulationId, Map.of()));
+    afterRunsRead.getAndSet(() -> {}).run();
+    return found;
   }
 
   @Override
@@ -156,6 +162,15 @@ public final class InMemoryStore
    */
   void afterRead(Runnable action) {
     afterRead.set(action);
+  }
+
+  /**
+   * Sets what happens once, right after the summaries of the runs of a simulation or their timings
+   * are next read, whichever comes first: the moment between the two reads of someone who reads
+   * both, at which a run can complete.
+   */
+  public void afterNextReadOfRuns(Runnable action) {
+    afterRunsRead.set(action);
   }
 
   /** Makes the next attempts to find a simulation fail, as when the database is down. */

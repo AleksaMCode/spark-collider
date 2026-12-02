@@ -125,6 +125,36 @@ class RunsCsvApiTest {
   }
 
   @Test
+  void runThatCompletesWhileTheRunsAreReadIsNotGivenWithoutItsTiming()
+      throws IOException, InterruptedException {
+    Simulation created = api.service().create(ApiFixture.SPEC);
+    // The runs complete between the two things that are read of them: what they reported, and
+    // how long they took.
+    api.store().afterNextReadOfRuns(api::runHandedOver);
+
+    String[] lines = get(SIMULATIONS + created.id() + FILE).body().split(LINE_END);
+
+    // Whichever runs the file has, it has them whole.
+    assertThat(lines)
+        .allSatisfy(
+            line -> assertThat(line.split(",", -1)).hasSizeGreaterThan(8).doesNotContain(""));
+    api.store().afterNextReadOfRuns(() -> {});
+
+    // The same goes for the list of runs.
+    Simulation another = api.service().create(ApiFixture.SPEC);
+    api.store().afterNextReadOfRuns(api::runHandedOver);
+
+    JsonNode runs =
+        WebServer.jsonMapper().readTree(get(SIMULATIONS + another.id() + "/runs").body());
+
+    assertThat(runs)
+        .allSatisfy(run -> {
+          assertThat(run.path("durationMillis").isIntegralNumber()).as("%s", run).isTrue();
+          assertThat(run.path("completedAt").isTextual()).as("%s", run).isTrue();
+        });
+  }
+
+  @Test
   void fileOfUnknownSimulationIsRefusedAsEverythingElseOfItIs()
       throws IOException, InterruptedException {
     HttpResponse<String> unknown = get(SIMULATIONS + UUID.randomUUID() + FILE);

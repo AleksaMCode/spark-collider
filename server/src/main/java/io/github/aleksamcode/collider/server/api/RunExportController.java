@@ -5,10 +5,12 @@ import io.avaje.http.api.Get;
 import io.avaje.http.api.OpenAPIResponse;
 import io.avaje.http.api.Path;
 import io.avaje.http.api.Produces;
+import io.github.aleksamcode.collider.engine.RunSummary;
 import io.github.aleksamcode.collider.server.simulation.RunTiming;
 import io.github.aleksamcode.collider.server.simulation.Simulation;
 import io.github.aleksamcode.collider.server.simulation.SimulationService;
 import io.javalin.http.Context;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -50,6 +52,10 @@ public final class RunExportController {
   public String runsAsCsv(UUID id, Context context) {
     Simulation simulation =
         service.find(id).orElseThrow(() -> new NotFoundException("There is no simulation " + id));
+    // What the runs reported first, and then how long they took: a run is stored with its
+    // timing, so the timings read later have one for every run that was read. The other way
+    // round, a run that completes in between would be given without its timing.
+    List<RunSummary> summaries = service.summaries(id);
     Map<Integer, RunTiming> timings = service.timings(id);
     // Saved as a file under a name of its own, not shown in the browser.
     context.header(
@@ -58,7 +64,7 @@ public final class RunExportController {
     // A simulation that runs has more runs the next time it is asked.
     context.header("Cache-Control", "no-store");
     return RunsCsv.of(
-        service.summaries(id).stream()
+        summaries.stream()
             .map(summary -> RunOverview.of(summary, timings.get(summary.run())))
             .toList());
   }

@@ -197,8 +197,11 @@ public final class SimulationController {
   @OpenAPIResponse(responseCode = 404, description = NO_SUCH_SIMULATION, type = ApiError.class)
   public List<RunOverview> runs(UUID id) {
     requireSimulation(id);
+    // What the runs reported first, and then how long they took: a run is stored with its
+    // timing, so the timings read later have one for every run that was read.
+    List<RunSummary> summaries = service.summaries(id);
     Map<Integer, RunTiming> timings = service.timings(id);
-    return service.summaries(id).stream()
+    return summaries.stream()
         .map(summary -> RunOverview.of(summary, timings.get(summary.run())))
         .toList();
   }
