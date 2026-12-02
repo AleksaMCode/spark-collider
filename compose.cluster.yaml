@@ -1,0 +1,59 @@
+# A Spark cluster for the server to run its simulations on, in place of Spark inside the server:
+# one master and a few workers, each in a container of its own. Added to compose.yaml, not used
+# by itself ("make up-cluster"):
+#   docker compose --file compose.yaml --file compose.cluster.yaml --profile app up
+#
+# Master and workers run from the image of the server, started as Spark instead of as the server.
+# So they have the Spark the server is built with, the Java it is built for, and the classes of
+# the simulation, with nothing to keep in step.
+services:
+  spark-master:
+    profiles: [app]
+    image: spark-collider-api:local
+    entrypoint: ["java", "@/app/jvm.options", "-cp", "/app/lib/*", "org.apache.spark.deploy.master.Master"]
+    command: ["--host", "spark-master", "--port", "7077", "--webui-port", "8080"]
+    ports:
+      # The page of the master: its workers, and what runs on them. From this machine only.
+      - "127.0.0.1:${SPARK_UI_PORT:-8081}:8080"
+    healthcheck:
+      # Listening for workers and for the server. The image has no curl; bash can open a
+      # connection itself.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/spark-master/7077"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  spark-worker:
+    profiles: [app]
+    image: spark-collider-api:local
+    entrypoint: ["java", "@/app/jvm.options", "-cp", "/app/lib/*", "org.apache.spark.deploy.worker.Worker"]
+    command:
+      - --cores
+      - "${SPARK_WORKER_CORES:-2}"
+      - --memory
+      - "${SPARK_WORKER_MEMORY:-2g}"
+      # What its executors write while they work. The folder Spark is in is not theirs to write.
+      - --work-dir
+      - /tmp/spark-work
+      - spark://spark-master:7077
+    depends_on:
+      spark-master:
+        condition: service_healthy
+    deploy:
+      replicas: ${SPARK_WORKERS:-2}
+    restart: unless-stopped
+
+  api:
+    depends_on:
+      spark-master:
+        condition: service_healthy
+    environment:
+      SPARK_MASTER: spark://spark-master:7077
+      # Settings of Spark, given to the JVM of the server, which Spark reads them from. The
+      # executors connect back to the server, so it has to say under which name they find it.
+      # Each executor gets the memory named here, out of what its worker has.
+      JAVA_TOOL_OPTIONS: >-
+        -Dspark.driver.host=api
+        -Dspark.executor.memory=${SPARK_EXECUTOR_MEMORY:-1g}
