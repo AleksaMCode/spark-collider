@@ -244,10 +244,15 @@ tasks.register<JavaExec>("report") {
     val resultsFolder = results.asFile
     val fallback = today
     val named = providers.gradleProperty("benchDate")
+    // After a measurement the report is of the folder that was measured into, whatever else is
+    // there. Only by itself does it look for the newest.
+    val measuring = "${project.path}:benchmark"
+    var measured = false
+    gradle.taskGraph.whenReady { measured = hasTask(measuring) }
     val folder = {
         val newest =
             resultsFolder.listFiles().orEmpty().filter(File::isDirectory).maxOfOrNull { it.name }
-        resultsFolder.resolve(named.orNull ?: newest ?: fallback)
+        resultsFolder.resolve(named.orNull ?: (if (measured) null else newest) ?: fallback)
     }
     // A measurement that failed before it had results leaves none to write about.
     onlyIf("there are results to report") { folder().resolve("results.csv").isFile }
