@@ -29,7 +29,7 @@ export NGINX_VERSION := $(strip $(file < .nginx-version))
 export SILO_VERSION := $(strip $(file < .silo-version))
 export POSTGRES_VERSION := $(strip $(file < .postgres-version))
 
-.PHONY: build test test-all test-fresh integration-test coverage up up-all down format format-check lint analyze architecture fmt lock audit secrets image web-image clean jooq migrate migration run web web-install web-check web-build e2e api-client engine-test spark-test server-test
+.PHONY: build test test-all test-fresh integration-test coverage up up-all up-cluster cluster-check down format format-check lint analyze architecture fmt lock audit secrets image web-image clean jooq migrate migration run web web-install web-check web-build e2e api-client engine-test spark-test server-test
 
 # Compiles everything and runs every check that needs no Docker: format, lint, bug analysis,
 # architecture and unit tests.
@@ -159,10 +159,63 @@ run:
 up-all: up
 	docker compose --profile app up --detach --wait --build api web
 
-# Stops the local development services, and the server and the web interface if they run in
-# Docker. Their data stays in a Docker volume.
+# Starts everything in Docker as "make up-all" does, with a Spark cluster beside it that the
+# server runs its simulations on: a master and two workers, unless SPARK_WORKERS in .env says
+# otherwise. The page of the master is on http://localhost:8081. Needs a .env file. Going back to
+# Spark inside the server is "make down" and then "make up-all".
+up-cluster: up
+	docker compose --file compose.yaml --file compose.cluster.yaml --profile app up --detach --wait --build api web spark-master spark-worker
+
+# A space, a tab and the end of a line, to take the lines of .env apart with.
+empty :=
+space := $(empty) $(empty)
+tab := $(empty)	$(empty)
+define newline
+
+
+endef
+
+# The lines of .env, each as one word: the spaces and tabs within a line are written as a marker,
+# so that only the ends of the lines are left to part the words. Nothing if there is no .env.
+env_blank := <blank>
+env_lines = $(subst $(newline),$(space),$(subst $(tab),$(env_blank),$(subst $(space),$(env_blank),$(if $(wildcard .env),$(file < .env)))))
+
+# What one line of .env sets the given setting to, or nothing if it does not set it. The line is
+# read as Docker Compose reads it: it sets what its first word says, after an "export" if there is
+# one, so a line that is a comment sets nothing, and neither does a comment after a value. Quotes
+# around the value are not part of it.
+env_setting = $(subst ",,$(subst ',,$(patsubst $(1)=%,%,$(filter $(1)=%,$(firstword $(filter-out export,$(wordlist 1,2,$(subst $(env_blank),$(space),$(2)))))))))
+
+# The value a setting has in .env, or the given default if .env does not set it or is not there.
+# Where it is set more than once, the last line counts, as for Docker Compose. Only that one
+# setting is taken from the file: the rest of it, passwords included, is not read into this
+# Makefile.
+env_value = $(or $(lastword $(foreach line,$(env_lines),$(call env_setting,$(1),$(line)))),$(2))
+
+# The value Docker Compose works with for a setting when it is started from here. One that is set
+# where make was started, in the environment or after the name of the target, comes before .env,
+# also when it is set to nothing; the given default stands in for nothing and for not set at all.
+compose_value = $(if $(filter undefined,$(origin $(1))),$(call env_value,$(1),$(2)),$(or $($(1)),$(2)))
+
+# Where "make cluster-check" finds the server and the Spark master that "make up-cluster" started:
+# on the ports Docker Compose publishes them on. Either can be given instead, as in
+# "make cluster-check CLUSTER_API_URL=http://localhost:9090".
+CLUSTER_API_URL ?= http://localhost:$(call compose_value,SERVER_PORT,8080)
+CLUSTER_SPARK_URL ?= http://localhost:$(call compose_value,SPARK_UI_PORT,8081)
+
+# Checks the cluster started with "make up-cluster": that the server runs its simulations on the
+# workers, and that a simulation gives the same results there as on Spark inside one JVM, also
+# after it was stopped and continued. Run every time it is asked for: Gradle cannot see that the
+# cluster changed.
+cluster-check: export CLUSTER_API_URL := $(CLUSTER_API_URL)
+cluster-check: export CLUSTER_SPARK_URL := $(CLUSTER_SPARK_URL)
+cluster-check:
+	$(GRADLE) :server:integrationTest --tests "*ClusterComparisonIntegrationTest" --rerun
+
+# Stops the local development services, and the server, the web interface and the Spark cluster
+# if they run in Docker. Their data stays in a Docker volume.
 down:
-	docker compose --profile app down
+	docker compose --file compose.yaml --file compose.cluster.yaml --profile app down
 
 # --- web interface ---
 

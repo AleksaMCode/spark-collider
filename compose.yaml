@@ -64,7 +64,8 @@ services:
         mcli mb --ignore-existing "local/$$S3_BUCKET"
     restart: "no"
 
-  # The server: the API, with Spark running inside it. It and the web interface are only started
+  # The server: the API, with Spark running inside it unless a cluster is added to this file
+  # (compose.cluster.yaml). It and the web interface are only started
   # when asked for ("make up-all"), so that "make up" still starts the database and the storage
   # alone, for a server run from the source with "make run".
   api:

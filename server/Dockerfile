@@ -23,6 +23,14 @@ RUN groupadd --system --gid 10001 collider \
 WORKDIR /app
 COPY --from=build /src/server/build/distribution/ /app/
 
+# The same image is a Spark master or worker when it is started as one (see compose.cluster.yaml):
+# every jar of Spark is among those of the server, in the version the server is built with. A
+# worker starts its executors from the "jars" folder of the place Spark is installed in, which
+# here is the server's own jars, and so they have the classes of the simulation as well. Nothing
+# says which Scala the jars are for but this.
+RUN ln -s /app/lib /app/jars
+ENV SPARK_HOME=/app     SPARK_SCALA_VERSION=2.13
+
 USER collider
 
 # Inside a container the server has to listen on every address to be reachable from outside it.
