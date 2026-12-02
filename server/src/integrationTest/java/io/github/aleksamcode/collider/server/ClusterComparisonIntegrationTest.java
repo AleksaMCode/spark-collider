@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -111,10 +112,19 @@ class ClusterComparisonIntegrationTest {
 
   /** Waits until the simulation is in the given status, and gives it as it is then. */
   private static JsonNode await(String id, String status) throws IOException, InterruptedException {
+    return await(id, simulation -> status.equals(simulation.get(STATUS).asText()));
+  }
+
+  /**
+   * Waits until the simulation is as asked, and gives it as it is then. Not for ever, and not for a
+   * simulation that failed, which says why.
+   */
+  private static JsonNode await(String id, Predicate<JsonNode> asAsked)
+      throws IOException, InterruptedException {
     long deadline = System.nanoTime() + PATIENCE.toNanos();
     while (true) {
       JsonNode simulation = get(SIMULATIONS + "/" + id);
-      if (status.equals(simulation.get(STATUS).asText())) {
+      if (asAsked.test(simulation)) {
         return simulation;
       }
       assertThat(simulation.get(STATUS).asText())
@@ -207,9 +217,7 @@ class ClusterComparisonIntegrationTest {
     String one = SIMULATIONS + "/" + id;
     try {
       // Stopped once it has done a few runs: its beam is saved by the executors, to the storage.
-      while (get(one).get(COMPLETED_RUNS).asInt() < 3) {
-        Thread.sleep(250);
-      }
+      await(id, simulation -> simulation.get(COMPLETED_RUNS).asInt() >= 3);
       post(one + "/stop", "");
       int stoppedAt = await(id, "STOPPED").get(COMPLETED_RUNS).asInt();
       assertThat(get(one + "/snapshot").get("run").asInt()).isEqualTo(stoppedAt);
