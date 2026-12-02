@@ -399,6 +399,8 @@ Master and workers run from the image of the server, started as Spark instead of
 - A simulation gives the same results on the cluster as the same settings give on Spark inside one JVM, run by the check itself: everything every run reported, value for value.
 - So does a simulation that is stopped and continued, whose beam the executors save to the storage and read back.
 
+It finds the server and the Spark master on the ports `.env` gives them, `SERVER_PORT` and `SPARK_UI_PORT`. A cluster somewhere else is named on the command line: `make cluster-check CLUSTER_API_URL=http://host:8080 CLUSTER_SPARK_URL=http://host:8081`.
+
 It is not part of `make test-all` or of the pipeline, which start no cluster.
 
 > [!NOTE]
