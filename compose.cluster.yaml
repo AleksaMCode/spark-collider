@@ -43,6 +43,24 @@ services:
         condition: service_healthy
     deploy:
       replicas: ${SPARK_WORKERS:-2}
+    healthcheck:
+      # Healthy once the master has it among its workers, as alive: only then can the server be
+      # given its cores, and "make up-cluster" is done when that is so for every worker. The
+      # master lists its workers on its page, as JSON, each by the address it has; the image has
+      # no curl, and bash can make the request itself.
+      test:
+        - CMD
+        - bash
+        - -c
+        - |
+          exec 3<>/dev/tcp/spark-master/8080 &&
+          printf 'GET /json/ HTTP/1.0\r\n\r\n' >&3 &&
+          tr -d '\n\r ' <&3 | sed 's/},{"id"/\n/g' |
+          grep "\"host\":\"$$(hostname -i)\"" | grep -q '"state":"ALIVE"'
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
     restart: unless-stopped
 
   api:

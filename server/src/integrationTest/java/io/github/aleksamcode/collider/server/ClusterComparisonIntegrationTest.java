@@ -171,10 +171,11 @@ class ClusterComparisonIntegrationTest {
             HttpResponse.BodyHandlers.ofString());
     JsonNode master = JSON.readTree(answer.body());
 
+    // The master goes on listing a worker that is gone for a while, as dead: one that was
+    // stopped, or made again. Those do not count, and are nothing wrong.
     assertThat(master.get("workers"))
-        .as("the workers of the cluster")
-        .isNotEmpty()
-        .allSatisfy(worker -> assertThat(worker.get("state").asText()).isEqualTo("ALIVE"));
+        .as("the workers of the cluster that are alive, among %s", master.get("workers"))
+        .anySatisfy(worker -> assertThat(worker.get("state").asText()).isEqualTo("ALIVE"));
     assertThat(master.get("activeapps"))
         .as("what runs on the cluster")
         .singleElement()
