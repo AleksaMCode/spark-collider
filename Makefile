@@ -29,7 +29,7 @@ export NGINX_VERSION := $(strip $(file < .nginx-version))
 export SILO_VERSION := $(strip $(file < .silo-version))
 export POSTGRES_VERSION := $(strip $(file < .postgres-version))
 
-.PHONY: build test test-all test-fresh integration-test coverage up up-all up-cluster cluster-check down format format-check lint analyze architecture fmt lock audit secrets image web-image clean jooq migrate migration run web web-install web-check web-build e2e api-client engine-test spark-test server-test
+.PHONY: build test test-all test-fresh integration-test coverage up up-all up-cluster cluster-check bench bench-report down format format-check lint analyze architecture fmt lock audit secrets image web-image clean jooq migrate migration run web web-install web-check web-build e2e api-client engine-test spark-test server-test
 
 # Compiles everything and runs every check that needs no Docker: format, lint, bug analysis,
 # architecture and unit tests.
@@ -211,6 +211,22 @@ cluster-check: export CLUSTER_API_URL := $(CLUSTER_API_URL)
 cluster-check: export CLUSTER_SPARK_URL := $(CLUSTER_SPARK_URL)
 cluster-check:
 	$(GRADLE) :server:integrationTest --tests "*ClusterComparisonIntegrationTest" --rerun
+
+# Measures how long a run of a simulation takes, for beams from ten thousand to ten million
+# particles, on 1, 2, 4 and 8 threads of one JVM and on a Spark cluster of 1, 2 and 4 workers. All
+# of it runs in containers of its own, beside anything else that is running, from the image of the
+# server, which is built first. Takes about half an hour, and the machine should be left alone
+# meanwhile. The results go to bench/results, in a folder named after the day, with the tables and
+# the picture made of them; see bench/README.md. Needs Docker.
+# A smaller measurement is asked for with settings of Gradle, as in
+#   make bench BENCH="-PbenchBeamSizes=10000,100000 -PbenchWorkers=2"
+bench:
+	$(GRADLE) :bench:benchmark $(BENCH)
+
+# Writes the tables and the picture of a benchmark again from its results, without measuring: of
+# the newest, or of the one named, as in "make bench-report BENCH=-PbenchDate=2026-12-02".
+bench-report:
+	$(GRADLE) :bench:report $(BENCH)
 
 # Stops the local development services, and the server, the web interface and the Spark cluster
 # if they run in Docker. Their data stays in a Docker volume.

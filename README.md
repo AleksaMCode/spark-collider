@@ -101,6 +101,8 @@ A random value of $0.30$ lies between $0.24$ and $0.52$, so particle $2$ is sele
 | `server` | Runs simulations on Spark one after another from a queue, and keeps their settings, status and run summaries in PostgreSQL and their snapshots in S3-compatible storage. Everything is done through its HTTP API. |
 | `web` | The web interface, in React: a live list of the simulations by name, from which each can be stopped, continued, removed and copied into a new one, a form to create one that draws what the collision settings do as they are typed, and a live view of each with its charts, when its beam was last saved, a table of its runs that can be downloaded as CSV, a heat map of how its charges spread over the runs, an animated ring of its beam, its recorded collisions one at a time, and the means to stop, continue and remove it; and a comparison of up to four simulations, with the settings they differ in. On every screen a notice says when a simulation finished, failed or was interrupted. Talks to the server through its HTTP API and its event streams. |
 
+A fifth module, `bench`, is not part of what runs: it measures how long a run takes on Spark, as described under [Benchmarks](#benchmarks).
+
 Both runners follow the same fixed order for a run: bunch crossings, measuring the beam, selecting the seeds, and decay of the seeds into the next beam.
 
 ### Data model
@@ -372,9 +374,13 @@ The API can be explored and tried at `http://localhost:8080/docs`.
 
 Use one or the other for the server, not both at once: they want the same port. Spark runs inside the server in both.
 
+![The architecture with Spark inside the server: every particle is in the one JVM of the server, on its threads](resources/architecture-threads.svg)
+
 #### On a Spark cluster
 
 `make up-cluster` starts the same as `make up-all`, with a Spark cluster beside it that the server runs its simulations on: a master and two workers, each in a container of its own. The simulation is then really spread over several machines' worth of processes: the server is the driver, and the particles are with the executors on the workers.
+
+![The architecture with a Spark cluster: the server is the driver, and the particles are with the executors on the workers](resources/architecture-cluster.svg)
 
 1. Run `make up-cluster`. It is done once every worker is with the master, so the cluster can be used and checked straight away.
 2. Use the web interface as before. The page of the Spark master, at `http://localhost:8081`, shows the workers and what runs on them.
@@ -404,7 +410,7 @@ It finds the server and the Spark master on the ports `.env` gives them, `SERVER
 It is not part of `make test-all` or of the pipeline, which start no cluster.
 
 > [!NOTE]
-> On one machine the cluster is slower than Spark inside the server: it has the same cores, and every task and its result now cross a network between processes. It is there to show that the simulation runs distributed, and to measure it.
+> On one machine the cluster is slower than Spark inside the server: it has the same cores, and every task and its result now cross a network between processes. It is there to show that the simulation runs distributed, and to measure it; the [benchmarks](#benchmarks) say by how much.
 
 In the container, the web interface is served by [nginx](https://nginx.org/), which passes every request for `/api` on to the server, live event streams included. Neither container runs as root.
 
@@ -446,6 +452,28 @@ Gradle skips tests whose code has not changed since they last passed. `make test
 
 > [!IMPORTANT]  
 > `make e2e` (and so `make test-all`) needs `make web-install` once, and Playwright's browser: `pnpm --dir web exec playwright install chromium`. It builds the images of the server and the web interface from the code as it is and starts its own stack beside any other, with an empty database, so it takes a few minutes the first time. To run the end-to-end tests against a stack that is already running, as one started with `make up-all`, set `E2E_BASE_URL`, for example to `http://localhost:3000`.
+
+### Benchmarks
+
+`make bench` measures how long one run of a simulation takes, for beams from ten thousand to ten million particles, on 1, 2, 4 and 8 threads inside one JVM and on a Spark cluster of 1, 2 and 4 workers with 2 cores each. Everything runs in containers of its own, from the image of the server. It takes about half an hour and needs Docker.
+
+![How much faster a run gets with more cores, for each size of beam](resources/bench_results.svg)
+
+The median time of one run, and how many times faster that is than on 1 thread:
+
+| Particles | 1 thread | 8 threads | 4 workers (8 cores) |
+| ---: | ---: | ---: | ---: |
+| 1,000,000 | 4.2 s | 0.66 s (6.3×) | 0.83 s (5.1×) |
+| 10,000,000 | 60 s | 6.8 s (8.9×) | 7.4 s (8.2×) |
+
+> [!NOTE]
+> Measured on 2 December 2026 in Docker Desktop on Windows, with Java 25 and Spark 4.3.
+
+- Large beams gain from every core. Small ones do not: with ten thousand particles a run is mostly Spark starting its jobs, and nothing is gained after 2 threads.
+- All workers are on one machine and share its cores, so the cluster shows what distributing the work costs, not what more machines would add. On the same 8 cores it takes 9% longer than threads with ten million particles, and 25% longer with a million.
+- The cases also differ in their partitions, two for every core, which is why a speed-up can be above the number of cores.
+
+Every measurement, the method, what the numbers do not say and the settings of `make bench` are in [`bench/README.md`](bench/README.md).
 
 ### Security checks
 

@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 484" width="960" height="484" role="img" aria-label="The architecture with Spark inside the server: browser, web, the server with its threads, the database and the storage">
+<style>
+  .surface { fill: #fcfcfb; }
+  text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 12px; }
+  .primary { fill: #0b0b0b; }
+  .secondary { fill: #52514e; }
+  .muted { fill: #898781; }
+  .title { font-size: 15px; font-weight: 600; }
+  .name { font-size: 13px; font-weight: 600; }
+  .small { font-size: 11px; }
+  .label { font-size: 11px; paint-order: stroke; stroke: #fcfcfb; stroke-width: 4; stroke-linejoin: round; }
+  .container { fill: #f3f2ee; stroke: #c3c2b7; stroke-width: 1; }
+  .part { fill: #fcfcfb; stroke: #c3c2b7; stroke-width: 1; }
+  .spark { fill: #e8f1fc; stroke: #2a78d6; stroke-width: 1; }
+  .partition { fill: #2a78d6; }
+  .flow { stroke: #898781; stroke-width: 1.5; fill: none; }
+  .beam { stroke: #2a78d6; stroke-width: 2; fill: none; }
+  .head { fill: #898781; }
+  .head-beam { fill: #2a78d6; }
+  @media (prefers-color-scheme: dark) {
+    .surface { fill: #1a1a19; }
+    .primary { fill: #f0efec; }
+    .secondary { fill: #c3c2b7; }
+    .label { stroke: #1a1a19; }
+    .container { fill: #242423; stroke: #44443f; }
+    .part { fill: #1a1a19; stroke: #44443f; }
+    .spark { fill: #15253a; stroke: #3987e5; }
+    .partition { fill: #3987e5; }
+    .beam { stroke: #3987e5; }
+    .head-beam { fill: #3987e5; }
+  }
+</style>
+<defs>
+  <marker id="head" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="head" d="M0,0 L8,4 L0,8 z"/></marker>
+  <marker id="head-beam" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path class="head-beam" d="M0,0 L8,4 L0,8 z"/></marker>
+</defs>
+<rect class="surface" width="960" height="484" rx="8"/>
+<text class="primary title" x="24" y="30" text-anchor="start">Spark inside the server (make up-all)</text>
+<text class="secondary" x="24" y="50" text-anchor="start">Every particle is in the one JVM of the server, on as many threads as the machine has cores.</text>
+<rect class="partition" x="24" y="67" width="12" height="12" rx="3"/>
+<text class="secondary" x="44" y="78" text-anchor="start">A partition of the beam: the particles</text>
+<path class="beam" d="M290,73 H310"/>
+<text class="secondary" x="318" y="78" text-anchor="start">Particles on the move</text>
+<path class="flow" d="M480,73 H500"/>
+<text class="secondary" x="508" y="78" text-anchor="start">Requests, tasks and results</text>
+<rect class="container" x="24" y="210" width="120" height="80" rx="8"/>
+<text class="primary name" x="84.0" y="238" text-anchor="middle">Browser</text>
+<text class="secondary small" x="84.0" y="257" text-anchor="middle">the web interface</text>
+<rect class="container" x="196" y="210" width="150" height="80" rx="8"/>
+<text class="primary name" x="271.0" y="238" text-anchor="middle">web</text>
+<text class="secondary small" x="271.0" y="257" text-anchor="middle">nginx · port 3000</text>
+<path class="flow" d="M144,250 H196" marker-end="url(#head)"/>
+<text class="muted label" x="170" y="242" text-anchor="middle">HTTP</text>
+<path class="flow" d="M346,250 H410" marker-end="url(#head)"/>
+<text class="muted label" x="378" y="242" text-anchor="middle">/api</text>
+<rect class="container" x="410" y="100" width="330" height="360" rx="8"/>
+<text class="primary name" x="426" y="124" text-anchor="start">api · the server, one JVM</text>
+<text class="muted small" x="724" y="124" text-anchor="end">port 8080</text>
+<rect class="part" x="426" y="138" width="298" height="48" rx="6"/>
+<text class="primary name" x="438" y="158" text-anchor="start">API</text>
+<text class="secondary small" x="438" y="175" text-anchor="start">requests, and live events of every run</text>
+<rect class="part" x="426" y="196" width="298" height="48" rx="6"/>
+<text class="primary name" x="438" y="216" text-anchor="start">Simulations</text>
+<text class="secondary small" x="438" y="233" text-anchor="start">a queue; the summary of every run is stored</text>
+<rect class="spark" x="426" y="256" width="298" height="188" rx="6"/>
+<text class="primary name" x="438" y="277" text-anchor="start">Spark inside the server · local[N]</text>
+<rect class="part" x="438" y="288" width="274" height="46" rx="6"/>
+<text class="primary name" x="450" y="308" text-anchor="start">Driver</text>
+<text class="secondary small" x="450" y="325" text-anchor="start">plans every run and combines its results</text>
+<rect class="part" x="438" y="344" width="84" height="62" rx="6"/>
+<text class="secondary small" x="480.0" y="363" text-anchor="middle">Thread 1</text>
+<rect class="partition" x="460.0" y="372" width="18" height="18" rx="3"/>
+<rect class="partition" x="482.0" y="372" width="18" height="18" rx="3"/>
+<rect class="part" x="533" y="344" width="84" height="62" rx="6"/>
+<text class="secondary small" x="575.0" y="363" text-anchor="middle">Thread 2</text>
+<rect class="partition" x="555.0" y="372" width="18" height="18" rx="3"/>
+<rect class="partition" x="577.0" y="372" width="18" height="18" rx="3"/>
+<rect class="part" x="628" y="344" width="84" height="62" rx="6"/>
+<text class="secondary small" x="670.0" y="363" text-anchor="middle">Thread N</text>
+<rect class="partition" x="650.0" y="372" width="18" height="18" rx="3"/>
+<rect class="partition" x="672.0" y="372" width="18" height="18" rx="3"/>
+<text class="secondary small" x="575.0" y="430" text-anchor="middle">each thread collides the particles of its partitions</text>
+<rect class="container" x="806" y="180" width="130" height="80" rx="8"/>
+<text class="primary name" x="871.0" y="208" text-anchor="middle">PostgreSQL</text>
+<text class="secondary small" x="871.0" y="227" text-anchor="middle">simulations</text>
+<text class="secondary small" x="871.0" y="242" text-anchor="middle">and their runs</text>
+<path class="flow" d="M724,220 H806" marker-end="url(#head)"/>
+<text class="muted label" x="773" y="212" text-anchor="middle">JDBC</text>
+<rect class="container" x="806" y="310" width="130" height="80" rx="8"/>
+<text class="primary name" x="871.0" y="338" text-anchor="middle">Silo · S3</text>
+<text class="secondary small" x="871.0" y="357" text-anchor="middle">snapshots of the</text>
+<text class="secondary small" x="871.0" y="372" text-anchor="middle">beam, as Parquet</text>
+<path class="beam" d="M724,350 H806" marker-end="url(#head-beam)"/>
+<text class="muted label" x="773" y="342" text-anchor="middle">s3a</text>
+</svg>
