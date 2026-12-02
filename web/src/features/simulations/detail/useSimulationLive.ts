@@ -128,8 +128,12 @@ export function useSimulationLive(id: string): { connected: boolean; removed: bo
       // Nor was a snapshot saved meanwhile, and the stream does not start with the latest. The
       // first time too: the page asks for the snapshot while the stream is still being
       // connected, and a snapshot saved between that answer and the connection is told of by
-      // neither. From here on every one is told of.
-      void queryClient.invalidateQueries({ queryKey: snapshotKey })
+      // neither. From here on every one is told of. A request on its way is cancelled first:
+      // one that has no answer yet is not asked again when it is only invalidated, and its
+      // answer, read before the connection, would count as the new one.
+      void queryClient
+        .cancelQueries({ queryKey: snapshotKey, exact: true })
+        .then(() => queryClient.invalidateQueries({ queryKey: snapshotKey }))
       connectedBefore = true
     }
     const onError = () => setConnected(false)

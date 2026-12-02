@@ -98,6 +98,8 @@ describe('when the beam was last saved, on the page of a simulation', () => {
   const ONE = `/api/simulations/${ID}`
   let held: { simulation: SimulationView; snapshot: SnapshotView | Response | undefined }
   let sent: Sent[]
+  /** An answer the next request for the snapshot is given, when the test decides it arrives. */
+  let slow: Promise<SnapshotView> | undefined
 
   /** The line that says when the beam was saved, if there is one. */
   function line() {
@@ -134,6 +136,7 @@ describe('when the beam was last saved, on the page of a simulation', () => {
   beforeEach(() => {
     FakeEventSource.reset()
     vi.stubGlobal('EventSource', FakeEventSource)
+    slow = undefined
     held = { simulation: simulation(1, { completedRuns: 43 }), snapshot: snapshot(40, new Date()) }
     sent = fakeApi((request) => {
       if (request.path === ONE) {
@@ -141,6 +144,11 @@ describe('when the beam was last saved, on the page of a simulation', () => {
       }
       if (request.path === `${ONE}/runs`) {
         return [run(1), run(2)]
+      }
+      if (request.path === `${ONE}/snapshot` && slow) {
+        const answer = slow
+        slow = undefined
+        return answer
       }
       // A simulation without a snapshot is answered with "not found".
       return request.path === `${ONE}/snapshot` ? held.snapshot : undefined
@@ -184,6 +192,28 @@ describe('when the beam was last saved, on the page of a simulation', () => {
 
     await waitFor(() => expect(line()).toMatch(/^Beam saved after run 42, .* · 1 run since$/))
     expect(asked()).toBe(times + 1)
+  })
+
+  it('is asked for anew once the stream is connected, while the first answer is on its way', async () => {
+    // The first request reads the snapshot of run 40, and its answer takes its time.
+    let arrive: (snapshot: SnapshotView) => void = () => {}
+    slow = new Promise((resolve) => {
+      arrive = resolve
+    })
+    const stream = await open({ connected: false })
+    await waitFor(() => expect(asked()).toBe(1))
+
+    // The beam is saved again before the stream is connected, so no event tells of it.
+    held.snapshot = snapshot(42, new Date())
+    stream.open()
+
+    // The answer on its way is from before that, so the snapshot is asked for anew.
+    await waitFor(() => expect(line()).toMatch(/^Beam saved after run 42, .* · 1 run since$/))
+    expect(asked()).toBe(2)
+    // The first answer arrives after all, and is not what is shown.
+    arrive(snapshot(40, new Date()))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(line()).toMatch(/^Beam saved after run 42/)
   })
 
   it('is not said at all when the server cannot say', async () => {
