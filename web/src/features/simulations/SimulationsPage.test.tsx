@@ -478,6 +478,38 @@ describe('live updates of the list', () => {
     expect(screen.getByText('00000001')).toBeInTheDocument()
   }, 15_000)
 
+  it('does not keep asking for the list that is shown because another one could not be fetched', async () => {
+    // The finished simulations cannot be fetched; every other list can.
+    serveList((address) =>
+      address.searchParams.getAll('status').includes('FINISHED')
+        ? new Response('Bad Gateway', { status: 502, statusText: 'Bad Gateway' })
+        : pageOf([simulation(1)]),
+    )
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText('10 of 100 runs')
+    await user.click(screen.getByRole('radio', { name: 'Finished' }))
+    expect(
+      await screen.findByText('The simulations could not be loaded', {}, { timeout: 5000 }),
+    ).toBeInTheDocument()
+
+    // Back on the list of all of them, which was fetched and is shown.
+    await user.click(screen.getByRole('radio', { name: 'All' }))
+    await screen.findByText('10 of 100 runs')
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const requests = asked.length
+
+    // Progress is shown in place. The list that failed is not the one that is shown, and is
+    // fetched when it is shown again: it is no reason to ask for this one.
+    const stream = FakeEventSource.latest()
+    stream.send('simulation', simulation(1, { completedRuns: 37 }))
+    expect(await screen.findByText('37 of 100 runs')).toBeInTheDocument()
+    stream.send('simulation', simulation(1, { completedRuns: 38 }))
+    expect(await screen.findByText('38 of 100 runs')).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(asked).toHaveLength(requests)
+  }, 15_000)
+
   it('leaves the list alone when the stream sends something that is not a simulation', async () => {
     serveList(() => pageOf([simulation(1)]))
     render(<App />)

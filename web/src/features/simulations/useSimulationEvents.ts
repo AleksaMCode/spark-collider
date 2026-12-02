@@ -130,11 +130,15 @@ export function useSimulationEvents(onRemoved?: (id: string) => void): { connect
       // A page that could not be fetched is still owed. The stream being connected does not mean
       // every request gets through, as when the server came back at another address and some
       // requests still go to the old one for a while. So anything the stream tells of is a
-      // reason to ask again, unless a page is being asked for already.
+      // reason to ask again, unless a page is being asked for already. Only for a page that is
+      // on screen: asking again fetches those, so one that failed and is no longer shown would
+      // stay as it is, and have the page that is shown fetched for every event. It is fetched
+      // when it is shown again.
       const pages = queryClient.getQueryCache().findAll({ predicate: isSimulationPage })
+      const onScreen = pages.filter((query) => query.isActive())
       const owed =
-        pages.some((query) => query.state.status === 'error') &&
-        !pages.some((query) => query.state.fetchStatus === 'fetching')
+        onScreen.some((query) => query.state.status === 'error') &&
+        !onScreen.some((query) => query.state.fetchStatus === 'fetching')
 
       // No page that was fetched shows it, so there is no row to change. The pages are fetched
       // again only for news: a simulation not told of before, which may be new, or another
