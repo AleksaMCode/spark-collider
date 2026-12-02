@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 696" width="960" height="696" role="img" aria-label="The architecture with a Spark cluster: browser, web, the server as the driver, the master, the workers with their executors, the database and the storage">
+<style>
+  .surface { fill: #fcfcfb; }
+  text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 12px; }
+  .primary { fill: #0b0b0b; }
+  .secondary { fill: #52514e; }
+  .muted { fill: #898781; }
+  .title { font-size: 15px; font-weight: 600; }
+  .name { font-size: 13px; font-weight: 600; }
+  .small { font-size: 11px; }
+  .label { font-size: 11px; paint-order: stroke; stroke: #fcfcfb; stroke-width: 4; stroke-linejoin: round; }
+  .container { fill: #f3f2ee; stroke: #c3c2b7; stroke-width: 1; }
+  .part { fill: #fcfcfb; stroke: #c3c2b7; stroke-width: 1; }
+  .spark { fill: #e8f1fc; stroke: #2a78d6; stroke-width: 1; }
+  .partition { fill: #2a78d6; }
+  .flow { stroke: #898781; stroke-width: 1.5; fill: none; }
+  .beam { stroke: #2a78d6; stroke-width: 2; fill: none; }
+  .head { fill: #898781; }
+  .head-beam { fill: #2a78d6; }
+  @media (prefers-color-scheme: dark) {
+    .surface { fill: #1a1a19; }
+    .primary { fill: #f0efec; }
+    .secondary { fill: #c3c2b7; }
+    .label { stroke: #1a1a19; }
+    .container { fill: #242423; stroke: #44443f; }
+    .part { fill: #1a1a19; stroke: #44443f; }
+    .spark { fill: #15253a; stroke: #3987e5; }
+    .partition { fill: #3987e5; }
+    .beam { stroke: #3987e5; }
+    .head-beam { fill: #3987e5; }
+  }
+</style>
+<defs>
+  <marker id="head" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="head" d="M0,0 L8,4 L0,8 z"/></marker>
+  <marker id="head-beam" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path class="head-beam" d="M0,0 L8,4 L0,8 z"/></marker>
+</defs>
+<rect class="surface" width="960" height="696" rx="8"/>
+<text class="primary title" x="24" y="30" text-anchor="start">Spark on a cluster (make up-cluster)</text>
+<text class="secondary" x="24" y="50" text-anchor="start">The server is only the driver. The particles are with the executors, one JVM on every worker, each with a thread for every core.</text>
+<text class="secondary" x="24" y="68" text-anchor="start">Every run the beam is redistributed among the executors; the driver gets small digests, and the seeds of the next beam.</text>
+<rect class="partition" x="24" y="85" width="12" height="12" rx="3"/>
+<text class="secondary" x="44" y="96" text-anchor="start">A partition of the beam: the particles</text>
+<path class="beam" d="M290,91 H310"/>
+<text class="secondary" x="318" y="96" text-anchor="start">Particles on the move</text>
+<path class="flow" d="M480,91 H500"/>
+<text class="secondary" x="508" y="96" text-anchor="start">Requests, tasks and results</text>
+<g transform="translate(0 26)">
+<rect class="container" x="24" y="150" width="120" height="80" rx="8"/>
+<text class="primary name" x="84.0" y="178" text-anchor="middle">Browser</text>
+<text class="secondary small" x="84.0" y="197" text-anchor="middle">the web interface</text>
+<rect class="container" x="196" y="150" width="150" height="80" rx="8"/>
+<text class="primary name" x="271.0" y="178" text-anchor="middle">web</text>
+<text class="secondary small" x="271.0" y="197" text-anchor="middle">nginx · port 3000</text>
+<path class="flow" d="M144,190 H196" marker-end="url(#head)"/>
+<text class="muted label" x="170" y="182" text-anchor="middle">HTTP</text>
+<path class="flow" d="M346,190 H410" marker-end="url(#head)"/>
+<text class="muted label" x="378" y="182" text-anchor="middle">/api</text>
+<rect class="container" x="410" y="100" width="330" height="222" rx="8"/>
+<text class="primary name" x="426" y="124" text-anchor="start">api · the server, one JVM</text>
+<text class="muted small" x="724" y="124" text-anchor="end">port 8080</text>
+<rect class="part" x="426" y="138" width="298" height="44" rx="6"/>
+<text class="primary name" x="438" y="158" text-anchor="start">API</text>
+<text class="secondary small" x="438" y="175" text-anchor="start">requests, and live events of every run</text>
+<rect class="part" x="426" y="190" width="298" height="44" rx="6"/>
+<text class="primary name" x="438" y="210" text-anchor="start">Simulations</text>
+<text class="secondary small" x="438" y="227" text-anchor="start">a queue; the summary of every run is stored</text>
+<rect class="spark" x="426" y="242" width="298" height="64" rx="6"/>
+<text class="primary name" x="438" y="262" text-anchor="start">Spark driver</text>
+<text class="secondary small" x="438" y="279" text-anchor="start">plans every run and combines its results;</text>
+<text class="secondary small" x="438" y="294" text-anchor="start">holds no beam, only the seeds of a run</text>
+<rect class="container" x="806" y="172" width="130" height="80" rx="8"/>
+<text class="primary name" x="871.0" y="200" text-anchor="middle">PostgreSQL</text>
+<text class="secondary small" x="871.0" y="219" text-anchor="middle">simulations</text>
+<text class="secondary small" x="871.0" y="234" text-anchor="middle">and their runs</text>
+<path class="flow" d="M724,212 H806" marker-end="url(#head)"/>
+<text class="muted label" x="773" y="204" text-anchor="middle">JDBC</text>
+<rect class="container" x="24" y="470" width="190" height="110" rx="8"/>
+<text class="primary name" x="36" y="494" text-anchor="start">spark-master</text>
+<text class="secondary small" x="36" y="512" text-anchor="start">one JVM · port 7077</text>
+<text class="secondary small" x="36" y="528" text-anchor="start">every worker signs on here, and</text>
+<text class="secondary small" x="36" y="543" text-anchor="start">it gives the server their cores;</text>
+<text class="secondary small" x="36" y="558" text-anchor="start">its page is on port 8081</text>
+<path class="flow" d="M410,290 H110 V470" marker-end="url(#head)"/>
+<text class="muted label" x="124" y="282" text-anchor="start">asks for the cores of the workers</text>
+<rect class="container" x="250" y="376" width="160" height="236" rx="8"/>
+<text class="primary name" x="262" y="399" text-anchor="start">spark-worker 1</text>
+<rect class="spark" x="262" y="410" width="136" height="104" rx="6"/>
+<text class="primary name" x="272" y="430" text-anchor="start">Executor · JVM</text>
+<rect class="part" x="268" y="442" width="60" height="60" rx="6"/>
+<text class="secondary small" x="298.0" y="461" text-anchor="middle">Thread 1</text>
+<rect class="partition" x="280.0" y="470" width="16" height="16" rx="3"/>
+<rect class="partition" x="300.0" y="470" width="16" height="16" rx="3"/>
+<rect class="part" x="332" y="442" width="60" height="60" rx="6"/>
+<text class="secondary small" x="362.0" y="461" text-anchor="middle">Thread 2</text>
+<rect class="partition" x="344.0" y="470" width="16" height="16" rx="3"/>
+<rect class="partition" x="364.0" y="470" width="16" height="16" rx="3"/>
+<rect class="part" x="262" y="530" width="112" height="66" rx="6"/>
+<text class="primary name" x="274" y="550" text-anchor="start">Worker · JVM</text>
+<text class="secondary small" x="274" y="567" text-anchor="start">offers its cores,</text>
+<text class="secondary small" x="274" y="582" text-anchor="start">starts executors</text>
+<path class="beam" d="M390,514 V632"/>
+<rect class="container" x="450" y="376" width="160" height="236" rx="8"/>
+<text class="primary name" x="462" y="399" text-anchor="start">spark-worker 2</text>
+<rect class="spark" x="462" y="410" width="136" height="104" rx="6"/>
+<text class="primary name" x="472" y="430" text-anchor="start">Executor · JVM</text>
+<rect class="part" x="468" y="442" width="60" height="60" rx="6"/>
+<text class="secondary small" x="498.0" y="461" text-anchor="middle">Thread 1</text>
+<rect class="partition" x="480.0" y="470" width="16" height="16" rx="3"/>
+<rect class="partition" x="500.0" y="470" width="16" height="16" rx="3"/>
+<rect class="part" x="532" y="442" width="60" height="60" rx="6"/>
+<text class="secondary small" x="562.0" y="461" text-anchor="middle">Thread 2</text>
+<rect class="partition" x="544.0" y="470" width="16" height="16" rx="3"/>
+<rect class="partition" x="564.0" y="470" width="16" height="16" rx="3"/>
+<rect class="part" x="462" y="530" width="112" height="66" rx="6"/>
+<text class="primary name" x="474" y="550" text-anchor="start">Worker · JVM</text>
+<text class="secondary small" x="474" y="567" text-anchor="start">offers its cores,</text>
+<text class="secondary small" x="474" y="582" text-anchor="start">starts executors</text>
+<path class="beam" d="M590,514 V632"/>
+<rect class="container" x="650" y="376" width="160" height="236" rx="8"/>
+<text class="primary name" x="662" y="399" text-anchor="start">spark-worker N</text>
+<rect class="spark" x="662" y="410" width="136" height="104" rx="6"/>
+<text class="primary name" x="672" y="430" text-anchor="start">Executor · JVM</text>
+<rect class="part" x="668" y="442" width="60" height="60" rx="6"/>
+<text class="secondary small" x="698.0" y="461" text-anchor="middle">Thread 1</text>
+<rect class="partition" x="680.0" y="470" width="16" height="16" rx="3"/>
+<rect class="partition" x="700.0" y="470" width="16" height="16" rx="3"/>
+<rect class="part" x="732" y="442" width="60" height="60" rx="6"/>
+<text class="secondary small" x="762.0" y="461" text-anchor="middle">Thread 2</text>
+<rect class="partition" x="744.0" y="470" width="16" height="16" rx="3"/>
+<rect class="partition" x="764.0" y="470" width="16" height="16" rx="3"/>
+<rect class="part" x="662" y="530" width="112" height="66" rx="6"/>
+<text class="primary name" x="674" y="550" text-anchor="start">Worker · JVM</text>
+<text class="secondary small" x="674" y="567" text-anchor="start">offers its cores,</text>
+<text class="secondary small" x="674" y="582" text-anchor="start">starts executors</text>
+<path class="beam" d="M790,514 V632"/>
+<path class="beam" d="M400,476 H460" marker-start="url(#head-beam)" marker-end="url(#head-beam)"/>
+<path class="beam" d="M600,476 H660" marker-start="url(#head-beam)" marker-end="url(#head-beam)"/>
+<path class="flow" d="M590,322 V410" marker-start="url(#head)" marker-end="url(#head)"/>
+<path class="flow" d="M590,350 H390 V410" marker-end="url(#head)"/>
+<path class="flow" d="M590,350 H790 V410" marker-end="url(#head)"/>
+<text class="muted label" x="602" y="341" text-anchor="start">tasks out · digests and seeds back</text>
+<path class="flow" d="M262,563 H214" marker-end="url(#head)"/>
+<rect class="container" x="846" y="440" width="90" height="80" rx="8"/>
+<text class="primary name" x="891.0" y="468" text-anchor="middle">Silo · S3</text>
+<text class="secondary small" x="891.0" y="487" text-anchor="middle">snapshots,</text>
+<text class="secondary small" x="891.0" y="502" text-anchor="middle">as Parquet</text>
+<path class="beam" d="M390,632 H891 V520" marker-end="url(#head-beam)"/>
+<text class="muted label" x="402" y="651" text-anchor="start">snapshots: every executor writes its own part, and reads it back</text>
+</g>
+</svg>
