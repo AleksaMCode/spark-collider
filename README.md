@@ -376,7 +376,7 @@ Use one or the other for the server, not both at once: they want the same port. 
 
 `make up-cluster` starts the same as `make up-all`, with a Spark cluster beside it that the server runs its simulations on: a master and two workers, each in a container of its own. The simulation is then really spread over several machines' worth of processes: the server is the driver, and the particles are with the executors on the workers.
 
-1. Run `make up-cluster`.
+1. Run `make up-cluster`. It is done once every worker is with the master, so the cluster can be used and checked straight away.
 2. Use the web interface as before. The page of the Spark master, at `http://localhost:8081`, shows the workers and what runs on them.
 3. Run `make cluster-check` to see that it works as it should.
 4. Stop everything with `make down`. To go back to Spark inside the server, run `make up-all` after that.
