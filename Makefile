@@ -166,9 +166,16 @@ up-all: up
 up-cluster: up
 	docker compose --file compose.yaml --file compose.cluster.yaml --profile app up --detach --wait --build api web spark-master spark-worker
 
-# Where "make cluster-check" finds the server and the Spark master that "make up-cluster" started.
-CLUSTER_API_URL ?= http://localhost:8080
-CLUSTER_SPARK_URL ?= http://localhost:8081
+# The value a setting has in .env, or the given default if .env does not set it or is not there.
+# Only that one setting is taken from the file: the rest of it, passwords included, is not read
+# into this Makefile.
+env_value = $(or $(lastword $(patsubst $(1)=%,%,$(filter $(1)=%,$(if $(wildcard .env),$(file < .env))))),$(2))
+
+# Where "make cluster-check" finds the server and the Spark master that "make up-cluster" started:
+# on the ports .env publishes them on, as Docker Compose reads them from there. Either can be
+# given instead, as in "make cluster-check CLUSTER_API_URL=http://localhost:9090".
+CLUSTER_API_URL ?= http://localhost:$(call env_value,SERVER_PORT,8080)
+CLUSTER_SPARK_URL ?= http://localhost:$(call env_value,SPARK_UI_PORT,8081)
 
 # Checks the cluster started with "make up-cluster": that the server runs its simulations on the
 # workers, and that a simulation gives the same results there as on Spark inside one JVM, also
