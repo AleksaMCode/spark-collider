@@ -59,7 +59,7 @@ Everything runs in containers, from the image of the server: the threads as well
 
 - **All workers are on one machine.** They share its cores, its memory and its cache with each other and with the driver, and the network between them is inside the machine. The columns of the workers show what distributing the work costs. They do not show what more machines would add.
 - **More workers have more memory.** Each executor has 6 GB, so 4 workers have 24 GB between them where 8 threads have 6 GB.
-- **One machine, one day.** The times belong to the machine in `environment.json`, with whatever else it was doing. The processor runs a single busy core faster than eight, which makes 1 thread look better and every speed-up a little worse than the cores alone would.
+- **One machine, one day.** The times belong to the machine, with whatever else it was doing. The processor runs a single busy core faster than eight, which makes 1 thread look better and every speed-up a little worse than the cores alone would.
 - **Five runs are few.** They are enough to see a difference of two times, not one of a tenth. With the smallest beam a run is a few hundred milliseconds of Spark starting jobs, and its times vary most.
 
 ## Running them
