@@ -50,8 +50,14 @@ export function RunsTable({ id, runs, shown, onPick }: RunsTableProps) {
   const [page, setPage] = useState(1)
   const table = useId()
   const pages = Math.max(1, Math.ceil(runs.length / RUNS_PER_PAGE))
-  // A simulation that is continued from an older snapshot has fewer runs for a moment.
+  // A simulation that is continued from an older snapshot has fewer runs for a moment, and the
+  // page that was shown may be gone. The last page there is becomes the page that is shown, and
+  // stays it: kept only for this once, the table would go back to the later page by itself as
+  // the runs are done again.
   const at = Math.min(page, pages)
+  if (at !== page) {
+    setPage(at)
+  }
   const newestFirst = runs.toReversed().slice((at - 1) * RUNS_PER_PAGE, at * RUNS_PER_PAGE)
 
   return (

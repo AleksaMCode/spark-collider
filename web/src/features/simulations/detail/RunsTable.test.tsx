@@ -132,6 +132,31 @@ describe('the table of runs', () => {
     expect(shownRuns()).toEqual([2, 1])
   })
 
+  it('does not go back to a later page by itself as the runs are done again', async () => {
+    const { user, rerender, onPick } = show(runsTo(RUNS_PER_PAGE * 2 + 1))
+    const withRuns = (last: number) =>
+      rerender(<RunsTable id={idOf(1)} runs={runsTo(last)} shown={last} onPick={onPick} />)
+    await openTable(user)
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(screen.getByText('Page 3 of 3')).toBeInTheDocument()
+
+    // Continued from an older snapshot, the simulation has two runs, and does the rest again.
+    withRuns(2)
+    expect(screen.getByText('Page 1 of 1')).toBeInTheDocument()
+
+    // The table stays where it was put, on the newest runs, as pages are added behind it.
+    withRuns(RUNS_PER_PAGE + 1)
+    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
+    expect(shownRuns()[0]).toBe(RUNS_PER_PAGE + 1)
+    withRuns(RUNS_PER_PAGE * 2 + 1)
+    expect(screen.getByText('Page 1 of 3')).toBeInTheDocument()
+
+    // Going to another page still works as before.
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(screen.getByText('Page 2 of 3')).toBeInTheDocument()
+  })
+
   it('marks the run the page shows, and asks for another to be shown', async () => {
     const { user, onPick } = show(runsTo(3), 2)
     await openTable(user)
