@@ -1,6 +1,7 @@
 package io.github.aleksamcode.collider.server.simulation;
 
 import io.github.aleksamcode.collider.engine.RunSummary;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -12,6 +13,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** The three repositories kept in memory, behaving as the database ones do. */
 public final class InMemoryStore
@@ -21,6 +23,8 @@ public final class InMemoryStore
   private final AtomicInteger failingFinds = new AtomicInteger();
   private final Set<UUID> vanishing = ConcurrentHashMap.newKeySet();
   private final AtomicInteger failingUpdates = new AtomicInteger();
+  private final AtomicReference<Runnable> afterRead = new AtomicReference<>(() -> {});
+  private final AtomicReference<Runnable> afterRunsRead = new AtomicReference<>(() -> {});
   private final Map<UUID, Map<Integer, RunSummary>> summaries = new ConcurrentHashMap<>();
   private final Map<UUID, Map<Integer, RunTiming>> timings = new ConcurrentHashMap<>();
   private final Map<UUID, Map<Integer, SnapshotRecord>> snapshots = new ConcurrentHashMap<>();
@@ -33,7 +37,22 @@ public final class InMemoryStore
   @Override
   public boolean update(Simulation simulation) {
     failIfAsked(failingUpdates);
-    return simulations.replace(simulation.id(), simulation) != null;
+    // As in the database, the name is not part of what is updated.
+    return simulations.computeIfPresent(
+            simulation.id(), (_, kept) -> simulation.withName(kept.name()))
+        != null;
+  }
+
+  @Override
+  public boolean rename(UUID id, Optional<String> name, Instant at) {
+    return simulations.computeIfPresent(id, (_, kept) -> kept.renamed(name, at)) != null;
+  }
+
+  @Override
+  public Optional<String> nameOf(UUID id) {
+    Optional<String> name = Optional.ofNullable(simulations.get(id)).flatMap(Simulation::name);
+    afterRead.get().run();
+    return name;
   }
 
   @Override
@@ -43,6 +62,7 @@ public final class InMemoryStore
     if (found.isPresent() && vanishing.remove(id)) {
       simulations.remove(id);
     }
+    afterRead.get().run();
     return found;
   }
 
@@ -60,7 +80,10 @@ public final class InMemoryStore
 
   @Override
   public List<RunSummary> findAll(UUID simulationId) {
-    return new ArrayList<>(summaries.getOrDefault(simulationId, Map.of()).values());
+    List<RunSummary> found =
+        new ArrayList<>(summaries.getOrDefault(simulationId, Map.of()).values());
+    afterRunsRead.getAndSet(() -> {}).run();
+    return found;
   }
 
   @Override
@@ -97,7 +120,9 @@ public final class InMemoryStore
 
   @Override
   public Map<Integer, RunTiming> timings(UUID simulationId) {
-    return new TreeMap<>(timings.getOrDefault(simulationId, Map.of()));
+    Map<Integer, RunTiming> found = new TreeMap<>(timings.getOrDefault(simulationId, Map.of()));
+    afterRunsRead.getAndSet(() -> {}).run();
+    return found;
   }
 
   @Override
@@ -129,6 +154,23 @@ public final class InMemoryStore
    */
   public void removeAfterNextFind(UUID id) {
     vanishing.add(id);
+  }
+
+  /**
+   * Sets what happens right after a simulation or its name was read, on the thread that read it:
+   * the moment at which someone else can change what was just read.
+   */
+  void afterRead(Runnable action) {
+    afterRead.set(action);
+  }
+
+  /**
+   * Sets what happens once, right after the summaries of the runs of a simulation or their timings
+   * are next read, whichever comes first: the moment between the two reads of someone who reads
+   * both, at which a run can complete.
+   */
+  public void afterNextReadOfRuns(Runnable action) {
+    afterRunsRead.set(action);
   }
 
   /** Makes the next attempts to find a simulation fail, as when the database is down. */

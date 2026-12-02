@@ -117,8 +117,21 @@ jobs:
       - name: Install the browser
         run: pnpm --dir web exec playwright install --with-deps chromium
 
+      # The images the tests run against, as "make image" and "make web-image" build them. The
+      # tests build them too, but show only the last lines of a build that fails, which do not
+      # say why. Built here first, a failure is shown in full, and the tests find the images in
+      # Docker's cache. What a build downloads fails now and then for no reason of ours, so it
+      # is tried a second time; what the first try downloaded is kept for the second.
+      - name: Build the images
+        run: |
+          build() {
+            docker build --file server/Dockerfile               --build-arg JAVA_VERSION="$(cat .java-version)"               --tag spark-collider-api:local . &&
+            docker build               --build-arg NODE_VERSION="$(cat web/.node-version)"               --build-arg NGINX_VERSION="$(cat .nginx-version)"               --tag spark-collider-web:local web
+          }
+          build || build
+
       # The tests start the whole stack from compose.yaml in Docker, which is preinstalled on
-      # the runner, after building the images of the server and the web interface from this
+      # the runner, with the images of the server and the web interface built from this
       # commit; see web/e2e/global-setup.ts. Playwright retries a failed test once here.
       - name: Run end-to-end tests
         run: pnpm --dir web e2e

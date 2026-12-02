@@ -243,6 +243,37 @@ class RepositoryIntegrationTest {
   }
 
   @Test
+  void nameIsStoredWithSimulationAndChangedApartFromItsProgress() {
+    Simulation unnamed = queued(0);
+    Simulation named = queued(10).renamed(Optional.of("First try"), START.plusSeconds(10));
+    simulations.insert(unnamed);
+    simulations.insert(named);
+
+    assertThat(simulations.find(unnamed.id())).contains(unnamed);
+    assertThat(simulations.find(named.id())).contains(named);
+    assertThat(simulations.nameOf(named.id())).contains("First try");
+    assertThat(simulations.nameOf(unnamed.id())).isEmpty();
+    assertThat(simulations.nameOf(UUID.randomUUID())).isEmpty();
+
+    // Called something else, at a later moment.
+    Instant later = START.plusSeconds(60);
+    assertThat(simulations.rename(named.id(), Optional.of("Second try"), later)).isTrue();
+    assertThat(simulations.find(named.id()))
+        .contains(named.renamed(Optional.of("Second try"), later));
+
+    // Progress that is stored by someone who still knows it under its first name does not put
+    // that name back.
+    Simulation running = named.withStatus(SimulationStatus.RUNNING, later.plusSeconds(1));
+    assertThat(simulations.update(running)).isTrue();
+    assertThat(simulations.find(named.id())).contains(running.withName(Optional.of("Second try")));
+
+    // Its name taken away, and a simulation that is not there.
+    assertThat(simulations.rename(named.id(), Optional.empty(), later)).isTrue();
+    assertThat(simulations.nameOf(named.id())).isEmpty();
+    assertThat(simulations.rename(UUID.randomUUID(), Optional.of("Nobody"), later)).isFalse();
+  }
+
+  @Test
   void updateStoresStatusProgressTargetAndError() {
     Simulation simulation = queued(0);
     simulations.insert(simulation);

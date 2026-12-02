@@ -1,5 +1,6 @@
 package io.github.aleksamcode.collider.server.simulation;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -18,6 +19,18 @@ public interface SimulationRepository {
    * @return whether the simulation was found
    */
   boolean update(Simulation simulation);
+
+  /**
+   * Stores what a simulation is called from the given moment on, or that it is called nothing. This
+   * is apart from {@link #update}, which does not touch the name: a simulation that is running
+   * stores its progress all the time, and must not put back the name it started with.
+   *
+   * @return whether the simulation was found
+   */
+  boolean rename(UUID id, Optional<String> name, Instant at);
+
+  /** What a simulation is called now; nothing if it has no name, or is not kept. */
+  Optional<String> nameOf(UUID id);
 
   /** Finds a simulation by its id. */
   Optional<Simulation> find(UUID id);

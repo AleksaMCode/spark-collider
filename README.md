@@ -99,7 +99,7 @@ A random value of $0.30$ lies between $0.24$ and $0.52$, so particle $2$ is sele
 | `engine` | The simulation itself in plain Java, with no dependencies: particles, collisions, selection, decay, and a single-threaded runner that serves as the baseline. |
 | `spark` | A runner that executes the same simulation on Apache Spark, reusing the engine's collision, selection and decay code. |
 | `server` | Runs simulations on Spark one after another from a queue, and keeps their settings, status and run summaries in PostgreSQL and their snapshots in S3-compatible storage. Everything is done through its HTTP API. |
-| `web` | The web interface, in React: a live list of the simulations, a form to create one that draws what the collision settings do as they are typed, and a live view of each with its charts, a heat map of how its charges spread over the runs, an animated ring of its beam, its recorded collisions one at a time, and the means to stop, continue and remove it; and a comparison of up to four simulations, with the settings they differ in. Talks to the server through its HTTP API and its event streams. |
+| `web` | The web interface, in React: a live list of the simulations by name, from which each can be stopped, continued, removed and copied into a new one, a form to create one that draws what the collision settings do as they are typed, and a live view of each with its charts, when its beam was last saved, a table of its runs that can be downloaded as CSV, a heat map of how its charges spread over the runs, an animated ring of its beam, its recorded collisions one at a time, and the means to stop, continue and remove it; and a comparison of up to four simulations, with the settings they differ in. On every screen a notice says when a simulation finished, failed or was interrupted. Talks to the server through its HTTP API and its event streams. |
 
 Both runners follow the same fixed order for a run: bunch crossings, measuring the beam, selecting the seeds, and decay of the seeds into the next beam.
 
@@ -210,36 +210,43 @@ The server is used through a JSON API over HTTP. It has no sign-in, so by defaul
 
 | Request | What it does |
 | --- | --- |
-| `POST /api/simulations` | Creates a simulation from its settings and puts it in the queue. |
+| `POST /api/simulations` | Creates a simulation from its settings, under a name if it is given one, and puts it in the queue. |
 | `GET /api/simulations` | Lists the simulations, the newest first, one page at a time: `?page=2&size=20&status=RUNNING`. |
 | `GET /api/simulations/{id}` | Gives one simulation: its status, progress and settings. |
+| `PUT /api/simulations/{id}/name` | Calls a simulation something else: `{"name": "k1 at 0.9"}`. Without a name, or with `null`, it has none afterwards. |
 | `POST /api/simulations/{id}/stop` | Stops a simulation that is waiting or running. |
 | `POST /api/simulations/{id}/resume` | Continues a simulation, optionally to a higher number of runs: `{"targetRuns": 200}`. |
 | `DELETE /api/simulations/{id}` | Removes a simulation with its run summaries and snapshot. |
 | `GET /api/simulations/{id}/runs` | Lists the figures of every completed run. |
+| `GET /api/simulations/{id}/runs.csv` | Gives the same figures as a CSV file to download, with the counts of the charge histogram, one column for every bin. |
 | `GET /api/simulations/{id}/runs/{run}` | Gives one run in full, with its sample of the beam and example collisions. |
-| `GET /api/simulations/{id}/snapshot` | Says where the beam was last saved. |
+| `GET /api/simulations/{id}/snapshot` | Says when the beam was last saved, and after which run: where the simulation would continue from. Where it is kept in storage is not told. |
 | `GET /api/events` | A live stream of what happens to every simulation. |
-| `GET /api/simulations/{id}/events` | A live stream of what happens to one simulation, including its runs. |
+| `GET /api/simulations/{id}/events` | A live stream of what happens to one simulation, including its runs and when its beam is saved. |
 | `GET /openapi.json` | The OpenAPI description of the API. |
 | `GET /docs` | A Swagger page that shows the description and lets every request be tried from the browser. |
 
-The settings of a simulation are one JSON object. Each choice between strategies is an object with a `type` and only the values that type needs:
+A request to create a simulation has its settings in `spec`, and may give it a `name`. Each choice between strategies in the settings is an object with a `type` and only the values that type needs:
 
 ```json
 {
-  "beamSize": 100000,
-  "numberOfSeeds": 20000,
-  "runs": 100,
-  "crossingsPerRun": 20,
-  "decay": { "type": "FLUCTUATION", "fluctuationRate": 0.1 },
-  "scaling": { "k1": 0.5, "k2": 0.5, "k3": 1.0, "c1": 15.0, "c2": 15.0, "collisionEnergy": 5.25 },
-  "source": { "type": "RANGED", "minEnergy": 0.0, "maxEnergy": 1.0, "minCharge": 0.0, "maxCharge": 1.0 },
-  "selection": "ENERGY",
-  "seed": 42,
-  "partitions": 8
+  "name": "k1 at 0.5",
+  "spec": {
+    "beamSize": 100000,
+    "numberOfSeeds": 20000,
+    "runs": 100,
+    "crossingsPerRun": 20,
+    "decay": { "type": "FLUCTUATION", "fluctuationRate": 0.1 },
+    "scaling": { "k1": 0.5, "k2": 0.5, "k3": 1.0, "c1": 15.0, "c2": 15.0, "collisionEnergy": 5.25 },
+    "source": { "type": "RANGED", "minEnergy": 0.0, "maxEnergy": 1.0, "minCharge": 0.0, "maxCharge": 1.0 },
+    "selection": "ENERGY",
+    "seed": 42,
+    "partitions": 8
+  }
 }
 ```
+
+A name is optional, and can be given, changed or taken away later. It has at most 100 characters, the spaces around it are not kept, and two simulations may have the same one. It is not one of the settings: it says nothing about what a simulation works out.
 
 `decay.type` is one of `IDENTICAL`, `FLUCTUATION`, `PAIR_PRODUCTION` and `MIXED`; the second and the last take a `fluctuationRate`. `source.type` is `FIXED` (with `energy` and `charge`) or `RANGED`.
 
@@ -253,8 +260,8 @@ A request that cannot be carried out is answered with a status code and a body o
   "status": 400,
   "message": "The request is not valid",
   "problems": [
-    { "field": "beamSize", "message": "must be greater than or equal to 2" },
-    { "field": "scaling.k1", "message": "must be less than or equal to 1" }
+    { "field": "spec.beamSize", "message": "must be greater than or equal to 2" },
+    { "field": "spec.scaling.k1", "message": "must be less than or equal to 1" }
   ]
 }
 ```
@@ -266,6 +273,21 @@ A request that cannot be carried out is answered with a status code and a body o
 | `409` | The simulation is in a status that rules the request out, such as removing one that is running. |
 | `500` | The server failed. The cause is in its log, not in the answer. |
 
+#### Runs as CSV
+
+The runs as CSV are for a spreadsheet or a script. The file has a line of column names and then a line for every completed run, in run order:
+
+```
+run,mean_charge,mean_energy,max_energy,total_energy,particle_count,decay_mode,duration_ms,completed_at,charge_bin_1,charge_bin_2,...
+1,0.4987,0.5012,0.9998,50120.4,100000,FLUCTUATION,812,2026-12-01T10:00:03.120Z,9981,10023,...
+```
+
+Numbers are written in full with a point, and times as in the rest of the API. `duration_ms` and `completed_at` are empty for a run stored before they were measured. The answer asks to be saved as a file, called by the simulation's name and the start of its id, such as `k1-at-0-9-0a1b2c3d-runs.csv`. A simulation that is still running gives the runs it has completed so far.
+
+```sh
+curl -OJ http://localhost:8080/api/simulations/$ID/runs.csv
+```
+
 #### Live updates
 
 The two event streams use server-sent events: the request stays open, and the server writes an event whenever something happens. A browser reads them with `EventSource`; nothing has to be asked for again.
@@ -274,10 +296,12 @@ The two event streams use server-sent events: the request stays open, and the se
 | --- | --- | --- |
 | `simulation` | The simulation, as `GET /api/simulations/{id}` gives it. | Both streams, whenever a simulation is created or its status or progress changes. |
 | `run` | The figures of a run, as in the list of runs. | The stream of one simulation, for every run it completes. |
+| `snapshot` | The latest snapshot, as `GET /api/simulations/{id}/snapshot` gives it: `{"run": 40, "particleCount": 100000, "savedAt": "..."}`. | The stream of one simulation, whenever its beam is saved. It comes after the `simulation` event with the progress of that run. |
 | `removed` | The id of the simulation: `{"id": "..."}`. | Both streams, when a simulation is removed. |
 
 - The stream of one simulation starts with a `simulation` event carrying the simulation as it is at that moment, so a page can open the stream and needs no separate request for the current status. It ends after `removed`.
-- The stream of every simulation carries no `run` events and has no starting event. A page that lists simulations opens the stream first and then asks for the list.
+- The stream of one simulation does not start with its latest snapshot. A page that shows it asks for it every time the stream is connected, the first time included: a snapshot saved while the stream was being connected is told of by no event.
+- The stream of every simulation carries no `run` or `snapshot` events and has no starting event. A page that lists simulations opens the stream first and then asks for the list.
 - A stream with nothing to report is sent a comment line every 15 seconds, which keeps proxies and browsers from closing it.
 - A slow or vanished browser cannot hold up a simulation or another browser. Every stream has its own line of waiting news and its own thread writing it; whoever has news only adds it to the lines and goes on.
 - A browser that stops reading is cut off once 1,000 items of news are waiting for it, so nothing piles up without limit. `EventSource` connects again by itself, and the stream then starts from the simulation as it is.

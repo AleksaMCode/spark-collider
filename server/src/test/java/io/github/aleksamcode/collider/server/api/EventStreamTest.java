@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Timeout;
 @Timeout(60)
 class EventStreamTest {
 
+  private static final String RUN_NUMBER = "run";
   private static final String STATUS = "status";
   private static final String FINISHED = "FINISHED";
   private static final String COMPLETED_RUNS = "completedRuns";
@@ -112,10 +113,20 @@ class EventStreamTest {
     List<Integer> runs = new ArrayList<>();
     List<String> statuses = new ArrayList<>();
     List<Integer> progress = new ArrayList<>();
+    List<Integer> saved = new ArrayList<>();
     for (StreamListener.Event event : events) {
-      if (EventStreams.RUN.equals(event.name())) {
+      if (EventStreams.SNAPSHOT.equals(event.name())) {
+        JsonNode snapshot = data(event);
+        saved.add(snapshot.get(RUN_NUMBER).asInt());
+        // The beam is saved once the progress of its run was told of, never ahead of it.
+        assertThat(progress).last().isEqualTo(snapshot.get(RUN_NUMBER).asInt());
+        assertThat(snapshot.get("particleCount").asLong()).isEqualTo(200);
+        assertThat(Instant.parse(snapshot.get("savedAt").asText()))
+            .isBefore(Instant.now().plusSeconds(1));
+        assertThat(snapshot.has("location")).isFalse();
+      } else if (EventStreams.RUN.equals(event.name())) {
         JsonNode run = data(event);
-        runs.add(run.get("run").asInt());
+        runs.add(run.get(RUN_NUMBER).asInt());
         assertThat(run.get("particleCount").asLong()).isEqualTo(200);
         assertThat(run.has("sample")).isFalse();
         // A run that is told of has its timing. Checked for its kind first: a JSON null would
@@ -132,6 +143,8 @@ class EventStreamTest {
       }
     }
     assertThat(runs).containsExactly(1, 2, 3, 4, 5);
+    // A snapshot every 2 runs, and one at the end.
+    assertThat(saved).containsExactly(2, 4, 5);
     assertThat(statuses).startsWith("QUEUED", "RUNNING").endsWith("RUNNING", FINISHED);
     assertThat(progress).isSorted().endsWith(ApiFixture.RUNS, ApiFixture.RUNS);
     // Every run is followed by the progress it brought.
@@ -139,7 +152,7 @@ class EventStreamTest {
       if (EventStreams.RUN.equals(events.get(i).name())) {
         assertThat(events.get(i + 1).name()).isEqualTo(EventStreams.SIMULATION);
         assertThat(data(events.get(i + 1)).get(COMPLETED_RUNS))
-            .isEqualTo(data(events.get(i)).get("run"));
+            .isEqualTo(data(events.get(i)).get(RUN_NUMBER));
       }
     }
   }

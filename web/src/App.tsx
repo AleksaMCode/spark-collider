@@ -3,6 +3,8 @@ import { lazy, Suspense, useState } from 'react'
 import { BrowserRouter, Link, Route, Routes } from 'react-router'
 import '@/api/client'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Toaster } from '@/components/ui/sonner'
+import { EndNotices } from '@/features/simulations/notices/EndNotices'
 import { SimulationsPage } from '@/features/simulations/SimulationsPage'
 
 // The other screens are fetched when they are first opened. The view of a simulation brings
@@ -44,6 +46,11 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        {/* In front of the screens, so that its stream is opened before any of theirs. */}
+        <EndNotices />
+        {/* At the top, in the middle: over the empty part of the header, and over none of the
+            buttons at the corners of the screens. */}
+        <Toaster position="top-center" />
         <div className="min-h-svh bg-background text-foreground">
           <header className="border-b">
             <div className="mx-auto flex max-w-6xl items-center px-6 py-4">

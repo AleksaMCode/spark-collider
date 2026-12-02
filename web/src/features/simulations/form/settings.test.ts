@@ -7,7 +7,9 @@ describe('the settings of a new simulation', () => {
     const example =
       description.paths['/api/simulations'].post.requestBody.content['application/json'].example
 
-    expect(DEFAULTS).toEqual(example)
+    // The example is a whole request: a name, and the settings.
+    expect(DEFAULTS).toEqual(example.spec)
+    expect(example.name).toBe('A first try')
   })
 
   it('are sent as they are when nothing is changed', () => {

@@ -5,6 +5,7 @@ import io.github.aleksamcode.collider.server.simulation.RunTiming;
 import io.github.aleksamcode.collider.server.simulation.Simulation;
 import io.github.aleksamcode.collider.server.simulation.SimulationListener;
 import io.github.aleksamcode.collider.server.simulation.SimulationService;
+import io.github.aleksamcode.collider.server.simulation.SnapshotRecord;
 import io.javalin.http.sse.SseClient;
 import java.time.Duration;
 import java.time.Instant;
@@ -57,13 +58,16 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
   /** The event that carries the figures of a run, sent when the run completes. */
   public static final String RUN = "run";
 
+  /** The event that says when the beam was last saved, sent when it is saved. */
+  public static final String SNAPSHOT = "snapshot";
+
   /** The event sent when a simulation is removed. */
   public static final String REMOVED = "removed";
 
   /**
    * How many items of news may wait to be written to one stream. A simulation produces two for
-   * every run, and a run on Spark takes seconds, so only a browser that has stopped reading gets
-   * anywhere near this.
+   * every run, and a third when it saves its beam, and a run on Spark takes seconds, so only a
+   * browser that has stopped reading gets anywhere near this.
    */
   public static final int DEFAULT_WAITING_NEWS = 1_000;
 
@@ -356,6 +360,16 @@ public final class EventStreams implements SimulationListener, AutoCloseable {
     for (Stream stream : streams) {
       if (stream.isOnlyAbout(simulationId)) {
         hand(stream, () -> send(stream, RUN, run));
+      }
+    }
+  }
+
+  @Override
+  public void onSnapshotSaved(UUID simulationId, SnapshotRecord snapshot) {
+    SnapshotView saved = SnapshotView.of(snapshot);
+    for (Stream stream : streams) {
+      if (stream.isOnlyAbout(simulationId)) {
+        hand(stream, () -> send(stream, SNAPSHOT, saved));
       }
     }
   }

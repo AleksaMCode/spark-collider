@@ -9,7 +9,7 @@ test('a value only the server refuses is marked at its field, with what the serv
   // The form only checks that a beam size is a whole number; the server wants at least 2.
   const refused = await api.tryToCreate(smallSpec({ beamSize: 1 }))
   expect(refused.status).toBe(400)
-  const problem = (refused.body as ApiError).problems.find(({ field }) => field === 'beamSize')
+  const problem = (refused.body as ApiError).problems.find(({ field }) => field === 'spec.beamSize')
   expect(problem, 'the server names the beam size').toBeDefined()
 
   await page.goto('/simulations/new')
@@ -31,5 +31,7 @@ test('a request with a value the API does not know is refused, as its descriptio
   const answer = await api.tryToCreate({ ...spec, source: { ...spec.source, colour: 'blue' } })
 
   expect(answer.status).toBe(400)
-  expect((answer.body as ApiError).problems.map(({ field }) => field)).toEqual(['source.colour'])
+  expect((answer.body as ApiError).problems.map(({ field }) => field)).toEqual([
+    'spec.source.colour',
+  ])
 })

@@ -57,7 +57,8 @@ class SimulationListApiTest {
   }
 
   private String create() throws IOException, InterruptedException {
-    Answer created = post(SIMULATIONS, JSON.writeValueAsString(ApiFixture.SPEC));
+    Answer created =
+        post(SIMULATIONS, JSON.writeValueAsString(new CreateRequest(null, ApiFixture.SPEC)));
     assertThat(created.status()).isEqualTo(201);
     return created.body().get("id").asText();
   }

@@ -4,13 +4,11 @@ import io.github.aleksamcode.collider.engine.RunSummary;
 import io.github.aleksamcode.collider.server.config.SimulationSettings;
 import io.github.aleksamcode.collider.server.config.StorageSettings;
 import java.time.InstantSource;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 
@@ -88,18 +86,42 @@ public final class SimulationService {
   }
 
   /**
-   * Stores a new simulation and puts it in the queue.
+   * Creates a simulation without a name, and puts it in the queue.
    *
-   * @throws IllegalArgumentException if the settings are not valid
+   * @throws IllegalArgumentException if the settings rule each other out
    */
   public Simulation create(SimulationSpec spec) {
+    return create(spec, Optional.empty());
+  }
+
+  /**
+   * Creates a simulation, and puts it in the queue.
+   *
+   * @param name what to call it, if anything
+   * @throws IllegalArgumentException if the settings rule each other out, or the name is longer
+   *     than a name may be
+   */
+  public Simulation create(SimulationSpec spec, Optional<String> name) {
     // Building the configuration checks every value, before anything is stored.
     spec.toConfig();
-    Simulation simulation = Simulation.queued(UUID.randomUUID(), spec, clock.instant());
+    Simulation simulation =
+        Simulation.queued(UUID.randomUUID(), spec, clock.instant()).withName(name);
     simulations.insert(simulation);
     events.changed(simulation);
     submit(simulation.id());
     return simulation;
+  }
+
+  /**
+   * Calls a simulation something else, or nothing. That can be done whatever the simulation is
+   * doing, also while it runs.
+   *
+   * @param name what to call it from now on; empty to take its name away
+   * @return the simulation, or nothing if there is no such simulation
+   * @throws IllegalArgumentException if the name is longer than a name may be
+   */
+  public Optional<Simulation> rename(UUID id, Optional<String> name) {
+    return execution.rename(id, name);
   }
 
   /** Finds a simulation by its id. */
@@ -120,7 +142,7 @@ public final class SimulationService {
    * @param statuses the statuses to look in; empty for every status
    * @throws IllegalArgumentException if the page or the size is outside its range
    */
-  public SimulationPage page(int page, int size, Collection<SimulationStatus> statuses) {
+  public SimulationPage page(int page, int size, List<SimulationStatus> statuses) {
     if (page < 1) {
       throw new IllegalArgumentException("page must be at least 1 but was " + page);
     }
@@ -128,7 +150,7 @@ public final class SimulationService {
       throw new IllegalArgumentException(
           "size must be from 1 to " + MAX_PAGE_SIZE + " but was " + size);
     }
-    Set<SimulationStatus> wanted = Set.copyOf(statuses);
+    List<SimulationStatus> wanted = List.copyOf(statuses);
     long offset = (long) (page - 1) * size;
     return new SimulationPage(
         simulations.findPage(wanted, size, offset), page, size, simulations.count(wanted));

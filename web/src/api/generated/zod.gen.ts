@@ -81,6 +81,10 @@ export const zApiError = z.object({
     .max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
 })
 
+export const zRenameRequest = z.object({
+  name: z.string().nullish(),
+})
+
 export const zResumeRequest = z.object({
   targetRuns: z
     .int()
@@ -172,9 +176,7 @@ export const zSimulationStatus = z.enum([
   'INTERRUPTED',
 ])
 
-export const zSnapshotRecord = z.object({
-  createdAt: z.iso.datetime(),
-  location: z.string(),
+export const zSnapshotView = z.object({
   particleCount: z.coerce
     .bigint()
     .min(BigInt('-9223372036854775808'), {
@@ -187,7 +189,7 @@ export const zSnapshotRecord = z.object({
     .int()
     .min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' })
     .max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
-  simulationId: z.uuid(),
+  savedAt: z.iso.datetime(),
 })
 
 export const zSourceSpecFixed = z.object({
@@ -244,6 +246,11 @@ export const zSimulationSpec = z.object({
   source: zSourceSpec,
 })
 
+export const zCreateRequest = z.object({
+  name: z.string().nullish(),
+  spec: zSimulationSpec,
+})
+
 export const zSimulationView = z.object({
   completedRuns: z
     .int()
@@ -252,6 +259,7 @@ export const zSimulationView = z.object({
   createdAt: z.iso.datetime(),
   error: z.string().nullish(),
   id: z.uuid(),
+  name: z.string().nullish(),
   spec: zSimulationSpec,
   status: zSimulationStatus,
   targetRuns: z
@@ -310,9 +318,9 @@ export const zGetApiSimulationsQuery = z.object({
 export const zGetApiSimulationsResponse = zSimulationPageView
 
 /**
- * the settings of the simulation
+ * the settings of the simulation, and what to call it
  */
-export const zPostApiSimulationsBody = zSimulationSpec
+export const zPostApiSimulationsBody = zCreateRequest
 
 /**
  * the new simulation, waiting to run
@@ -347,6 +355,20 @@ export const zGetApiSimulationsByIdEventsPath = z.object({
 export const zGetApiSimulationsByIdEventsResponse = z.string()
 
 /**
+ * what to call the simulation
+ */
+export const zPutApiSimulationsByIdNameBody = zRenameRequest
+
+export const zPutApiSimulationsByIdNamePath = z.object({
+  id: z.uuid(),
+})
+
+/**
+ * the simulation, under its new name
+ */
+export const zPutApiSimulationsByIdNameResponse = zSimulationView
+
+/**
  * how far to run; an empty object keeps the current target
  */
 export const zPostApiSimulationsByIdResumeBody = zResumeRequest
@@ -369,6 +391,15 @@ export const zGetApiSimulationsByIdRunsPath = z.object({
  */
 export const zGetApiSimulationsByIdRunsResponse = z.array(zRunOverview)
 
+export const zGetApiSimulationsByIdRunsCsvPath = z.object({
+  id: z.uuid(),
+})
+
+/**
+ * the file
+ */
+export const zGetApiSimulationsByIdRunsCsvResponse = z.string()
+
 export const zGetApiSimulationsByIdRunsByRunPath = z.object({
   id: z.uuid(),
   run: z
@@ -389,7 +420,7 @@ export const zGetApiSimulationsByIdSnapshotPath = z.object({
 /**
  * the latest snapshot
  */
-export const zGetApiSimulationsByIdSnapshotResponse = zSnapshotRecord
+export const zGetApiSimulationsByIdSnapshotResponse = zSnapshotView
 
 export const zPostApiSimulationsByIdStopPath = z.object({
   id: z.uuid(),

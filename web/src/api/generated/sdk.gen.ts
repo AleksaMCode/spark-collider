@@ -26,6 +26,9 @@ import type {
   GetApiSimulationsByIdRunsByRunData,
   GetApiSimulationsByIdRunsByRunErrors,
   GetApiSimulationsByIdRunsByRunResponses,
+  GetApiSimulationsByIdRunsCsvData,
+  GetApiSimulationsByIdRunsCsvErrors,
+  GetApiSimulationsByIdRunsCsvResponses,
   GetApiSimulationsByIdRunsData,
   GetApiSimulationsByIdRunsErrors,
   GetApiSimulationsByIdRunsResponses,
@@ -44,6 +47,9 @@ import type {
   PostApiSimulationsData,
   PostApiSimulationsErrors,
   PostApiSimulationsResponses,
+  PutApiSimulationsByIdNameData,
+  PutApiSimulationsByIdNameErrors,
+  PutApiSimulationsByIdNameResponses,
 } from './types.gen'
 
 export type Options<
@@ -141,7 +147,7 @@ export const getApiSimulationsById = <ThrowOnError extends boolean = false>(
 /**
  * Follow a simulation
  *
- * A stream of server-sent events. Starts with a 'simulation' event carrying the simulation as it is now. Then sends a 'run' event, carrying the figures of the run, for every run it completes, a 'simulation' event whenever it changes, and a 'removed' event if it is removed, after which the stream ends.
+ * A stream of server-sent events. Starts with a 'simulation' event carrying the simulation as it is now. Then sends a 'run' event, carrying the figures of the run, for every run it completes, a 'simulation' event whenever it changes, a 'snapshot' event, carrying its latest snapshot, whenever its beam is saved, and a 'removed' event if it is removed, after which the stream ends.
  */
 export const getApiSimulationsByIdEvents = <ThrowOnError extends boolean = false>(
   options: Options<
@@ -155,6 +161,31 @@ export const getApiSimulationsByIdEvents = <ThrowOnError extends boolean = false
     GetApiSimulationsByIdEventsErrors,
     ThrowOnError
   >({ url: '/api/simulations/{id}/events', ...options })
+
+/**
+ * Name a simulation
+ *
+ * Calls a simulation something else, whatever it is doing. Without a name in the request, the simulation has none afterwards.
+ */
+export const putApiSimulationsByIdName = <ThrowOnError extends boolean = false>(
+  options: Options<PutApiSimulationsByIdNameData, ThrowOnError>,
+): RequestResult<
+  PutApiSimulationsByIdNameResponses,
+  PutApiSimulationsByIdNameErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    PutApiSimulationsByIdNameResponses,
+    PutApiSimulationsByIdNameErrors,
+    ThrowOnError
+  >({
+    url: '/api/simulations/{id}/name',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
 
 /**
  * Continue a simulation
@@ -200,6 +231,24 @@ export const getApiSimulationsByIdRuns = <ThrowOnError extends boolean = false>(
   >({ url: '/api/simulations/{id}/runs', ...options })
 
 /**
+ * Download the runs of a simulation as CSV
+ *
+ * Gives the figures of every completed run as a CSV file: a line of column names, then a line for every run, in run order. After the figures of a run come the counts of its charge histogram, one column for every bin. A simulation that is still running gives the runs it has completed so far.
+ */
+export const getApiSimulationsByIdRunsCsv = <ThrowOnError extends boolean = false>(
+  options: Options<GetApiSimulationsByIdRunsCsvData, ThrowOnError>,
+): RequestResult<
+  GetApiSimulationsByIdRunsCsvResponses,
+  GetApiSimulationsByIdRunsCsvErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    GetApiSimulationsByIdRunsCsvResponses,
+    GetApiSimulationsByIdRunsCsvErrors,
+    ThrowOnError
+  >({ url: '/api/simulations/{id}/runs.csv', ...options })
+
+/**
  * Get a run of a simulation
  *
  * Gives everything the run reported, including a sample of the beam and example collisions.
@@ -220,7 +269,7 @@ export const getApiSimulationsByIdRunsByRun = <ThrowOnError extends boolean = fa
 /**
  * Get the snapshot of a simulation
  *
- * Says where the beam was last saved, which is where the simulation would continue from.
+ * Says when the beam was last saved, and after which run. That is where the simulation would continue from: the runs it completed after that are done again, with the same results.
  */
 export const getApiSimulationsByIdSnapshot = <ThrowOnError extends boolean = false>(
   options: Options<GetApiSimulationsByIdSnapshotData, ThrowOnError>,

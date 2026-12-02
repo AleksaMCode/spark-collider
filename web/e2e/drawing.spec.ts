@@ -93,6 +93,33 @@ async function ringMoves(page: Page): Promise<boolean> {
   return (await ringNow(page)) !== before
 }
 
+test('the particles of the ring are drawn in the colours of their charge', async ({
+  page,
+  seeds,
+}) => {
+  // Standing still, so that what is looked at is the particles and nothing passing.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(`/simulations/${seeds.plain}`)
+  const ring = page.getByRole('img', { name: /circling a ring/ })
+  await expect(ring).toBeVisible()
+
+  // The charge colours are blues: more blue in them than red. A colour the canvas cannot read
+  // is painted black, which has neither, and the pipe the beam runs in is grey.
+  const blue = () =>
+    ring.evaluate((canvas) => {
+      const drawn = canvas as HTMLCanvasElement
+      const { data } = drawn.getContext('2d')!.getImageData(0, 0, drawn.width, drawn.height)
+      let count = 0
+      for (let at = 0; at < data.length; at += 4) {
+        if (data[at + 3] > 0 && data[at + 2] - data[at] > 40) {
+          count++
+        }
+      }
+      return count
+    })
+  await expect.poll(blue, { message: 'pixels in a charge colour' }).toBeGreaterThan(200)
+})
+
 test('the ring stands still for whoever asks for less motion, also when asked while shown', async ({
   page,
   seeds,

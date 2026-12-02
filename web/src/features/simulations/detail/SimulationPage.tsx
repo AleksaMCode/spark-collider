@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, Copy } from 'lucide-react'
 import { Link, useParams } from 'react-router'
 import { describeFailure } from '@/api/errors'
 import {
@@ -9,11 +9,16 @@ import {
 import type { SimulationView } from '@/api/generated/types.gen'
 import { LiveSign } from '@/components/LiveSign'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { RunProgress } from '../RunProgress'
 import { StatusBadge } from '../StatusBadge'
+import { copyOf } from '../form/copy'
+import { nameOf } from '../naming'
 import { Controls } from './Controls'
+import { NameEditor } from './NameEditor'
 import { PaceLine } from './PaceLine'
+import { SavedLine } from './SavedLine'
 import { RunCharts } from './RunCharts'
 import { useSimulationLive } from './useSimulationLive'
 
@@ -109,12 +114,13 @@ function OneSimulation({ id }: { id: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-xl font-semibold">
-            Simulation{' '}
+            {nameOf(shown) ?? 'Simulation'}{' '}
             <span className="font-mono text-base" title={shown.id}>
               {shown.id.slice(0, 8)}
             </span>
           </h1>
           <StatusBadge status={shown.status} />
+          <NameEditor simulation={shown} />
         </div>
         <LiveSign connected={connected} />
       </div>
@@ -122,6 +128,7 @@ function OneSimulation({ id }: { id: string }) {
       <div className="flex flex-col gap-2">
         <RunProgress simulation={shown} wide />
         {runs.data && <PaceLine simulation={shown} runs={runs.data} />}
+        <SavedLine simulation={shown} />
       </div>
 
       {shown.status === 'FAILED' && (
@@ -135,6 +142,12 @@ function OneSimulation({ id }: { id: string }) {
       )}
 
       <Controls simulation={shown} />
+      <Button variant="outline" size="sm" className="w-fit" asChild>
+        <Link to={copyOf(shown.id)}>
+          <Copy />
+          New simulation with these settings
+        </Link>
+      </Button>
       <Settings simulation={shown} />
 
       <h2 className="sr-only">Runs</h2>

@@ -270,6 +270,74 @@ class SimulationServiceTest {
   }
 
   @Test
+  void simulationIsCreatedWithTheNameItIsGivenAndCalledSomethingElseLater() {
+    Simulation unnamed = service.create(SPEC);
+    Simulation named = service.create(SPEC, Optional.of(" First try "));
+
+    assertThat(unnamed.name()).isEmpty();
+    assertThat(named.name()).contains("First try");
+    assertThat(stored(named.id()).name()).contains("First try");
+
+    Optional<Simulation> renamed = service.rename(named.id(), Optional.of("Second try"));
+
+    assertThat(renamed).map(Simulation::name).contains(Optional.of("Second try"));
+    assertThat(renamed.orElseThrow().updatedAt()).isAfter(named.updatedAt());
+    assertThat(stored(named.id())).isEqualTo(renamed.orElseThrow());
+    // Nothing else about it changed.
+    assertThat(renamed.orElseThrow().status()).isEqualTo(SimulationStatus.QUEUED);
+    assertThat(service.rename(named.id(), Optional.empty()))
+        .map(Simulation::name)
+        .contains(Optional.empty());
+    assertThat(service.rename(UUID.randomUUID(), Optional.of("Nobody"))).isEmpty();
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> service.rename(named.id(), Optional.of("n".repeat(101))));
+    assertThat(stored(named.id()).name()).isEmpty();
+  }
+
+  @Test
+  void simulationRenamedWhileItRunsIsToldOfUnderItsNewNameFromThenOn() {
+    Optional<String> before = Optional.of("Before");
+    Optional<String> after = Optional.of("After");
+    Simulation created = service.create(SPEC, before);
+    List<Optional<String>> toldAs = new ArrayList<>();
+    events.subscribe(
+        new SimulationListener() {
+          @Override
+          public void onChanged(Simulation simulation) {
+            toldAs.add(simulation.name());
+          }
+
+          @Override
+          public void onRunCompleted(UUID simulationId, RunSummary summary, RunTiming timing) {
+            // Only what is told of the simulation is looked at.
+          }
+
+          @Override
+          public void onRemoved(UUID simulationId) {
+            // Only what is told of the simulation is looked at.
+          }
+        });
+    sessions.beforeRun(run -> {
+      if (run == 3) {
+        service.rename(created.id(), after);
+      }
+    });
+
+    runHandedOver();
+
+    // The simulation keeps running under the name it was given meanwhile, to its end: the
+    // progress it stores does not put back the name it started with.
+    Simulation finished = stored(created.id());
+    assertThat(finished.status()).isEqualTo(SimulationStatus.FINISHED);
+    assertThat(finished.completedRuns()).isEqualTo(RUNS);
+    assertThat(finished.name()).isEqualTo(after);
+    int renamedAt = toldAs.indexOf(after);
+    assertThat(renamedAt).isPositive();
+    assertThat(toldAs.subList(0, renamedAt)).containsOnly(before);
+    assertThat(toldAs.subList(renamedAt, toldAs.size())).hasSizeGreaterThan(2).containsOnly(after);
+  }
+
+  @Test
   void runningSimulationStopsAfterItsCurrentRunAndSavesSnapshot() {
     Simulation created = service.create(SPEC);
     sessions.beforeRun(run -> {

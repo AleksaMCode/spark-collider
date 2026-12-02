@@ -27,7 +27,9 @@ import org.junit.jupiter.api.Test;
  */
 class SimulationApiTest {
 
+  private static final String RUN_NUMBER = "run";
   private static final String SIMULATIONS = "/api/simulations";
+  private static final String SPEC = "spec";
   private static final String GET = "GET";
   private static final String POST = "POST";
   private static final String DELETE = "DELETE";
@@ -80,8 +82,14 @@ class SimulationApiTest {
     return send(GET, path, null);
   }
 
+  /** Settings the server accepts. */
   private static ObjectNode validRequest() {
     return JSON.valueToTree(ApiFixture.SPEC);
+  }
+
+  /** A request to create a simulation with the given settings, and without a name. */
+  private static String asked(ObjectNode spec) {
+    return JSON.createObjectNode().set(SPEC, spec).toString();
   }
 
   /** One of the objects inside a request, to change its values. */
@@ -91,7 +99,7 @@ class SimulationApiTest {
 
   /** Creates a simulation and returns its id. */
   private String create() throws IOException, InterruptedException {
-    Answer created = send(POST, SIMULATIONS, validRequest().toString());
+    Answer created = send(POST, SIMULATIONS, asked(validRequest()));
     assertThat(created.status()).isEqualTo(201);
     return created.body().get("id").asText();
   }
@@ -126,7 +134,7 @@ class SimulationApiTest {
 
   @Test
   void createdSimulationWaitsInTheQueue() throws IOException, InterruptedException {
-    Answer created = send(POST, SIMULATIONS, validRequest().toString());
+    Answer created = send(POST, SIMULATIONS, asked(validRequest()));
 
     assertThat(created.status()).isEqualTo(201);
     JsonNode simulation = created.body();
@@ -134,7 +142,9 @@ class SimulationApiTest {
     assertThat(simulation.get(STATUS).asText()).isEqualTo("QUEUED");
     assertThat(simulation.get(COMPLETED_RUNS).asInt()).isZero();
     assertThat(simulation.get(TARGET_RUNS).asInt()).isEqualTo(RUNS);
-    assertThat(simulation.get("spec")).hasToString(validRequest().toString());
+    assertThat(simulation.get(SPEC)).hasToString(validRequest().toString());
+    // It was given no name, so it has none.
+    assertThat(simulation.has("name")).isFalse();
     // Times are written as text, and a value that is absent is left out.
     assertThat(simulation.get("createdAt").asText())
         .matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z");
@@ -183,12 +193,17 @@ class SimulationApiTest {
     part(request, "scaling").put("k1", 2.0);
     part(request, "source").put("maxCharge", 3.0);
 
-    Answer answer = send(POST, SIMULATIONS, request.toString());
+    Answer answer = send(POST, SIMULATIONS, asked(request));
 
     assertError(answer, 400);
     assertThat(problemFields(answer))
         .as("%s", answer.body())
-        .containsExactly(BEAM_SIZE, "partitions", "runs", "scaling.k1", "source.maxCharge");
+        .containsExactly(
+            "spec.beamSize",
+            "spec.partitions",
+            "spec.runs",
+            "spec.scaling.k1",
+            "spec.source.maxCharge");
     assertThat(answer.body().get("problems").get(0).get(MESSAGE).asText()).isNotBlank();
     assertThat(get(SIMULATIONS).body().get("items")).isEmpty();
   }
@@ -200,8 +215,8 @@ class SimulationApiTest {
     ObjectNode rateTooHigh = validRequest();
     part(rateTooHigh, DECAY).put("type", "FLUCTUATION").put("fluctuationRate", 1.5);
 
-    Answer seeds = send(POST, SIMULATIONS, moreSeedsThanParticles.toString());
-    Answer rate = send(POST, SIMULATIONS, rateTooHigh.toString());
+    Answer seeds = send(POST, SIMULATIONS, asked(moreSeedsThanParticles));
+    Answer rate = send(POST, SIMULATIONS, asked(rateTooHigh));
 
     assertError(seeds, 400);
     assertThat(seeds.body().get(MESSAGE).asText()).contains("numberOfSeeds");
@@ -215,10 +230,10 @@ class SimulationApiTest {
     ObjectNode request = validRequest();
     request.remove(DECAY);
 
-    Answer answer = send(POST, SIMULATIONS, request.toString());
+    Answer answer = send(POST, SIMULATIONS, asked(request));
 
     assertError(answer, 400);
-    assertThat(problemFields(answer)).containsExactly(DECAY);
+    assertThat(problemFields(answer)).containsExactly("spec.decay");
   }
 
   @Test
@@ -243,9 +258,9 @@ class SimulationApiTest {
 
     List<Answer> answers =
         List.of(
-            send(POST, SIMULATIONS, unknownDecay.toString()),
-            send(POST, SIMULATIONS, unknownValue.toString()),
-            send(POST, SIMULATIONS, wrongForm.toString()));
+            send(POST, SIMULATIONS, asked(unknownDecay)),
+            send(POST, SIMULATIONS, asked(unknownValue)),
+            send(POST, SIMULATIONS, asked(wrongForm)));
 
     assertThat(answers)
         .allSatisfy(answer -> {
@@ -257,7 +272,8 @@ class SimulationApiTest {
     assertThat(answers)
         .as("%s", answers)
         .extracting(SimulationApiTest::problemFields)
-        .containsExactly(List.of(DECAY), List.of("source.colour"), List.of(BEAM_SIZE));
+        .containsExactly(
+            List.of("spec.decay"), List.of("spec.source.colour"), List.of("spec.beamSize"));
   }
 
   @Test
@@ -380,7 +396,7 @@ class SimulationApiTest {
     assertThat(runs.status()).isEqualTo(200);
     assertThat(runs.body()).hasSize(RUNS);
     JsonNode first = runs.body().get(0);
-    assertThat(first.get("run").asInt()).isEqualTo(1);
+    assertThat(first.get(RUN_NUMBER).asInt()).isEqualTo(1);
     assertThat(first.get("particleCount").asLong()).isEqualTo(200);
     assertThat(first.get("meanEnergy").asDouble()).isPositive();
     assertThat(first.get("chargeHistogram")).hasSize(20);
@@ -402,7 +418,7 @@ class SimulationApiTest {
     Answer run = get(one(id) + "/runs/2");
 
     assertThat(run.status()).isEqualTo(200);
-    assertThat(run.body().get("run").asInt()).isEqualTo(2);
+    assertThat(run.body().get(RUN_NUMBER).asInt()).isEqualTo(2);
     assertThat(run.body().get("sample")).hasSize(50);
     assertThat(run.body().get("sample").get(0).has("energy")).isTrue();
     assertThat(run.body().get("exampleCollisions")).isNotEmpty();
@@ -412,15 +428,20 @@ class SimulationApiTest {
   }
 
   @Test
-  void snapshotSaysWhereTheBeamWasSaved() throws IOException, InterruptedException {
+  void snapshotSaysWhenTheBeamWasSavedButNotWhere() throws IOException, InterruptedException {
     String id = createAndRun();
 
     Answer snapshot = get(one(id) + "/snapshot");
 
     assertThat(snapshot.status()).isEqualTo(200);
-    assertThat(snapshot.body().get("run").asInt()).isEqualTo(RUNS);
-    assertThat(snapshot.body().get("location").asText()).isEqualTo("s3a://beams/simulations/" + id);
+    assertThat(snapshot.body().get(RUN_NUMBER).asInt()).isEqualTo(RUNS);
     assertThat(snapshot.body().get("particleCount").asLong()).isEqualTo(200);
+    assertThat(java.time.Instant.parse(snapshot.body().get("savedAt").asText()))
+        .isBefore(java.time.Instant.now().plusSeconds(1));
+    // Where it was saved is the server's own business, and so is nothing but these three.
+    assertThat(snapshot.body().properties())
+        .extracting(java.util.Map.Entry::getKey)
+        .containsExactlyInAnyOrder(RUN_NUMBER, "particleCount", "savedAt");
     assertError(get(one(create()) + "/snapshot"), 404);
   }
 

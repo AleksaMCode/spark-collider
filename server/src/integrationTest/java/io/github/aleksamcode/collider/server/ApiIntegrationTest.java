@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.aleksamcode.collider.engine.SimulationConfig;
+import io.github.aleksamcode.collider.server.api.CreateRequest;
 import io.github.aleksamcode.collider.server.api.WebServer;
 import io.github.aleksamcode.collider.server.simulation.SimulationSpec;
 import java.io.IOException;
@@ -31,6 +32,9 @@ import org.junit.jupiter.api.Timeout;
  */
 @Timeout(600)
 class ApiIntegrationTest {
+
+  /** What a line of an event stream that carries the data of an event starts with. */
+  private static final String DATA = "data:";
 
   private static final String SIMULATIONS = "/api/simulations";
   private static final String STATUS = "status";
@@ -102,7 +106,8 @@ class ApiIntegrationTest {
                 .build(),
             4);
 
-    HttpResponse<String> created = send(posting(SIMULATIONS, JSON.writeValueAsString(spec)));
+    HttpResponse<String> created =
+        send(posting(SIMULATIONS, JSON.writeValueAsString(new CreateRequest("Over HTTP", spec))));
 
     assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
     String id = JSON.readTree(created.body()).get("id").asText();
@@ -148,7 +153,8 @@ class ApiIntegrationTest {
                 .seed(2026)
                 .build(),
             4);
-    HttpResponse<String> created = send(posting(SIMULATIONS, JSON.writeValueAsString(spec)));
+    HttpResponse<String> created =
+        send(posting(SIMULATIONS, JSON.writeValueAsString(new CreateRequest("Over HTTP", spec))));
     String simulation = SIMULATIONS + "/" + JSON.readTree(created.body()).get("id").asText();
     // The simulation is stopped first and continued only once the stream is open. Listening to
     // one that is already running would be a race: the runs could be over before the stream is
@@ -185,9 +191,20 @@ class ApiIntegrationTest {
     assertThat(before).contains("event: simulation").doesNotContain("event: run");
     assertThat(received).contains("event: simulation", "event: run");
     assertThat(received)
-        .filteredOn(line -> line.startsWith("data:") && line.contains("\"particleCount\""))
-        .extracting(line -> JSON.readTree(line.substring("data:".length())).get("run").asInt())
+        .filteredOn(line -> line.startsWith(DATA) && line.contains("\"meanEnergy\""))
+        .extracting(line -> JSON.readTree(line.substring(DATA.length())).get("run").asInt())
         .containsExactly(done + 1, done + 2);
+    // The beam is saved before the simulation is said to have finished, and that is told too:
+    // when, and after which run, but not where.
+    assertThat(received).contains("event: snapshot");
+    assertThat(received)
+        .filteredOn(line -> line.startsWith(DATA) && line.contains("\"savedAt\""))
+        .last()
+        .satisfies(line -> {
+          assertThat(JSON.readTree(line.substring(DATA.length())).get("run").asInt())
+              .isEqualTo(done + 2);
+          assertThat(line).doesNotContain("location", "s3a:");
+        });
   }
 
   // Reading ends with an exception when the connection is closed, which is how it is stopped.

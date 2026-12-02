@@ -74,6 +74,7 @@ final class ApiFixture implements AutoCloseable {
             List.of(
                 new SimulationController$Route(
                     new SimulationController(service), new RequestValidator()),
+                new RunExportController$Route(new RunExportController(service)),
                 new ErrorController$Route(new ErrorController()),
                 new EventRoutes(service, streams)));
     server.start();

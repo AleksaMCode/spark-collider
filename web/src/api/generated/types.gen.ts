@@ -40,6 +40,17 @@ export type CollisionOutcome = {
   secondSplit: number
 }
 
+export type CreateRequest = {
+  /**
+   * what to call the simulation; leave out for a simulation without a name. The spaces around it are not kept, and a name of nothing but spaces is no name
+   */
+  name?: string | null
+  /**
+   * the settings of the simulation
+   */
+  spec: SimulationSpec
+}
+
 export type DecayMode = 'IDENTICAL' | 'FLUCTUATION' | 'PAIR_PRODUCTION' | 'MIXED'
 
 export type DecaySpec =
@@ -88,6 +99,13 @@ export type Problem = {
    * what is wrong with it
    */
   message: string
+}
+
+export type RenameRequest = {
+  /**
+   * what to call the simulation from now on; null, or left out, takes its name away. The spaces around it are not kept, and a name of nothing but spaces is no name
+   */
+  name?: string | null
 }
 
 export type ResumeRequest = {
@@ -251,6 +269,10 @@ export type SimulationView = {
    */
   id: string
   /**
+   * what it is called; absent for a simulation without a name
+   */
+  name?: string | null
+  /**
    * the settings it was created with
    */
   spec: SimulationSpec
@@ -268,27 +290,19 @@ export type SimulationView = {
   updatedAt: string
 }
 
-export type SnapshotRecord = {
+export type SnapshotView = {
   /**
-   * when the snapshot was taken
-   */
-  createdAt: string
-  /**
-   * the URI the snapshot was saved to
-   */
-  location: string
-  /**
-   * number of particles in the saved beam
+   * the number of particles that were saved
    */
   particleCount: number
   /**
-   * number of runs the simulation had completed when the beam was saved
+   * the run after which the beam was saved; 0 for a beam saved before its first run
    */
   run: number
   /**
-   * the simulation the beam belongs to
+   * when the beam was saved
    */
-  simulationId: string
+  savedAt: string
 }
 
 export type SourceSpec =
@@ -369,9 +383,9 @@ export type GetApiSimulationsResponse = GetApiSimulationsResponses[keyof GetApiS
 
 export type PostApiSimulationsData = {
   /**
-   * the settings of the simulation
+   * the settings of the simulation, and what to call it
    */
-  body: SimulationSpec
+  body: CreateRequest
   path?: never
   query?: never
   url: '/api/simulations'
@@ -496,6 +510,45 @@ export type GetApiSimulationsByIdEventsResponses = {
 export type GetApiSimulationsByIdEventsResponse =
   GetApiSimulationsByIdEventsResponses[keyof GetApiSimulationsByIdEventsResponses]
 
+export type PutApiSimulationsByIdNameData = {
+  /**
+   * what to call the simulation
+   */
+  body: RenameRequest
+  path: {
+    /**
+     * the id of the simulation
+     */
+    id: string
+  }
+  query?: never
+  url: '/api/simulations/{id}/name'
+}
+
+export type PutApiSimulationsByIdNameErrors = {
+  /**
+   * The name is longer than a name may be
+   */
+  400: ApiError
+  /**
+   * There is no such simulation
+   */
+  404: ApiError
+}
+
+export type PutApiSimulationsByIdNameError =
+  PutApiSimulationsByIdNameErrors[keyof PutApiSimulationsByIdNameErrors]
+
+export type PutApiSimulationsByIdNameResponses = {
+  /**
+   * the simulation, under its new name
+   */
+  200: SimulationView
+}
+
+export type PutApiSimulationsByIdNameResponse =
+  PutApiSimulationsByIdNameResponses[keyof PutApiSimulationsByIdNameResponses]
+
 export type PostApiSimulationsByIdResumeData = {
   /**
    * how far to run; an empty object keeps the current target
@@ -571,6 +624,38 @@ export type GetApiSimulationsByIdRunsResponses = {
 export type GetApiSimulationsByIdRunsResponse =
   GetApiSimulationsByIdRunsResponses[keyof GetApiSimulationsByIdRunsResponses]
 
+export type GetApiSimulationsByIdRunsCsvData = {
+  body?: never
+  path: {
+    /**
+     * the id of the simulation
+     */
+    id: string
+  }
+  query?: never
+  url: '/api/simulations/{id}/runs.csv'
+}
+
+export type GetApiSimulationsByIdRunsCsvErrors = {
+  /**
+   * There is no such simulation
+   */
+  404: ApiError
+}
+
+export type GetApiSimulationsByIdRunsCsvError =
+  GetApiSimulationsByIdRunsCsvErrors[keyof GetApiSimulationsByIdRunsCsvErrors]
+
+export type GetApiSimulationsByIdRunsCsvResponses = {
+  /**
+   * the file
+   */
+  200: string
+}
+
+export type GetApiSimulationsByIdRunsCsvResponse =
+  GetApiSimulationsByIdRunsCsvResponses[keyof GetApiSimulationsByIdRunsCsvResponses]
+
 export type GetApiSimulationsByIdRunsByRunData = {
   body?: never
   path: {
@@ -633,7 +718,7 @@ export type GetApiSimulationsByIdSnapshotResponses = {
   /**
    * the latest snapshot
    */
-  200: SnapshotRecord
+  200: SnapshotView
 }
 
 export type GetApiSimulationsByIdSnapshotResponse =

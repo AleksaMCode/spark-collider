@@ -65,13 +65,23 @@ export class Api {
     return answer.body
   }
 
-  create(spec: SimulationSpec): Promise<SimulationView> {
-    return this.expect('POST', '/api/simulations', spec)
+  /** Creates a simulation with the given settings, called as given if it is given a name. */
+  create(spec: SimulationSpec, name?: string): Promise<SimulationView> {
+    return this.expect('POST', '/api/simulations', { name, spec })
   }
 
-  /** Tries to create a simulation, and gives what the server said, a refusal included. */
+  /**
+   * Tries to create a simulation with the given settings, and gives what the server said, a
+   * refusal included. The server names what it refuses by where it is in the request, so a
+   * setting is named with "spec." in front of it.
+   */
   tryToCreate(spec: unknown): Promise<Answer<SimulationView | ApiError>> {
-    return this.send('POST', '/api/simulations', spec)
+    return this.send('POST', '/api/simulations', { spec })
+  }
+
+  /** Calls a simulation something else; nothing, for null. */
+  rename(id: string, name: string | null): Promise<SimulationView> {
+    return this.expect('PUT', `/api/simulations/${id}/name`, { name })
   }
 
   get(id: string): Promise<SimulationView> {

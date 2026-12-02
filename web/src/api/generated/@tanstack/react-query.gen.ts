@@ -14,11 +14,13 @@ import {
   getApiSimulationsById,
   getApiSimulationsByIdRuns,
   getApiSimulationsByIdRunsByRun,
+  getApiSimulationsByIdRunsCsv,
   getApiSimulationsByIdSnapshot,
   type Options,
   postApiSimulations,
   postApiSimulationsByIdResume,
   postApiSimulationsByIdStop,
+  putApiSimulationsByIdName,
 } from '../sdk.gen'
 import type {
   DeleteApiSimulationsByIdData,
@@ -30,6 +32,9 @@ import type {
   GetApiSimulationsByIdRunsByRunData,
   GetApiSimulationsByIdRunsByRunError,
   GetApiSimulationsByIdRunsByRunResponse,
+  GetApiSimulationsByIdRunsCsvData,
+  GetApiSimulationsByIdRunsCsvError,
+  GetApiSimulationsByIdRunsCsvResponse,
   GetApiSimulationsByIdRunsData,
   GetApiSimulationsByIdRunsError,
   GetApiSimulationsByIdRunsResponse,
@@ -48,6 +53,9 @@ import type {
   PostApiSimulationsData,
   PostApiSimulationsError,
   PostApiSimulationsResponse,
+  PutApiSimulationsByIdNameData,
+  PutApiSimulationsByIdNameError,
+  PutApiSimulationsByIdNameResponse,
 } from '../types.gen'
 
 export type QueryKey<TOptions extends Options> = [
@@ -282,6 +290,35 @@ export const getApiSimulationsByIdOptions = (options: Options<GetApiSimulationsB
   })
 
 /**
+ * Name a simulation
+ *
+ * Calls a simulation something else, whatever it is doing. Without a name in the request, the simulation has none afterwards.
+ */
+export const putApiSimulationsByIdNameMutation = (
+  options?: Partial<Options<PutApiSimulationsByIdNameData>>,
+): UseMutationOptions<
+  PutApiSimulationsByIdNameResponse,
+  PutApiSimulationsByIdNameError,
+  Options<PutApiSimulationsByIdNameData>
+> => {
+  const mutationOptions: UseMutationOptions<
+    PutApiSimulationsByIdNameResponse,
+    PutApiSimulationsByIdNameError,
+    Options<PutApiSimulationsByIdNameData>
+  > = {
+    mutationFn: async (fnOptions) => {
+      const { data } = await putApiSimulationsByIdName({
+        ...options,
+        ...fnOptions,
+        throwOnError: true,
+      })
+      return data
+    },
+  }
+  return mutationOptions
+}
+
+/**
  * Continue a simulation
  *
  * Puts a simulation that finished, was stopped, was interrupted or failed back in the queue. It continues from its last snapshot and gives the results it would have given without the pause.
@@ -338,6 +375,36 @@ export const getApiSimulationsByIdRunsOptions = (options: Options<GetApiSimulati
     queryKey: getApiSimulationsByIdRunsQueryKey(options),
   })
 
+export const getApiSimulationsByIdRunsCsvQueryKey = (
+  options: Options<GetApiSimulationsByIdRunsCsvData>,
+) => createQueryKey('getApiSimulationsByIdRunsCsv', options)
+
+/**
+ * Download the runs of a simulation as CSV
+ *
+ * Gives the figures of every completed run as a CSV file: a line of column names, then a line for every run, in run order. After the figures of a run come the counts of its charge histogram, one column for every bin. A simulation that is still running gives the runs it has completed so far.
+ */
+export const getApiSimulationsByIdRunsCsvOptions = (
+  options: Options<GetApiSimulationsByIdRunsCsvData>,
+) =>
+  queryOptions<
+    GetApiSimulationsByIdRunsCsvResponse,
+    GetApiSimulationsByIdRunsCsvError,
+    GetApiSimulationsByIdRunsCsvResponse,
+    ReturnType<typeof getApiSimulationsByIdRunsCsvQueryKey>
+  >({
+    queryFn: async ({ queryKey, signal }) => {
+      const { data } = await getApiSimulationsByIdRunsCsv({
+        ...options,
+        ...queryKey[0],
+        signal,
+        throwOnError: true,
+      })
+      return data
+    },
+    queryKey: getApiSimulationsByIdRunsCsvQueryKey(options),
+  })
+
 export const getApiSimulationsByIdRunsByRunQueryKey = (
   options: Options<GetApiSimulationsByIdRunsByRunData>,
 ) => createQueryKey('getApiSimulationsByIdRunsByRun', options)
@@ -375,7 +442,7 @@ export const getApiSimulationsByIdSnapshotQueryKey = (
 /**
  * Get the snapshot of a simulation
  *
- * Says where the beam was last saved, which is where the simulation would continue from.
+ * Says when the beam was last saved, and after which run. That is where the simulation would continue from: the runs it completed after that are done again, with the same results.
  */
 export const getApiSimulationsByIdSnapshotOptions = (
   options: Options<GetApiSimulationsByIdSnapshotData>,

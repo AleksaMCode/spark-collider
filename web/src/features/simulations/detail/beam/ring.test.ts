@@ -21,6 +21,41 @@ describe('the colour of a charge', () => {
   })
 })
 
+describe('the colour of a charge, whatever way the ramp is written in', () => {
+  it('is mixed from colours written as rgb, which is how the theme gives them to the charts', () => {
+    const ramp = ['rgb(0, 0, 0)', 'rgb(128, 128, 128)', 'rgb(255, 255, 255)']
+
+    expect(chargeColor(0.25, ramp)).toBe('rgb(64, 64, 64)')
+    expect(chargeColor(1, ramp)).toBe('rgb(255, 255, 255)')
+  })
+
+  it('is mixed from colours written with or without commas, with an opacity, or as three digits', () => {
+    expect(chargeColor(0.5, ['rgb(0 0 0)', 'rgba(200, 100, 50, 0.5)'])).toBe('rgb(100, 50, 25)')
+    expect(chargeColor(0.5, ['#000', '#fff'])).toBe('rgb(128, 128, 128)')
+    expect(chargeColor(0.5, ['#000000', 'rgb(255, 255, 255)'])).toBe('rgb(128, 128, 128)')
+  })
+
+  it('is the nearer colour of the ramp, as it is, where a colour cannot be mixed', () => {
+    const ramp = ['oklch(0.2 0 0)', '#ffffff']
+
+    expect(chargeColor(0.2, ramp)).toBe('oklch(0.2 0 0)')
+    expect(chargeColor(0.8, ramp)).toBe('#ffffff')
+    expect(chargeColor(0.5, ['rgb(1, 2)', 'blue'])).toBe('blue')
+  })
+
+  it('is never something a canvas cannot draw', () => {
+    for (const ramp of [RAMP, ['rgb(24, 79, 149)', 'rgb(205, 226, 251)'], ['teal', 'navy']]) {
+      for (const charge of [0, 0.33, 0.5, 0.99, 1]) {
+        expect(chargeColor(charge, ramp)).not.toContain('NaN')
+      }
+    }
+  })
+
+  it('is the one colour of a ramp of one', () => {
+    expect(chargeColor(0.7, ['#336699'])).toBe('rgb(51, 102, 153)')
+  })
+})
+
 describe('the particles of the ring', () => {
   const sample = [
     { charge: 0, energy: 0 },

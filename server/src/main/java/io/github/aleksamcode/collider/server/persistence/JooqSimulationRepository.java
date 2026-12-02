@@ -40,6 +40,7 @@ public final class JooqSimulationRepository implements SimulationRepository {
         .set(SIMULATION.ERROR, simulation.error().orElse(null))
         .set(SIMULATION.CREATED_AT, toDatabase(simulation.createdAt()))
         .set(SIMULATION.UPDATED_AT, toDatabase(simulation.updatedAt()))
+        .set(SIMULATION.NAME, simulation.name().orElse(null))
         .execute();
   }
 
@@ -54,6 +55,24 @@ public final class JooqSimulationRepository implements SimulationRepository {
             .where(SIMULATION.ID.eq(simulation.id()))
             .execute()
         > 0;
+  }
+
+  @Override
+  public boolean rename(UUID id, Optional<String> name, Instant at) {
+    return dsl.update(SIMULATION)
+            .set(SIMULATION.NAME, name.orElse(null))
+            .set(SIMULATION.UPDATED_AT, toDatabase(at))
+            .where(SIMULATION.ID.eq(id))
+            .execute()
+        > 0;
+  }
+
+  @Override
+  public Optional<String> nameOf(UUID id) {
+    return dsl.select(SIMULATION.NAME)
+        .from(SIMULATION)
+        .where(SIMULATION.ID.eq(id))
+        .fetchOptional(SIMULATION.NAME);
   }
 
   @Override
@@ -115,7 +134,8 @@ public final class JooqSimulationRepository implements SimulationRepository {
         row.getTargetRuns(),
         Optional.ofNullable(row.getError()),
         row.getCreatedAt().toInstant(),
-        row.getUpdatedAt().toInstant());
+        row.getUpdatedAt().toInstant(),
+        Optional.ofNullable(row.getName()));
   }
 
   private static OffsetDateTime toDatabase(Instant time) {

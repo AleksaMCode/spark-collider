@@ -1,5 +1,6 @@
 package io.github.aleksamcode.collider.server.api;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import io.avaje.http.api.Controller;
 import io.avaje.http.api.Get;
 import io.avaje.http.api.Produces;
@@ -38,6 +39,7 @@ public final class OpenApiController {
 
   private static final int EXAMPLE_PARTITIONS = 8;
   private static final long EXAMPLE_SEED = 42;
+  private static final String EXAMPLE_NAME = "A first try";
 
   /** Where the generator puts the description on the classpath. */
   static final String RESOURCE = "/meta/openapi.json";
@@ -55,13 +57,7 @@ public final class OpenApiController {
               new String(resource.readAllBytes(), StandardCharsets.UTF_8),
               List.of(SimulationSpec.DecaySpec.class, SimulationSpec.SourceSpec.class),
               // The engine's own defaults, so the example is always a request that is accepted.
-              Map.of(
-                  "SimulationSpec",
-                  WebServer.jsonMapper()
-                      .valueToTree(
-                          SimulationSpec.from(
-                              SimulationConfig.builder().seed(EXAMPLE_SEED).build(),
-                              EXAMPLE_PARTITIONS))),
+              Map.of("SimulationSpec", exampleSpec(), "CreateRequest", exampleRequest()),
               List.of(
                   new OpenApiDocument.EventStream(
                       EventRoutes.ALL,
@@ -75,11 +71,28 @@ public final class OpenApiController {
                       "A stream of server-sent events. Starts with a 'simulation' event carrying"
                           + " the simulation as it is now. Then sends a 'run' event, carrying the"
                           + " figures of the run, for every run it completes, a 'simulation' event"
-                          + " whenever it changes, and a 'removed' event if it is removed, after"
-                          + " which the stream ends.")));
+                          + " whenever it changes, a 'snapshot' event, carrying its latest"
+                          + " snapshot, whenever its beam is saved, and a 'removed' event if it is"
+                          + " removed, after which the stream ends.")));
     } catch (IOException e) {
       throw new UncheckedIOException("Could not read " + RESOURCE, e);
     }
+  }
+
+  private static JsonNode exampleSpec() {
+    return WebServer.jsonMapper()
+        .valueToTree(
+            SimulationSpec.from(
+                SimulationConfig.builder().seed(EXAMPLE_SEED).build(), EXAMPLE_PARTITIONS));
+  }
+
+  private static JsonNode exampleRequest() {
+    return WebServer.jsonMapper()
+        .valueToTree(
+            new CreateRequest(
+                EXAMPLE_NAME,
+                SimulationSpec.from(
+                    SimulationConfig.builder().seed(EXAMPLE_SEED).build(), EXAMPLE_PARTITIONS)));
   }
 
   /** The OpenAPI description of the API, as JSON. */

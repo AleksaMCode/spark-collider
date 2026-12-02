@@ -8,7 +8,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.aleksamcode.collider.engine.SimulationConfig;
 import io.github.aleksamcode.collider.server.config.HttpSettings;
-import io.github.aleksamcode.collider.server.simulation.SimulationSpec;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.URI;
@@ -24,6 +23,8 @@ class ApiDescriptionTest {
 
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final String SCHEMA_PREFIX = "#/components/schemas/";
+  private static final String JSON_TYPE = "application/json";
+  private static final String CONTENT = "content";
   private static final String REQUIRED = "required";
   private static final String PROPERTIES = "properties";
   private static final String ONE_OF = "oneOf";
@@ -57,9 +58,11 @@ class ApiDescriptionTest {
         .containsExactlyInAnyOrder(
             "/api/simulations",
             "/api/simulations/{id}",
+            "/api/simulations/{id}/name",
             "/api/simulations/{id}/stop",
             "/api/simulations/{id}/resume",
             "/api/simulations/{id}/runs",
+            "/api/simulations/{id}/runs.csv",
             "/api/simulations/{id}/runs/{run}",
             "/api/simulations/{id}/snapshot",
             EventRoutes.ONE,
@@ -74,16 +77,39 @@ class ApiDescriptionTest {
 
     JsonNode all = paths.get(EventRoutes.ALL).get("get");
     assertThat(all.get("summary").asText()).isEqualTo("Follow every simulation");
-    assertThat(all.get("responses").get("200").get("content").has("text/event-stream")).isTrue();
+    assertThat(all.get("responses").get("200").get(CONTENT).has("text/event-stream")).isTrue();
     assertThat(all.has("parameters")).isFalse();
     assertThat(all.get("responses").has("404")).isFalse();
 
     JsonNode one = paths.get(EventRoutes.ONE).get("get");
-    assertThat(one.get("description").asText()).contains("'run'", "'simulation'", "'removed'");
+    assertThat(one.get("description").asText())
+        .contains("'run'", "'simulation'", "'snapshot'", "'removed'");
     assertThat(one.get("parameters")).hasSize(1);
     assertThat(one.get("parameters").get(0).get("name").asText()).isEqualTo("id");
-    assertThat(one.get("responses").get("404").get("content").get("application/json").get("schema"))
+    assertThat(one.get("responses").get("404").get(CONTENT).get(JSON_TYPE).get("schema"))
         .hasToString("{\"$ref\":\"#/components/schemas/ApiError\"}");
+  }
+
+  @Test
+  void errorIsDescribedAsJsonWhateverTheOperationAnswersWith() throws JsonProcessingException {
+    JsonNode file = description().at("/paths/~1api~1simulations~1{id}~1runs.csv/get/responses");
+
+    // The file is CSV. An error is not: it is what every other operation answers with, as JSON.
+    assertThat(file.at("/200/content").properties())
+        .extracting(java.util.Map.Entry::getKey)
+        .containsExactly("text/csv; charset=utf-8");
+    assertThat(file.at("/404/content").properties())
+        .extracting(java.util.Map.Entry::getKey)
+        .containsExactly(JSON_TYPE);
+    // And so for every answer that is an error, of every operation.
+    List<String> typesOfErrors = new ArrayList<>();
+    for (JsonNode carried : description().findValues(CONTENT)) {
+      carried.properties().stream()
+          .filter(
+              of -> (SCHEMA_PREFIX + "ApiError").equals(of.getValue().at("/schema/$ref").asText()))
+          .forEach(of -> typesOfErrors.add(of.getKey()));
+    }
+    assertThat(typesOfErrors).hasSizeGreaterThan(10).containsOnly(JSON_TYPE);
   }
 
   @Test
@@ -107,6 +133,11 @@ class ApiDescriptionTest {
         .contains("id", "status", "spec")
         .doesNotContain("error");
     assertThat(names(schemas.get("ResumeRequest").get(REQUIRED))).isEmpty();
+    // All there is of a snapshot: where the beam was saved is not told.
+    assertThat(names(schemas.get("SnapshotView").get(REQUIRED)))
+        .containsExactly("run", "particleCount", "savedAt");
+    assertThat(schemas.get("SnapshotView").get("properties").has("location")).isFalse();
+    assertThat(schemas.has("SnapshotRecord")).isFalse();
     assertThat(names(schemas.get("Particle").get(REQUIRED))).containsExactly("energy", "charge");
   }
 
@@ -118,15 +149,16 @@ class ApiDescriptionTest {
             .get("/api/simulations")
             .get("post")
             .get("requestBody")
-            .get("content")
-            .get("application/json")
+            .get(CONTENT)
+            .get(JSON_TYPE)
             .get("example");
 
-    SimulationSpec spec = WebServer.jsonMapper().treeToValue(example, SimulationSpec.class);
+    CreateRequest request = WebServer.jsonMapper().treeToValue(example, CreateRequest.class);
 
-    assertThat(spec.toConfig()).isEqualTo(SimulationConfig.builder().seed(42).build());
-    assertThat(example.get("decay").get(TYPE).asText()).isEqualTo("MIXED");
-    new RequestValidator().validate(spec, null);
+    assertThat(request.name()).isEqualTo("A first try");
+    assertThat(request.spec().toConfig()).isEqualTo(SimulationConfig.builder().seed(42).build());
+    assertThat(example.get("spec").get("decay").get(TYPE).asText()).isEqualTo("MIXED");
+    new RequestValidator().validate(request, null);
   }
 
   @Test

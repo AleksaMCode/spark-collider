@@ -18,6 +18,7 @@ import {
 } from './charts'
 import { chargesOverRuns, columnsOf, usedSeveralDecays } from './heatmap'
 import { computingPace, length } from './pace'
+import { RunsTable } from './RunsTable'
 
 function Panel({ title, note, children }: { title: string; note: string; children: ReactNode }) {
   return (
@@ -241,6 +242,7 @@ export function RunCharts({ id, runs, scaling }: RunChartsProps) {
           </div>
         )}
       </div>
+      <RunsTable id={id} runs={runs} shown={shown.run} onPick={choose} />
     </div>
   )
 }

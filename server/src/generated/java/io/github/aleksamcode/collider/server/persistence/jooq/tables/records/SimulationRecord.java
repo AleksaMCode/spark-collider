@@ -134,6 +134,20 @@ public class SimulationRecord extends UpdatableRecordImpl<SimulationRecord> {
         return (OffsetDateTime) get(7);
     }
 
+    /**
+     * Setter for <code>public.simulation.name</code>.
+     */
+    public void setName(String value) {
+        set(8, value);
+    }
+
+    /**
+     * Getter for <code>public.simulation.name</code>.
+     */
+    public String getName() {
+        return (String) get(8);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -157,7 +171,7 @@ public class SimulationRecord extends UpdatableRecordImpl<SimulationRecord> {
     /**
      * Create a detached, initialised SimulationRecord
      */
-    public SimulationRecord(UUID id, JSONB spec, String status, Integer completedRuns, Integer targetRuns, String error, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public SimulationRecord(UUID id, JSONB spec, String status, Integer completedRuns, Integer targetRuns, String error, OffsetDateTime createdAt, OffsetDateTime updatedAt, String name) {
         super(Simulation.SIMULATION);
 
         setId(id);
@@ -168,6 +182,7 @@ public class SimulationRecord extends UpdatableRecordImpl<SimulationRecord> {
         setError(error);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setName(name);
         resetTouchedOnNotNull();
     }
 }
