@@ -79,7 +79,7 @@ The results go to `bench/results`, in a folder named after the day:
 | `summary.md` | The tables of medians and speed-ups, made from `results.csv`. |
 | `chart.svg` | The picture of the speed-ups, made from `results.csv`. |
 
-A second measurement on the same day replaces the first. Results that are worth keeping are committed.
+A second measurement on the same day replaces the first, once all of it is done: one that fails leaves the folder as it was. Results that are worth keeping are committed.
 
 `make bench-report` writes `summary.md` and `chart.svg` again from the `results.csv` of the newest folder, without measuring anything. That is the way to bring old results up to date after the tables or the picture were changed.
 

@@ -139,7 +139,10 @@ tasks.register("benchmark") {
             )
         }
 
-        val into = folder.get().apply { mkdirs() }
+        // Everything is written beside the build first. The folder of results gets it only once
+        // every measurement is there, so a run that fails leaves the results of an earlier one
+        // as they were: the timings and the description of what they were measured on, together.
+        val into = folder.get()
         val partsFolder =
             parts.get().asFile.apply {
                 deleteRecursively()
@@ -154,8 +157,9 @@ tasks.register("benchmark") {
                 "timedRuns=${timedRuns.get()}",
             )
 
+        val environment = partsFolder.resolve("environment.json")
         run(
-            into.resolve("environment.json"),
+            environment,
             emptyList(),
             emptyList(),
             "Environment",
@@ -217,11 +221,15 @@ tasks.register("benchmark") {
         }
 
         // One file of everything: the headings once, then the lines of every part.
-        val files = partsFolder.listFiles().orEmpty().sortedBy { it.name }
+        val files =
+            partsFolder.listFiles().orEmpty().filter { it.extension == "csv" }.sortedBy { it.name }
         val lines = files.flatMap { it.readLines().drop(1) }.filter(String::isNotBlank)
         val headings = files.firstOrNull()?.useLines { it.first() }.orEmpty()
-        into.resolve("results.csv")
-            .writeText((listOf(headings) + lines).joinToString("\n", postfix = "\n"))
+        val merged = partsFolder.resolve("results.merged")
+        merged.writeText((listOf(headings) + lines).joinToString("\n", postfix = "\n"))
+        into.mkdirs()
+        merged.copyTo(into.resolve("results.csv"), overwrite = true)
+        environment.copyTo(into.resolve("environment.json"), overwrite = true)
         logger.lifecycle("Measured ${lines.size} runs into ${into.relativeTo(root)}")
     }
 }
@@ -236,11 +244,12 @@ tasks.register<JavaExec>("report") {
     val resultsFolder = results.asFile
     val fallback = today
     val named = providers.gradleProperty("benchDate")
-    argumentProviders.add(
-        CommandLineArgumentProvider {
-            val newest =
-                resultsFolder.listFiles().orEmpty().filter(File::isDirectory).maxOfOrNull { it.name }
-            listOf("folder=" + resultsFolder.resolve(named.orNull ?: newest ?: fallback).path)
-        }
-    )
+    val folder = {
+        val newest =
+            resultsFolder.listFiles().orEmpty().filter(File::isDirectory).maxOfOrNull { it.name }
+        resultsFolder.resolve(named.orNull ?: newest ?: fallback)
+    }
+    // A measurement that failed before it had results leaves none to write about.
+    onlyIf("there are results to report") { folder().resolve("results.csv").isFile }
+    argumentProviders.add(CommandLineArgumentProvider { listOf("folder=" + folder().path) })
 }
