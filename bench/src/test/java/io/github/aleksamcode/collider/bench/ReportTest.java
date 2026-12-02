@@ -42,10 +42,12 @@ class ReportTest {
 
       """;
 
+  private static final String RESULTS_FILE = "results.csv";
+
   @TempDir private Path folder;
 
   private Summary summary() throws IOException {
-    Path file = folder.resolve("results.csv");
+    Path file = folder.resolve(RESULTS_FILE);
     Files.writeString(file, RESULTS, StandardCharsets.UTF_8);
     return Summary.read(file);
   }
@@ -173,7 +175,7 @@ class ReportTest {
 
   @Test
   void writesTablesAndPictureBesideTheResults() throws IOException {
-    Files.writeString(folder.resolve("results.csv"), RESULTS, StandardCharsets.UTF_8);
+    Files.writeString(folder.resolve(RESULTS_FILE), RESULTS, StandardCharsets.UTF_8);
 
     ReportMain.main(new String[] {"folder=" + folder});
 
@@ -184,11 +186,24 @@ class ReportTest {
   @Test
   void writesNoPictureOfNothing() throws IOException {
     Files.writeString(
-        folder.resolve("results.csv"), Measurement.HEADER + "\n", StandardCharsets.UTF_8);
+        folder.resolve(RESULTS_FILE), Measurement.HEADER + "\n", StandardCharsets.UTF_8);
 
     ReportMain.write(folder);
 
     assertThat(folder.resolve("summary.md")).exists();
+    assertThat(folder.resolve("chart.svg")).doesNotExist();
+  }
+
+  @Test
+  void removesPictureOfMeasurementsThatAreNoLongerThere() throws IOException {
+    Files.writeString(folder.resolve(RESULTS_FILE), RESULTS, StandardCharsets.UTF_8);
+    ReportMain.write(folder);
+    Files.writeString(
+        folder.resolve(RESULTS_FILE), Measurement.HEADER + "\n", StandardCharsets.UTF_8);
+
+    ReportMain.write(folder);
+
+    assertThat(folder.resolve("summary.md")).content(StandardCharsets.UTF_8).doesNotContain("×");
     assertThat(folder.resolve("chart.svg")).doesNotExist();
   }
 }

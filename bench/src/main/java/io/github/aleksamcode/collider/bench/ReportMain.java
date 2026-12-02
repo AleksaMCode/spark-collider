@@ -29,6 +29,9 @@ public final class ReportMain {
     Optional<String> chart = SpeedUpChart.draw(summary);
     if (chart.isPresent()) {
       Files.writeString(folder.resolve("chart.svg"), chart.get(), StandardCharsets.UTF_8);
+    } else {
+      // A picture left from earlier results would be shown as that of these.
+      Files.deleteIfExists(folder.resolve("chart.svg"));
     }
   }
 }
