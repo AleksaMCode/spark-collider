@@ -49,7 +49,7 @@ The time of one run, from the driver asking for it to the next beam being ready:
 | Workers | A Spark cluster of its own: a master, and workers that each offer 2 cores and run one executor with 6 GB. The benchmark program is the driver, in a container of its own. |
 | Runs | Of every case the first 3 runs are thrown away and the next 5 are timed. |
 
-Every case is a simulation of its own. Every number of threads gets a new Spark, and every number of workers a new cluster. Nothing is saved while a simulation runs: no snapshots, no database.
+Every case is a simulation of its own. Every number of threads gets a new Spark, and every number of workers a new cluster. A case on workers is only measured once the executors on all of its cores are with the driver; if they are not there within half a minute, the measurement fails instead of timing fewer cores than it says. Nothing is saved while a simulation runs: no snapshots, no database.
 
 The first runs are thrown away because they are slower for reasons that have nothing to do with the simulation: the beam is created in them, and the JVMs are still compiling the code they run. Of the timed runs the tables give the median, the one in the middle, which a single slow run does not move, and the fastest and the slowest beside it.
 

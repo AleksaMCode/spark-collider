@@ -1,6 +1,8 @@
 package io.github.aleksamcode.collider.bench;
 
 import java.io.PrintStream;
+import java.time.Duration;
+import java.util.function.ToIntFunction;
 import org.apache.spark.SparkConf;
 import org.apache.spark.api.java.JavaSparkContext;
 
@@ -18,6 +20,8 @@ import org.apache.spark.api.java.JavaSparkContext;
  *   <li>{@code master}: where the cluster is, for {@code workers}
  *   <li>{@code coresPerWorker}: the cores each worker offers, for {@code workers}; 2 if left out
  *   <li>{@code warmUpRuns} and {@code timedRuns}: 2 and 5 if left out
+ *   <li>{@code executorWaitSeconds}: how long the executors of a cluster are waited for before a
+ *       case, for {@code workers}; 30 if left out
  * </ul>
  *
  * <p>Settings of Spark are given to the JVM, as {@code -Dspark.executor.memory=4g}.
@@ -34,15 +38,30 @@ public final class BenchmarkMain {
   }
 
   static void run(Arguments arguments, PrintStream out) {
+    run(arguments, out, ExecutorCores::registered);
+  }
+
+  /**
+   * Runs the benchmark the settings ask for.
+   *
+   * @param executorCores how to count the cores of the executors that are with the driver
+   */
+  static void run(
+      Arguments arguments, PrintStream out, ToIntFunction<JavaSparkContext> executorCores) {
     Mode mode = Mode.of(arguments.text("mode"));
     Benchmark benchmark =
         new Benchmark(arguments.number("warmUpRuns", 2), arguments.number("timedRuns", 5));
+    Duration patience = Duration.ofSeconds(arguments.number("executorWaitSeconds", 30));
     out.println(Measurement.HEADER);
     for (int units : arguments.numbers("units")) {
       int cores = mode == Mode.THREADS ? units : units * arguments.number("coresPerWorker", 2);
       SparkConf conf = configuration(mode, arguments, units, cores);
       try (JavaSparkContext spark = new JavaSparkContext(conf)) {
         for (int beamSize : arguments.numbers("beamSizes")) {
+          if (mode == Mode.WORKERS) {
+            // Before every case, so one is not measured on what an earlier one lost either.
+            ExecutorCores.await(() -> executorCores.applyAsInt(spark), cores, patience);
+          }
           benchmark.measure(
               spark,
               mode,
