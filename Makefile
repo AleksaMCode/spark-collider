@@ -29,7 +29,7 @@ export NGINX_VERSION := $(strip $(file < .nginx-version))
 export SILO_VERSION := $(strip $(file < .silo-version))
 export POSTGRES_VERSION := $(strip $(file < .postgres-version))
 
-.PHONY: build test test-all test-fresh integration-test coverage up up-all up-cluster cluster-check bench bench-report down format format-check lint analyze architecture fmt lock audit secrets image web-image clean jooq migrate migration run web web-install web-check web-build e2e api-client engine-test spark-test server-test
+.PHONY: build test test-all test-fresh integration-test coverage up up-all up-cluster cluster-check bench bench-report down purge format format-check lint analyze architecture fmt lock audit secrets image web-image clean jooq migrate migration run web web-install web-check web-build e2e api-client engine-test spark-test server-test
 
 # Compiles everything and runs every check that needs no Docker: format, lint, bug analysis,
 # architecture and unit tests.
@@ -232,6 +232,22 @@ bench-report:
 # if they run in Docker. Their data stays in a Docker volume.
 down:
 	docker compose --file compose.yaml --file compose.cluster.yaml --profile app down
+
+# Removes everything Docker holds of this project: the containers and networks of the stack and
+# of the benchmarks, the two images built here, and the volumes. With the volumes go the database
+# and the saved beams, for good, so it only runs when told that this is meant:
+#   make purge CONFIRM=yes
+# The images of Postgres, Silo and the like stay, as other projects may use them.
+PURGE_PROJECTS := spark-collider collider-bench
+PURGE_IMAGES := spark-collider-api:local spark-collider-web:local
+purge:
+ifeq ($(CONFIRM),yes)
+	$(foreach project,$(PURGE_PROJECTS),docker compose --project-name $(project) down --volumes --remove-orphans$(newline)$(tab))
+# The dash lets it pass when an image was never built, or was removed before.
+	-docker image rm $(PURGE_IMAGES)
+else
+	$(error This deletes every simulation in the database and every saved beam. Run it as: make purge CONFIRM=yes)
+endif
 
 # --- web interface ---
 
