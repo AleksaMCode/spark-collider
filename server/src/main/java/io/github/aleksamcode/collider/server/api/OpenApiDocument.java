@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.lang.reflect.RecordComponent;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -43,7 +44,35 @@ final class OpenApiDocument {
   private static final String FORMAT = "format";
   private static final String INTEGER = "integer";
 
+  private static final String JSON_MEDIA_TYPE = "application/json";
+  private static final String CONTENT = "content";
+  private static final String REF = "$ref";
+
   private OpenApiDocument() {}
+
+  /**
+   * Says of every answer that is an error that it is JSON. The generator gives every answer of an
+   * operation the media type the operation produces, so an operation that answers with a file is
+   * described as giving its errors as that kind of file too. An error is written by the same code
+   * whatever the operation is, and always as JSON.
+   */
+  private static void describeErrorsAsJson(ObjectNode document) {
+    String error = SCHEMAS + "ApiError";
+    // Everything called "content" under the paths: what the answers and the requests carry.
+    for (JsonNode content : document.path("paths").findValues(CONTENT)) {
+      List<String> otherwise = new ArrayList<>();
+      content
+          .fieldNames()
+          .forEachRemaining(mediaType -> {
+            boolean isError = error.equals(content.path(mediaType).path(SCHEMA).path(REF).asText());
+            if (isError && !JSON_MEDIA_TYPE.equals(mediaType)) {
+              otherwise.add(mediaType);
+            }
+          });
+      ObjectNode carried = (ObjectNode) content;
+      otherwise.forEach(mediaType -> carried.set(JSON_MEDIA_TYPE, carried.remove(mediaType)));
+    }
+  }
 
   /**
    * Completes a generated description.
@@ -72,6 +101,7 @@ final class OpenApiDocument {
       schemas.forEach(OpenApiDocument::closeShape);
       examples.forEach((name, example) -> addExample(document, schemas, name, example));
       streams.forEach(stream -> describeStream(document, stream));
+      describeErrorsAsJson(document);
       return JSON.writerWithDefaultPrettyPrinter().writeValueAsString(document);
     } catch (JsonProcessingException | ClassCastException e) {
       throw new IllegalArgumentException("The generated OpenAPI description cannot be read", e);
@@ -96,7 +126,7 @@ final class OpenApiDocument {
     ObjectNode responses = operation.putObject("responses");
     ObjectNode opened = responses.putObject("200");
     opened.put(DESCRIPTION, "A stream of server-sent events, which stays open");
-    opened.putObject("content").putObject("text/event-stream").putObject(SCHEMA).put(TYPE, STRING);
+    opened.putObject(CONTENT).putObject("text/event-stream").putObject(SCHEMA).put(TYPE, STRING);
     if (stream.path().contains("{id}")) {
       ObjectNode id = operation.putArray("parameters").addObject();
       id.put("name", "id").put("in", "path").put("required", true);
@@ -105,10 +135,10 @@ final class OpenApiDocument {
       ObjectNode missing = responses.putObject("404");
       missing.put(DESCRIPTION, "There is no such simulation");
       missing
-          .putObject("content")
-          .putObject("application/json")
+          .putObject(CONTENT)
+          .putObject(JSON_MEDIA_TYPE)
           .putObject(SCHEMA)
-          .put("$ref", SCHEMAS + "ApiError");
+          .put(REF, SCHEMAS + "ApiError");
     }
   }
 
@@ -126,7 +156,7 @@ final class OpenApiDocument {
       String name = union.getSimpleName() + subType.value().getSimpleName();
       String reference = SCHEMAS + name;
       schemas.set(name, shape(subType, discriminator));
-      choices.addObject().put("$ref", reference);
+      choices.addObject().put(REF, reference);
       mapping.put(subType.name(), reference);
     }
     ObjectNode choice = JSON.createObjectNode();
@@ -190,8 +220,8 @@ final class OpenApiDocument {
     String reference = SCHEMAS + name;
     for (JsonNode path : document.path("paths")) {
       for (JsonNode operation : path) {
-        for (JsonNode body : operation.path("requestBody").path("content")) {
-          if (reference.equals(body.path(SCHEMA).path("$ref").asText())) {
+        for (JsonNode body : operation.path("requestBody").path(CONTENT)) {
+          if (reference.equals(body.path(SCHEMA).path(REF).asText())) {
             ((ObjectNode) body).set("example", example);
           }
         }

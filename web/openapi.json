@@ -1099,7 +1099,7 @@
           },
           "404" : {
             "content" : {
-              "text/csv; charset=utf-8" : {
+              "application/json" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/ApiError"
                 }
