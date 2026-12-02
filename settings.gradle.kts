@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 include("engine")
 include("spark")
 include("server")
+include("bench")

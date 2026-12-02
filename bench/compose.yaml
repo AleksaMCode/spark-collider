@@ -1,0 +1,60 @@
+# What the benchmarks run in ("make bench"): a Spark cluster of its own, and a container the
+# benchmark program is started in. A project of its own, beside any other that is running, with
+# no port published on this machine, no database and no storage.
+#
+# All of it runs from the image of the server, as the cluster of compose.cluster.yaml does, so
+# what is measured is the Spark, the Java and the simulation the server is built with.
+name: collider-bench
+
+services:
+  spark-master:
+    image: spark-collider-api:local
+    entrypoint: ["java", "@/app/jvm.options", "-cp", "/app/lib/*", "org.apache.spark.deploy.master.Master"]
+    command: ["--host", "spark-master", "--port", "7077", "--webui-port", "8080"]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/spark-master/7077"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+  # How many there are is said when the cluster is started, with "--scale spark-worker=4".
+  spark-worker:
+    image: spark-collider-api:local
+    entrypoint: ["java", "@/app/jvm.options", "-cp", "/app/lib/*", "org.apache.spark.deploy.worker.Worker"]
+    command:
+      - --cores
+      - "${BENCH_WORKER_CORES:-2}"
+      - --memory
+      - "${BENCH_EXECUTOR_MEMORY:-6g}"
+      - --work-dir
+      - /tmp/spark-work
+      - spark://spark-master:7077
+    depends_on:
+      spark-master:
+        condition: service_healthy
+    healthcheck:
+      # Healthy once the master has it among its workers, as alive; see compose.cluster.yaml.
+      test:
+        - CMD
+        - bash
+        - -c
+        - |
+          exec 3<>/dev/tcp/spark-master/8080 &&
+          printf 'GET /json/ HTTP/1.0\r\n\r\n' >&3 &&
+          tr -d '\n\r ' <&3 | sed 's/},{"id"/\n/g' |
+          grep "\"host\":\"$$(hostname -i)\"" | grep -q '"state":"ALIVE"'
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+  # The benchmark program, which is the Spark driver. Only started when asked for, with
+  # "docker compose run", which is given the options of the JVM, the program and its settings.
+  # The jar of the benchmarks is not in the image: it is read from where Gradle builds it.
+  bench:
+    profiles: [run]
+    image: spark-collider-api:local
+    entrypoint: ["java", "@/app/jvm.options", "-cp", "/app/lib/*:/bench/*"]
+    volumes:
+      - ./build/libs:/bench:ro
