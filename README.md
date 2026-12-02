@@ -16,6 +16,16 @@
 > - Under the hood this is an evolutionary algorithm (selection, inheritance and mutation). The particle-physics language is a theme inspired by collider experiments such as those at CERN. It is not a physically accurate simulation.
 > - This project is an upgrade of an older closed-source/private project, Agents simulation, written in 2019. That version modelled interacting agents with energy and aggressiveness on Spark's Java API. Spark Collider keeps the idea, renames it in particle-physics terms, corrects the scaling equation and reworks the implementation to process collisions in bulk.
 
+## What it looks like
+
+A simulation running in the web interface: the collisions of the beam, and the figures of every run as it completes.
+
+![A simulation running in the web interface, with the collisions animated and the figures of the runs changing](resources/spark-collider-example.webp)
+
+The graphs of a simulation after 1,327 runs: the energy and the mean charge of the beam over the runs, how many particles have each charge, a sample of the particles, and the charges over the runs with how the seeds of each run decayed.
+
+![The graphs of a simulation: energy, mean charge, charges, a sample of particles, and charges over the runs](resources/spark-collider-example-graphs.png)
+
 ## Particles
 
 At the start of a simulation, each particle receives pseudo-random values for energy and charge.
@@ -332,6 +342,8 @@ The routes and the OpenAPI description are generated from the controllers while 
 ### Local services
 
 `make up` starts the two services the server needs, with Docker Compose, and `make down` stops them. Their data is kept in Docker volumes.
+
+`make purge CONFIRM=yes` removes everything Docker holds of this project: the containers, the images built here, and the volumes, and so every simulation and every saved beam. Without `CONFIRM=yes` it only says so and does nothing.
 
 1. Copy `.env.example` to `.env` and change the passwords. `.env` is ignored by git.
 2. Run `make up`.
