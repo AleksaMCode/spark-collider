@@ -99,11 +99,13 @@ final class SpeedUpChart {
     double worst = speedUps.stream().mapToDouble(Double::doubleValue).min().orElse(1);
     this.across = new Scale(log2(fewest), log2(most), INSET, PANEL_WIDTH - 2.0 * INSET);
     // From the next power of two above the best down to the next below the worst, and no less
-    // than from what would be ideal on the most cores down to 1.
+    // than from what would be ideal on the most cores down to 1, or to what would be ideal on
+    // the fewest where those are fewer than the cores everything is compared with.
+    double idealOnFewest = (double) fewest / baseline.cores();
     this.up =
         new Scale(
             Math.ceil(log2(Math.max(best, (double) most / baseline.cores()))),
-            Math.floor(log2(Math.min(worst, 1))),
+            Math.floor(log2(Math.min(Math.min(worst, 1), idealOnFewest))),
             0,
             PANEL_HEIGHT);
   }

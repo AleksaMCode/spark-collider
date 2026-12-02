@@ -12,11 +12,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.IntStream;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 
@@ -171,6 +174,34 @@ class ReportTest {
                 new Measurement(Mode.WORKERS, 1, 2, 4, 5000, 1, 80)));
 
     assertThat(SpeedUpChart.draw(slower).orElseThrow()).contains(">1/8×<").contains(">0.13×<");
+  }
+
+  @Test
+  void idealLineStaysInThePanelWhenSomeCasesHaveFewerCoresThanTheBaseline()
+      throws IOException, ParserConfigurationException, SAXException {
+    // Compared with 4 threads, the ideal on the 2 cores of one worker is half as fast.
+    Summary fewerCores =
+        Summary.of(
+            List.of(
+                new Measurement(Mode.THREADS, 4, 4, 8, 5000, 1, 100),
+                new Measurement(Mode.WORKERS, 1, 2, 4, 5000, 1, 100),
+                new Measurement(Mode.WORKERS, 4, 8, 16, 5000, 1, 100)));
+
+    String svg = SpeedUpChart.draw(fewerCores).orElseThrow();
+
+    NodeList lines = parsed(svg).getElementsByTagName("line");
+    List<Element> ideal =
+        IntStream.range(0, lines.getLength())
+            .mapToObj(index -> (Element) lines.item(index))
+            .filter(line -> "ideal".equals(line.getAttribute("class")))
+            .toList();
+    assertThat(ideal)
+        .hasSize(2)
+        .allSatisfy(line -> {
+          assertThat(Double.parseDouble(line.getAttribute("y1"))).isBetween(0.0, 200.0);
+          assertThat(Double.parseDouble(line.getAttribute("y2"))).isBetween(0.0, 200.0);
+        });
+    assertThat(svg).contains(">1/2×<").contains(">2×<");
   }
 
   @Test
