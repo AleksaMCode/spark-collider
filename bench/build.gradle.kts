@@ -227,9 +227,47 @@ tasks.register("benchmark") {
         val headings = files.firstOrNull()?.useLines { it.first() }.orEmpty()
         val merged = partsFolder.resolve("results.merged")
         merged.writeText((listOf(headings) + lines).joinToString("\n", postfix = "\n"))
+
+        // The two are replaced together or not at all. What is there now is kept aside first,
+        // and put back if either of them cannot be written.
+        val published =
+            listOf(
+                merged to into.resolve("results.csv"),
+                environment to into.resolve("environment.json"),
+            )
+        val isNew = !into.exists()
+        val kept = partsFolder.resolve("previous").apply { mkdirs() }
         into.mkdirs()
-        merged.copyTo(into.resolve("results.csv"), overwrite = true)
-        environment.copyTo(into.resolve("environment.json"), overwrite = true)
+        published.forEach { (_, target) ->
+            if (target.isFile) {
+                target.copyTo(kept.resolve(target.name), overwrite = true)
+            }
+        }
+        try {
+            published.forEach { (staged, target) -> staged.copyTo(target, overwrite = true) }
+        } catch (failure: Exception) {
+            published.forEach { (_, target) ->
+                val before = kept.resolve(target.name)
+                try {
+                    val untouched =
+                        before.isFile && target.isFile &&
+                            before.readBytes().contentEquals(target.readBytes())
+                    if (untouched) {
+                        // Never replaced, so there is nothing to put back.
+                    } else if (before.isFile) {
+                        before.copyTo(target, overwrite = true)
+                    } else {
+                        target.delete()
+                    }
+                } catch (notRestored: Exception) {
+                    logger.warn("Could not put back ${target.relativeTo(root)}: $notRestored")
+                }
+            }
+            if (isNew) {
+                into.delete()
+            }
+            throw failure
+        }
         logger.lifecycle("Measured ${lines.size} runs into ${into.relativeTo(root)}")
     }
 }
