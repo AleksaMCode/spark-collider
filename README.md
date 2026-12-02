@@ -372,6 +372,38 @@ The API can be explored and tried at `http://localhost:8080/docs`.
 
 Use one or the other for the server, not both at once: they want the same port. Spark runs inside the server in both.
 
+#### On a Spark cluster
+
+`make up-cluster` starts the same as `make up-all`, with a Spark cluster beside it that the server runs its simulations on: a master and two workers, each in a container of its own. The simulation is then really spread over several machines' worth of processes: the server is the driver, and the particles are with the executors on the workers.
+
+1. Run `make up-cluster`.
+2. Use the web interface as before. The page of the Spark master, at `http://localhost:8081`, shows the workers and what runs on them.
+3. Run `make cluster-check` to see that it works as it should.
+4. Stop everything with `make down`. To go back to Spark inside the server, run `make up-all` after that.
+
+| Setting in `.env` | Default | Meaning |
+| --- | --- | --- |
+| `SPARK_WORKERS` | `2` | How many workers there are. |
+| `SPARK_WORKER_CORES` | `2` | How many cores each worker offers. |
+| `SPARK_WORKER_MEMORY` | `2g` | How much memory each worker offers. |
+| `SPARK_EXECUTOR_MEMORY` | `1g` | How much memory the server asks for on each worker; not more than a worker offers. |
+| `SPARK_UI_PORT` | `8081` | The port of the page of the Spark master on this machine. |
+
+`SPARK_MASTER` in `.env` is not used here: the server is told where the master is by `compose.cluster.yaml`, which `make up-cluster` adds to `compose.yaml`.
+
+Master and workers run from the image of the server, started as Spark instead of as the server. Every jar of Spark is among those of the server, so they have the Spark the server is built with, the Java it is built for and the classes of the simulation, and there is no second image to keep in step.
+
+`make cluster-check` runs three checks against the cluster that is running:
+
+- The server has cores on workers that are alive, and so is not running Spark inside itself.
+- A simulation gives the same results on the cluster as the same settings give on Spark inside one JVM, run by the check itself: everything every run reported, value for value.
+- So does a simulation that is stopped and continued, whose beam the executors save to the storage and read back.
+
+It is not part of `make test-all` or of the pipeline, which start no cluster.
+
+> [!NOTE]
+> On one machine the cluster is slower than Spark inside the server: it has the same cores, and every task and its result now cross a network between processes. It is there to show that the simulation runs distributed, and to measure it.
+
 In the container, the web interface is served by [nginx](https://nginx.org/), which passes every request for `/api` on to the server, live event streams included. Neither container runs as root.
 
 `make image` and `make web-image` only build the images, as `spark-collider-api:local` and `spark-collider-web:local`. Most of the size of the first is the AWS library that Spark uses to reach the storage.
@@ -402,6 +434,7 @@ The code that talks to the API, in `web/src/api/generated`, is generated from `w
 | `make test` | The unit tests of every module. | No |
 | `make architecture` | The architecture rules. | No |
 | `make integration-test` | The integration tests, against throwaway PostgreSQL and Silo containers. | Yes |
+| `make cluster-check` | The checks of a Spark cluster, against the one `make up-cluster` started. | Yes |
 | `make e2e` | The end-to-end tests: the web interface in a browser, against the whole stack started in throwaway containers. | Yes |
 | `make test-all` | Every test: all of the above, and the tests of the web interface. | Yes |
 | `make test-fresh` | The same as `make test-all`, but runs every test even if nothing has changed. | Yes |
@@ -452,7 +485,7 @@ The server reads its settings from environment variables, or from a `.env` file 
 | `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | none | The bucket snapshots are kept in, and the key to sign in with. |
 | `S3_ENDPOINT` | Amazon S3 | The address of the storage, such as `http://localhost:9000` for the local Silo. The connection is encrypted unless the address starts with `http:`. |
 | `S3_REGION` | `us-east-1` | The region of the bucket. |
-| `SPARK_MASTER` | `local[*]` | Where Spark runs: inside the server on every core, or on a cluster such as `spark://host:7077`. |
+| `SPARK_MASTER` | `local[*]` | Where Spark runs: inside the server on every core, or on a cluster such as `spark://host:7077`. `make up-cluster` starts one, and sets this by itself. |
 | `SIMULATION_MAX_CONCURRENT` | `1` | How many simulations run at the same time. |
 | `SIMULATION_SNAPSHOT_EVERY_RUNS` | `10` | How many runs pass between snapshots. |
 | `SIMULATION_SAMPLE_SIZE` | `500` | How many particles each run summary keeps for plotting. |
