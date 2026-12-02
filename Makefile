@@ -29,7 +29,7 @@ export NGINX_VERSION := $(strip $(file < .nginx-version))
 export SILO_VERSION := $(strip $(file < .silo-version))
 export POSTGRES_VERSION := $(strip $(file < .postgres-version))
 
-.PHONY: build test test-all test-fresh integration-test coverage up up-all down format format-check lint analyze architecture fmt lock audit secrets image web-image clean jooq migrate migration run web web-install web-check web-build e2e api-client engine-test spark-test server-test
+.PHONY: build test test-all test-fresh integration-test coverage up up-all up-cluster cluster-check down format format-check lint analyze architecture fmt lock audit secrets image web-image clean jooq migrate migration run web web-install web-check web-build e2e api-client engine-test spark-test server-test
 
 # Compiles everything and runs every check that needs no Docker: format, lint, bug analysis,
 # architecture and unit tests.
@@ -159,10 +159,30 @@ run:
 up-all: up
 	docker compose --profile app up --detach --wait --build api web
 
-# Stops the local development services, and the server and the web interface if they run in
-# Docker. Their data stays in a Docker volume.
+# Starts everything in Docker as "make up-all" does, with a Spark cluster beside it that the
+# server runs its simulations on: a master and two workers, unless SPARK_WORKERS in .env says
+# otherwise. The page of the master is on http://localhost:8081. Needs a .env file. Going back to
+# Spark inside the server is "make down" and then "make up-all".
+up-cluster: up
+	docker compose --file compose.yaml --file compose.cluster.yaml --profile app up --detach --wait --build api web spark-master spark-worker
+
+# Where "make cluster-check" finds the server and the Spark master that "make up-cluster" started.
+CLUSTER_API_URL ?= http://localhost:8080
+CLUSTER_SPARK_URL ?= http://localhost:8081
+
+# Checks the cluster started with "make up-cluster": that the server runs its simulations on the
+# workers, and that a simulation gives the same results there as on Spark inside one JVM, also
+# after it was stopped and continued. Run every time it is asked for: Gradle cannot see that the
+# cluster changed.
+cluster-check: export CLUSTER_API_URL := $(CLUSTER_API_URL)
+cluster-check: export CLUSTER_SPARK_URL := $(CLUSTER_SPARK_URL)
+cluster-check:
+	$(GRADLE) :server:integrationTest --tests "*ClusterComparisonIntegrationTest" --rerun
+
+# Stops the local development services, and the server, the web interface and the Spark cluster
+# if they run in Docker. Their data stays in a Docker volume.
 down:
-	docker compose --profile app down
+	docker compose --file compose.yaml --file compose.cluster.yaml --profile app down
 
 # --- web interface ---
 
