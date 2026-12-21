@@ -8,6 +8,7 @@
 [![Java 25](https://img.shields.io/badge/java-25-007396.svg)](https://openjdk.org/projects/jdk/25/)
 [![Code style (Java): Google Java Style](https://img.shields.io/badge/code_style_java-google_java_style-4285F4.svg)](https://google.github.io/styleguide/javaguide.html)
 ![Tests](https://github.com/AleksaMCode/spark-collider/actions/workflows/tests.yml/badge.svg?branch=main)
+![Security](https://github.com/AleksaMCode/spark-collider/actions/workflows/security.yml/badge.svg?branch=main)
 [![codecov](https://codecov.io/gh/AleksaMCode/spark-collider/branch/main/graph/badge.svg)](https://codecov.io/gh/AleksaMCode/spark-collider)
 
 **Spark Collider** is a distributed [genetic algorithm](https://en.wikipedia.org/wiki/Genetic_algorithm) with a particle-physics theme, built on Apache Spark. It simulates a beam of particles, each with an energy and a charge. In every run the particles collide in pairs, and each collision releases energy that the two particles share according to their charge. When a run ends, the most energetic particles are the likeliest to be selected to seed the next one.
