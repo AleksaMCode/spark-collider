@@ -58,6 +58,12 @@
       "matchPackageNames": ["eclipse-temurin", "node", "@types/node", "postgres"],
       "matchUpdateTypes": ["major"],
       "enabled": false
+    },
+    {
+      "description": "OSV-Scanner and Gitleaks come from ghcr.io, which does not say when a version was released. Renovate would wait for that date forever, so these two do not wait the minimum release age.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/google/osv-scanner", "ghcr.io/gitleaks/gitleaks"],
+      "minimumReleaseAge": null
     }
   ],
   "customManagers": [
