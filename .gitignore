@@ -258,3 +258,6 @@ __marimo__/
 # Gradle
 .gradle/
 !gradle/wrapper/gradle-wrapper.jar
+
+resources/intro/*
+resources/spark-collider-intro*
