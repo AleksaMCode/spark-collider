@@ -7,8 +7,9 @@
   "minimumReleaseAge": "3 days",
   "osvVulnerabilityAlerts": true,
   "lockFileMaintenance": {
-    "description": "Resolves the lock files again, which brings in newer versions of dependencies of dependencies. That is how a fix such as minimatch 11.0.10 arrives without anyone asking for it.",
+    "description": "Resolves the lock files again, which brings in newer versions of dependencies of dependencies. That is how a fix such as minimatch 11.0.10 arrives without anyone asking for it. A refresh has no release date of its own, so it does not wait the minimum release age, which would hold it back forever.",
     "enabled": true,
+    "minimumReleaseAge": null,
     "schedule": ["* * * * 6"]
   },
   "packageRules": [
