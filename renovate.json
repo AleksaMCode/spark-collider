@@ -1,0 +1,114 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Opens pull requests that update what the project depends on: once a week in a few groups, and straight away for a known vulnerability.",
+  "extends": ["config:recommended"],
+  "labels": ["dependencies"],
+  "schedule": ["* * * * 6"],
+  "minimumReleaseAge": "3 days",
+  "osvVulnerabilityAlerts": true,
+  "lockFileMaintenance": {
+    "description": "Resolves the lock files again, which brings in newer versions of dependencies of dependencies. That is how a fix such as minimatch 11.0.10 arrives without anyone asking for it.",
+    "enabled": true,
+    "schedule": ["* * * * 6"]
+  },
+  "packageRules": [
+    {
+      "description": "One pull request for every Gradle update that is not a new major version.",
+      "matchManagers": ["gradle", "gradle-wrapper"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "Gradle dependencies"
+    },
+    {
+      "description": "One pull request for every update of the web interface that is not a new major version.",
+      "matchManagers": ["npm", "nodenv"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "web dependencies"
+    },
+    {
+      "description": "One pull request for the actions the workflows use.",
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "One pull request for the Docker images and the tools named in the version files, when it is not a new major version.",
+      "matchManagers": ["custom.regex", "dockerfile", "docker-compose"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "images and tools"
+    },
+    {
+      "description": "Patched versions of libraries that Spark brings in. Each stays on the line Spark uses, so only patch releases. See gradle/libs.versions.toml.",
+      "matchPackageNames": [
+        "io.netty:netty-bom",
+        "com.fasterxml.jackson:jackson-bom",
+        "org.apache.logging.log4j:log4j-bom",
+        "com.google.guava:guava",
+        "at.yawk.lz4:lz4-java",
+        "org.xerial.snappy:snappy-java"
+      ],
+      "matchUpdateTypes": ["major", "minor"],
+      "enabled": false
+    },
+    {
+      "description": "Must match the Hadoop version Spark is built against, so it changes by hand with Spark.",
+      "matchPackageNames": ["org.apache.hadoop:hadoop-aws"],
+      "enabled": false
+    },
+    {
+      "description": "A new major version of Java, Node or Postgres is a decision, and for Postgres a migration of the data. The types of Node follow Node.",
+      "matchPackageNames": ["eclipse-temurin", "node", "@types/node", "postgres"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The OSV-Scanner image that the Security workflow and \"make audit\" run.",
+      "managerFilePatterns": ["/^\\.osv-scanner-version$/"],
+      "matchStrings": ["^(?<currentValue>\\S+)"],
+      "depNameTemplate": "ghcr.io/google/osv-scanner",
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The Gitleaks image that the Security workflow and \"make secrets\" run.",
+      "managerFilePatterns": ["/^\\.gitleaks-version$/"],
+      "matchStrings": ["^(?<currentValue>\\S+)"],
+      "depNameTemplate": "ghcr.io/gitleaks/gitleaks",
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The Postgres image of Docker Compose.",
+      "managerFilePatterns": ["/^\\.postgres-version$/"],
+      "matchStrings": ["^(?<currentValue>\\S+)"],
+      "depNameTemplate": "postgres",
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The Silo image of Docker Compose. Its tags are dates, which the pattern reads as a version.",
+      "managerFilePatterns": ["/^\\.silo-version$/"],
+      "matchStrings": ["^(?<currentValue>\\S+)"],
+      "depNameTemplate": "pgsty/silo",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "regex:^RELEASE\\.(?<major>\\d{4})-(?<minor>\\d{2})-(?<patch>\\d{2})T\\d{2}-\\d{2}-\\d{2}Z$"
+    },
+    {
+      "customType": "regex",
+      "description": "The nginx image of the web interface. The version is in .nginx-version and, as the default, in web/Dockerfile.",
+      "managerFilePatterns": ["/^\\.nginx-version$/"],
+      "matchStrings": ["^(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "nginxinc/nginx-unprivileged",
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The same nginx version where web/Dockerfile names it.",
+      "managerFilePatterns": ["/^web/Dockerfile$/"],
+      "matchStrings": ["NGINX_VERSION=(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "nginxinc/nginx-unprivileged",
+      "datasourceTemplate": "docker"
+    }
+  ]
+}
