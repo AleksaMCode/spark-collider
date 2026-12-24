@@ -9,6 +9,8 @@
 [![Code style (Java): Google Java Style](https://img.shields.io/badge/code_style_java-google_java_style-4285F4.svg)](https://google.github.io/styleguide/javaguide.html)
 ![Tests](https://github.com/AleksaMCode/spark-collider/actions/workflows/tests.yml/badge.svg?branch=main)
 ![Security](https://github.com/AleksaMCode/spark-collider/actions/workflows/security.yml/badge.svg?branch=main)
+[![Release](https://github.com/AleksaMCode/spark-collider/actions/workflows/release.yml/badge.svg?event=release)](https://github.com/AleksaMCode/spark-collider/actions/workflows/release.yml)
+[![Version](https://img.shields.io/github/v/release/AleksaMCode/spark-collider?label=version)](https://github.com/AleksaMCode/spark-collider/releases/latest)
 [![Renovate enabled](https://img.shields.io/badge/renovate-enabled-brightgreen.svg?logo=renovate)](https://developer.mend.io/github/AleksaMCode/spark-collider)
 [![codecov](https://codecov.io/gh/AleksaMCode/spark-collider/branch/main/graph/badge.svg)](https://codecov.io/gh/AleksaMCode/spark-collider)
 
