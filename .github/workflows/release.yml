@@ -69,7 +69,7 @@ jobs:
               --label "org.opencontainers.image.title=Spark Collider web interface" \
               --tag "$WEB_IMAGE:$VERSION" web
           }
-          build || build
+          build || { sleep 60; build; }
 
       - name: Sign in to the registry
         env:
