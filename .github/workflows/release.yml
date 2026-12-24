@@ -89,6 +89,20 @@ jobs:
             docker push "$image:latest"
           done
 
+      # A package starts private, and only its settings page on GitHub can make it public, so
+      # the first release needs that done by hand. Signed out, this pulls as anyone would.
+      - name: Check that anyone can pull the images
+        run: |
+          docker logout ghcr.io
+          private=()
+          for image in "$API_IMAGE" "$WEB_IMAGE"; do
+            if ! docker manifest inspect "$image:$VERSION" > /dev/null 2>&1; then
+              private+=("$image")
+              echo "::warning::$image cannot be pulled without signing in. Set the package to public: its page on GitHub, Package settings, Change visibility."
+            fi
+          done
+          echo "PRIVATE_IMAGES=${private[*]}" >> "$GITHUB_ENV"
+
       - name: Say what was published
         run: |
           {
@@ -99,5 +113,11 @@ jobs:
             if [ "$PRERELEASE" != "true" ]; then
               echo
               echo "\"latest\" of both now points to $VERSION."
+            fi
+            if [ -n "$PRIVATE_IMAGES" ]; then
+              echo
+              echo "> [!WARNING]"
+              echo "> Not public yet, so compose.release.yaml cannot pull them: $PRIVATE_IMAGES."
+              echo "> Set each package to public in its Package settings on GitHub."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
