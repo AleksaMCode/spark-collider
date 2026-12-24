@@ -448,7 +448,18 @@ Each is tagged with the version of its release, such as `1.2.0`, and `latest` is
 3. Open the web interface at `http://localhost:3000`.
 4. Stop everything with `docker compose --file compose.release.yaml down`.
 
-`SPARK_COLLIDER_VERSION` in `.env` picks the release, such as `1.2.0`. Without it, `latest` is used. The other [server settings](#server-settings) can be set in `.env` as well, and `WEB_PORT` and `SERVER_PORT` set the ports on this machine.
+This always runs the database and the storage it brings with it: the server is told where they are by `compose.release.yaml`, so `DB_URL`, `S3_ENDPOINT` and `S3_REGION` in `.env` change nothing. Only these settings in `.env` are used:
+
+| Setting in `.env` | Default | Meaning |
+| --- | --- | --- |
+| `SPARK_COLLIDER_VERSION` | `latest` | The release to run, such as `1.2.0`. |
+| `DB_USER`, `DB_PASSWORD` | none | The user the database is created with and the server signs in as. |
+| `DB_NAME` | `collider` | The name of the database. |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | none | The key the storage is created with and the server signs in with. The secret needs at least 8 characters. |
+| `S3_BUCKET` | `beams` | The bucket snapshots are kept in. It is created if it is not there. |
+| `WEB_PORT` | `3000` | The port of the web interface on this machine. |
+| `SERVER_PORT` | `8080` | The port of the server on this machine. Inside its container the server always listens on 8080. |
+| `SPARK_MASTER`, `SIMULATION_MAX_CONCURRENT`, `SIMULATION_SNAPSHOT_EVERY_RUNS`, `SIMULATION_SAMPLE_SIZE` | those of the server | Passed on to the server; see [server settings](#server-settings). |
 
 To run the images some other way, give the server the [settings](#server-settings) of a database and a bucket, and the web interface the address of the server in `API_URL`, such as `http://api:8080`.
 
