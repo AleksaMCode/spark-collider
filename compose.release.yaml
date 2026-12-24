@@ -1,0 +1,114 @@
+# Runs Spark Collider from its published images, with nothing to build:
+#   docker compose --file compose.release.yaml up --detach --wait
+# Needs a .env file beside it that sets DB_USER, DB_PASSWORD, S3_ACCESS_KEY and S3_SECRET_KEY
+# (see .env.example). SPARK_COLLIDER_VERSION picks the release, such as 1.2.0.
+name: spark-collider
+
+services:
+  # Keep the version in step with .postgres-version.
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: ${DB_NAME:-collider}
+      POSTGRES_USER: ${DB_USER:?Set DB_USER in .env (see .env.example)}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env (see .env.example)}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --username \"$$POSTGRES_USER\" --dbname \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # S3-compatible storage, a fork of MinIO, hence the MINIO_* names. Keep the version in step
+  # with .silo-version.
+  silo:
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY in .env (see .env.example)}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?Set S3_SECRET_KEY in .env (see .env.example)}
+      # For the health check, which needs no credentials.
+      MC_HOST_local: http://127.0.0.1:9000
+    volumes:
+      - silo-data:/data
+    healthcheck:
+      test: ["CMD", "mcli", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # Creates the snapshot bucket, then exits.
+  silo-init:
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+    depends_on:
+      silo:
+        condition: service_healthy
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET:-beams}
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        mcli alias set local http://silo:9000 "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" &&
+        mcli mb --ignore-existing "local/$$S3_BUCKET"
+    restart: "no"
+
+  api:
+    image: ghcr.io/aleksamcode/spark-collider-api:${SPARK_COLLIDER_VERSION:-latest}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      silo:
+        condition: service_healthy
+      silo-init:
+        condition: service_completed_successfully
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-collider}
+      S3_ENDPOINT: http://silo:9000
+      DB_USER: ${DB_USER:?Set DB_USER in .env (see .env.example)}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env (see .env.example)}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY in .env (see .env.example)}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?Set S3_SECRET_KEY in .env (see .env.example)}
+      S3_BUCKET: ${S3_BUCKET:-beams}
+      # Passed on if they are set in .env; the server has its own defaults otherwise.
+      SPARK_MASTER:
+      SIMULATION_MAX_CONCURRENT:
+      SIMULATION_SNAPSHOT_EVERY_RUNS:
+      SIMULATION_SAMPLE_SIZE:
+    ports:
+      - "127.0.0.1:${SERVER_PORT:-8080}:8080"
+    healthcheck:
+      # The image has no curl; bash can open a connection itself.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
+    # Time for a simulation to finish the run it is in and save the beam.
+    stop_grace_period: 45s
+    restart: unless-stopped
+
+  web:
+    image: ghcr.io/aleksamcode/spark-collider-web:${SPARK_COLLIDER_VERSION:-latest}
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_URL: http://api:8080
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  silo-data:

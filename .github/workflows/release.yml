@@ -1,0 +1,123 @@
+name: Release
+
+# Publishes the images of the server and the web interface to the GitHub Container Registry when
+# a release is published. compose.release.yaml runs the application from them.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  # Keeps every release that is waiting; by default a newer one replaces it.
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  images:
+    name: Publish the images
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      # Handed to the scripts as values, never written into them.
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+      PRERELEASE: ${{ github.event.release.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      # The registry only takes names in lower case, and the owner's may not be.
+      - name: Work out names and version
+        run: |
+          version="${RELEASE_TAG#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::The tag of the release has to be a version such as v1.2.0, but is '$RELEASE_TAG'."
+            exit 1
+          fi
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          {
+            echo "VERSION=$version"
+            echo "API_IMAGE=$registry/spark-collider-api"
+            echo "WEB_IMAGE=$registry/spark-collider-web"
+          } >> "$GITHUB_ENV"
+
+      # Both are built before either is pushed, so a build that fails publishes nothing. Tried a
+      # second time for the same reason as in the Tests workflow.
+      - name: Build the images
+        run: |
+          labels=(
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            --label "org.opencontainers.image.version=$VERSION"
+            --label "org.opencontainers.image.revision=$GITHUB_SHA"
+            --label "org.opencontainers.image.licenses=MIT"
+          )
+          build() {
+            docker build --file server/Dockerfile \
+              --build-arg JAVA_VERSION="$(cat .java-version)" \
+              "${labels[@]}" \
+              --label "org.opencontainers.image.title=Spark Collider server" \
+              --tag "$API_IMAGE:$VERSION" . &&
+            docker build \
+              --build-arg NODE_VERSION="$(cat web/.node-version)" \
+              --build-arg NGINX_VERSION="$(cat .nginx-version)" \
+              "${labels[@]}" \
+              --label "org.opencontainers.image.title=Spark Collider web interface" \
+              --tag "$WEB_IMAGE:$VERSION" web
+          }
+          build || { sleep 60; build; }
+
+      - name: Sign in to the registry
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Push the images
+        run: |
+          docker push "$API_IMAGE:$VERSION"
+          docker push "$WEB_IMAGE:$VERSION"
+
+      - name: Move "latest" to this release
+        if: ${{ !github.event.release.prerelease }}
+        run: |
+          for image in "$API_IMAGE" "$WEB_IMAGE"; do
+            docker tag "$image:$VERSION" "$image:latest"
+            docker push "$image:latest"
+          done
+
+      # A package starts private, and only its settings page on GitHub can make it public, so
+      # the first release needs that done by hand. Signed out, this pulls as anyone would.
+      - name: Check that anyone can pull the images
+        run: |
+          docker logout ghcr.io
+          private=()
+          for image in "$API_IMAGE" "$WEB_IMAGE"; do
+            if ! docker manifest inspect "$image:$VERSION" > /dev/null 2>&1; then
+              private+=("$image")
+              echo "::warning::$image cannot be pulled without signing in. Set the package to public: its page on GitHub, Package settings, Change visibility."
+            fi
+          done
+          echo "PRIVATE_IMAGES=${private[*]}" >> "$GITHUB_ENV"
+
+      - name: Say what was published
+        run: |
+          {
+            echo "### Published images"
+            echo
+            echo "- \`$API_IMAGE:$VERSION\`"
+            echo "- \`$WEB_IMAGE:$VERSION\`"
+            if [ "$PRERELEASE" != "true" ]; then
+              echo
+              echo "\"latest\" of both now points to $VERSION."
+            fi
+            if [ -n "$PRIVATE_IMAGES" ]; then
+              echo
+              echo "> [!WARNING]"
+              echo "> Not public yet, so compose.release.yaml cannot pull them: $PRIVATE_IMAGES."
+              echo "> Set each package to public in its Package settings on GitHub."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

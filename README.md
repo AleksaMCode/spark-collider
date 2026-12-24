@@ -430,6 +430,41 @@ In the container, the web interface is served by [nginx](https://nginx.org/), wh
 
 `make image` and `make web-image` only build the images, as `spark-collider-api:local` and `spark-collider-web:local`. Most of the size of the first is the AWS library that Spark uses to reach the storage.
 
+### Published images
+
+Every release publishes the two images to the GitHub Container Registry, so the application can be run without building anything:
+
+| Image | What it is |
+| --- | --- |
+| `ghcr.io/aleksamcode/spark-collider-api` | The server. Started as Spark instead, the same image is a Spark master or worker. |
+| `ghcr.io/aleksamcode/spark-collider-web` | The web interface, served by nginx. |
+
+Each is tagged with the version of its release, such as `1.2.0`, and `latest` is the newest release that is not a pre-release. The two images of one release belong together.
+
+`compose.release.yaml` runs them with the database and the storage. It needs nothing else of this repository:
+
+1. Put `compose.release.yaml` in a folder, with a `.env` file beside it that sets `DB_USER`, `DB_PASSWORD`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`. `.env.example` shows them.
+2. Run `docker compose --file compose.release.yaml up --detach --wait`.
+3. Open the web interface at `http://localhost:3000`.
+4. Stop everything with `docker compose --file compose.release.yaml down`.
+
+This always runs the database and the storage it brings with it: the server is told where they are by `compose.release.yaml`, so `DB_URL`, `S3_ENDPOINT` and `S3_REGION` in `.env` change nothing. Only these settings in `.env` are used:
+
+| Setting in `.env` | Default | Meaning |
+| --- | --- | --- |
+| `SPARK_COLLIDER_VERSION` | `latest` | The release to run, such as `1.2.0`. |
+| `DB_USER`, `DB_PASSWORD` | none | The user the database is created with and the server signs in as. |
+| `DB_NAME` | `collider` | The name of the database. |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | none | The key the storage is created with and the server signs in with. The secret needs at least 8 characters. |
+| `S3_BUCKET` | `beams` | The bucket snapshots are kept in. It is created if it is not there. |
+| `WEB_PORT` | `3000` | The port of the web interface on this machine. |
+| `SERVER_PORT` | `8080` | The port of the server on this machine. Inside its container the server always listens on 8080. |
+| `SPARK_MASTER`, `SIMULATION_MAX_CONCURRENT`, `SIMULATION_SNAPSHOT_EVERY_RUNS`, `SIMULATION_SAMPLE_SIZE` | those of the server | Passed on to the server; see [server settings](#server-settings). |
+
+To run the images some other way, give the server the [settings](#server-settings) of a database and a bucket, and the web interface the address of the server in `API_URL`, such as `http://api:8080`.
+
+The images are published by the Release workflow, when a release is published on GitHub. Its tag has to be a version, such as `v1.2.0`.
+
 ### Web interface
 
 The web interface is in `web/`: React and TypeScript, built with Vite. It needs [Node.js](https://nodejs.org/) 26 and [pnpm](https://pnpm.io/).
