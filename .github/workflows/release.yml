@@ -76,17 +76,21 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
 
+      # The first push of a package that does not exist yet is refused with "denied" while the
+      # registry is still creating it, so a push is tried a second time.
       - name: Push the images
         run: |
-          docker push "$API_IMAGE:$VERSION"
-          docker push "$WEB_IMAGE:$VERSION"
+          push() { docker push "$1" || { sleep 15; docker push "$1"; }; }
+          push "$API_IMAGE:$VERSION"
+          push "$WEB_IMAGE:$VERSION"
 
       - name: Move "latest" to this release
         if: ${{ !github.event.release.prerelease }}
         run: |
+          push() { docker push "$1" || { sleep 15; docker push "$1"; }; }
           for image in "$API_IMAGE" "$WEB_IMAGE"; do
             docker tag "$image:$VERSION" "$image:latest"
-            docker push "$image:latest"
+            push "$image:latest"
           done
 
       # A package starts private, and only its settings page on GitHub can make it public, so
