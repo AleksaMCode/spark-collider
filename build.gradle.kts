@@ -59,6 +59,14 @@ subprojects {
         }
     }
 
+    // Spark brings in jjwt for a filter that checks tokens on its web pages (JWSFilter), which
+    // nothing here switches on. Every release of jjwt up to 0.13.0, the newest, can be made to run
+    // out of memory by a crafted token (CVE-2026-142242), so it is left out. Spark itself can be
+    // built without it. Remove this once Spark brings a release of jjwt that is fixed.
+    plugins.withId("java") {
+        configurations.configureEach { exclude(group = "io.jsonwebtoken") }
+    }
+
     // Every Java module is formatted with google-java-format. "spotlessCheck" runs as part of
     // "check", so a build fails on unformatted code; "spotlessApply" fixes it.
     plugins.withId("java") {
