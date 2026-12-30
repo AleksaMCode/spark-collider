@@ -10,4 +10,4 @@ allowBuilds:
 overrides:
   # Testcontainers wants archiver 7, whose archiver-utils wants glob 10, which has a known
   # vulnerability (GHSA-3g3m-2fjr-6pw4), as has the minimatch 9 it brings (GHSA-g3hv-75wg-m249).
-  archiver-utils>glob: ^14.0.4
+  archiver-utils>glob: ^15.0.0
